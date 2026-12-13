@@ -87,8 +87,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/rooms/$(code)/b/$(uid)).data.t >= get(/databases/$(database)/documents/rooms/$(code)).data.ts;
     }
     // 참가자 문서 p: nm 닉네임(account.js NICK_RE와 같음), r 라운드 번호, a 선언한 의자(-1=안 함), d 이 라운드에 골랐음(✓), t 쓴 시각
+    //  m 연습장 게임에서 내가 정한 공개 값(글 400자까지, 없어도 됨 — 12-13 1:1 게임 온라인. 내용은 방장 기기가 검사)
+    function okM(d) {
+      return !('m' in d) || (d.m is string && d.m.size() <= 400);
+    }
     function okP(d) {
-      return d.keys().hasOnly(['nm', 'r', 'a', 'd', 't'])
+      return d.keys().hasOnly(['nm', 'r', 'a', 'd', 't', 'm']) && okM(d)
         && d.keys().hasAll(['nm', 'r', 'a', 'd', 't'])
         && d.nm is string && d.nm.matches('^[가-힣A-Za-z0-9]{1,6}$')
         && d.r is int && d.r >= 0 && d.r <= 100000
@@ -96,9 +100,9 @@ service cloud.firestore {
         && d.d is bool
         && d.t == request.time;
     }
-    // 고른 의자 k: r 라운드 번호, k 의자(0~7), t 쓴 시각
+    // 고른 의자 k: r 라운드 번호, k 의자(0~7), t 쓴 시각, m 연습장 게임에서 몰래 고른 값(p의 m과 같은 모양 — 본인·방장만 읽음)
     function okK(d) {
-      return d.keys().hasOnly(['r', 'k', 't']) && d.keys().hasAll(['r', 'k', 't'])
+      return d.keys().hasOnly(['r', 'k', 't', 'm']) && d.keys().hasAll(['r', 'k', 't']) && okM(d)
         && d.r is int && d.r >= 0 && d.r <= 100000
         && d.k is int && d.k >= 0 && d.k <= 7
         && d.t == request.time;

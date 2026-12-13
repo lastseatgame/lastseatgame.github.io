@@ -1067,7 +1067,7 @@ const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261208l';
+const GVER='20261213a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1190,7 +1190,7 @@ function startGame(id,o={}){
   const ctx={id,players:P,seed,R,auto:!!AUTO||!!o.spect,body:$('#pbody'),bar:$('#pbar'),talk,
     ico,face,gicon, // 그림 부품(icons.js, 쓰는 법 docs/icons.md)
     // 말한 봇은 얼굴에만 불(차례 글은 그대로)
-    say(pid,text){if(run.dead)return;sayTo(talk,P,pid,text);if(pid&&pid!=='me'&&!myTurn){const e=$('#pcast').querySelector(`[data-tid="${CSS.escape(pid)}"]`);$('#pcast').querySelectorAll('.mono').forEach(x=>x.classList.toggle('on',x===e))}},
+    say(pid,text){if(run.dead)return;if(o.net&&pid&&(P.find(p=>p.id===pid)||{}).type==='human')return;sayTo(talk,P,pid,text);if(pid&&pid!=='me'&&!myTurn){const e=$('#pcast').querySelector(`[data-tid="${CSS.escape(pid)}"]`);$('#pcast').querySelectorAll('.mono').forEach(x=>x.classList.toggle('on',x===e))}},
     pill(t){if(!run.dead)$('#ppill').textContent=t},
     hint(t){if(run.dead)return;hintTx=t||'';$('#phint').textContent=hintTx;if(myTurn)setTurn('me',myLab())},
     // 게임이 직접 쓰는 것: turn(누구, 글), think(봇, ms)=생각하는 모습 뒤 진행, flash(글, 'good'|'bad', 작은 글)=화면 가운데 큰 알림, picked(id)=고름 ✓, out(id)=탈락 표시
@@ -1208,8 +1208,12 @@ function startGame(id,o={}){
     input(fn){if(pr){if(pr.i>=pr.steps.length){prEnd(run);return new Promise(()=>{})}pr.wait=true;COACH.t=setTimeout(()=>prStep(run),80)}
       myTurn=true;setTurn('me',myLab());if(!o.spect)window.SND?.play('turn');if(coach>0){coach--;coachMark(id);COACH.t=setTimeout(()=>{if(!run.dead&&myTurn)showCoach(hintTx||(g.core&&g.core[0])||'')},80)}if(!AUTO&&navigator.vibrate&&navigator.userActivation?.hasBeenActive)try{navigator.vibrate(15)}catch(e){}
       return new Promise(r=>fn(v=>{if(!run.dead){unCoach();if(pr)pr.wait=false;myTurn=false;setTurn(null,'');r(v)}}))},
+    // act(누구 id|null=심판, 이름, f, {ok, secret}): 판을 바꾸는 값 하나. 혼자 할 땐 f()를 그대로, 온라인(o.net, online.js)이면 그 값을 정할 기기만 f를 부르고
+    //  나머지는 받은 값을 ok로 검사해 쓴다. 몰래 고르기는 secret, 내 것(me)부터 기다린다. 쓰는 법 docs/online-practice.md
+    act(pid,key,f,a){const i=pid==null?-1:P.findIndex(p=>p.id===pid);if(pid!=null&&i<0)throw new Error('act: 없는 자리 '+pid);
+      return o.net?o.net.act(i,String(key),f,a||{},ctx):Promise.resolve().then(f)},
     get dead(){return run.dead},
-    done(res){if(run.dead||run.over)return;run.over=true;unCoach();pr?prEnd(run):o.then?o.then(res||{}):gameResult(g,P,res||{},talk,seed)}};
+    done(res){if(run.dead||run.over)return;run.over=true;unCoach();pr?prEnd(run):o.then?o.then(res||{}):(gameResult(g,P,res||{},talk,seed),o.after&&o.after())}};
   CUR=run;LASTID=id;show('play');
   Promise.resolve().then(()=>g.play(ctx)).catch(e=>{console.error(e);if(!run.dead){run.dead=true;
     openDlg(`<h3>문제가 생겼어요</h3><p class="mu">게임을 진행하다 오류가 났어요. 로비로 돌아갑니다.</p><button class="btn" data-close>확인</button>`);lobby()}});
@@ -1303,7 +1307,7 @@ $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
 <script src="account.js?v=20261208m"></script>
-<script src="online.js?v=20261208e"></script>
+<script src="online.js?v=20261213a"></script>
 <script src="rank.js?v=20261207f"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>

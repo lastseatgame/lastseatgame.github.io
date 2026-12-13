@@ -160,8 +160,10 @@ LS.register({
       ctx.bar.innerHTML=[0,1,2].map(x=>{const h=ph&&x===myD;return`<button class="btn rps-hb${h?'':' ghost'}" data-h="${x}" aria-label="${RP_N[x]} ${ph?'내기':'말하기'}">${ICON(x)}<b>${RP_N[x]}</b><small>${!ph?'이 손을 말하기':h?'말한 대로 · 2점':'거짓 · 1점'}</small></button>`}).join('');
       ctx.bar.onclick=e=>{const t=e.target.closest('button');if(!t)return;const x=+t.dataset.h;if(rpOk(x)){ctx.bar.onclick=null;done(x)}};
     });
-    const waitOp=async()=>{ctx.hint('');ctx.bar.innerHTML=`<button class="btn" disabled>${esc(jo(O.name,'이','가'))} 고르는 중…</button>`;
-      ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);ctx.picked(op.id)}; // 상대도 바로 내지 않고 잠깐 고민한 뒤 함께 공개
+    // 온라인(docs/online-practice.md): 두 사람이 몰래 고르는 손은 ctx.act(…,{secret:true}). 내 것(me)을 먼저 기다린 뒤 상대 것
+    const OK={ok:rpOk,secret:true},mine=(key,f)=>ctx.act(me.id,key,f,OK);
+    const waitOp=async(key,f)=>{ctx.hint('');ctx.bar.innerHTML=`<button class="btn" disabled>${esc(jo(O.name,'이','가'))} 고르는 중…</button>`;
+      ctx.picked(me.id);const v=await ctx.act(op.id,key,async()=>{await ctx.think(op.id,700+ctx.R()*900);return f()},OK);ctx.picked(op.id);return v}; // 상대도 바로 내지 않고 잠깐 고민한 뒤 함께 공개
     drawSc();drawAr('');drawHs();
     ctx.card({kick:'CLIFF 06',big:'선언 가위바위보',sm:`${RP_GOAL}점 먼저 · 말한 대로 이기면 2점`});
     await ctx.wait(1900);
@@ -170,15 +172,15 @@ LS.register({
       ctx.pill(`${k}판 · ${RP_GOAL}점 먼저`);ctx.picked(null);
       drawAr('① 말할 손을 고르세요<small>거짓말도 돼요</small>');
       ctx.say(null,k===1?'첫 판입니다. 낼 손을 먼저 말하십시오.':`${k}번째 판입니다. 말할 손을 고르십시오.`);
-      myD=ctx.auto?(await ctx.wait(150),rpBotDecl(S,{...me,type:me.type||'calc'})):await pickHand(0);
-      drawAr();await waitOp();
-      opD=rpBotDecl(S,op);rpDeclare(S,...two(myD,opD));ctx.bar.innerHTML='';
+      myD=await mine('d'+k,async()=>ctx.auto?(await ctx.wait(150),rpBotDecl(S,{...me,type:me.type||'calc'})):pickHand(0));
+      drawAr();opD=await waitOp('d'+k,()=>rpBotDecl(S,op));
+      rpDeclare(S,...two(myD,opD));ctx.bar.innerHTML='';
       drawAr('② 낼 손을 고르세요<small>말한 대로 이기면 2점</small>');ctx.picked(null);
       const dl=`선언 공개. 당신은 ${RP_N[myD]}, ${jo(O.name,'은','는')} ${RP_N[opD]}입니다.`;ctx.say(null,dl);
       if(ctx.R()<.6){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
-      myP=ctx.auto?(await ctx.wait(150),rpBotPlay(S,{...me,type:me.type||'calc'})):await pickHand(1);
-      drawAr();await waitOp();
-      opP=rpBotPlay(S,op);res=rpPlay(S,...two(myP,opP));ctx.bar.innerHTML='';
+      myP=await mine('p'+k,async()=>ctx.auto?(await ctx.wait(150),rpBotPlay(S,{...me,type:me.type||'calc'})):pickHand(1));
+      drawAr();opP=await waitOp('p'+k,()=>rpBotPlay(S,op));
+      res=rpPlay(S,...two(myP,opP));ctx.bar.innerHTML='';
       drawAr(S.over?'경기 끝':'공개');drawSc();drawHs();
       await ctx.wait(300);
       const won=res.w===mi,lost=res.w>=0&&!won;

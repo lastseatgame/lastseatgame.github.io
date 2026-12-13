@@ -163,8 +163,9 @@ LS.register({
 .mill-vs .mill-st{width:64px;height:64px;animation:fin .5s backwards}.mill-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.mill-wrap{gap:6px}}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
-    const mine=ctx.R()<.5?1:2,who=p=>p===mine?me:op;
+    // 온라인(docs/online-practice.md): 자리 순서는 모든 기기가 같고 '나'만 다르다. 판을 바꾸는 값은 ctx.act — 첫 자리 색은 심판(null), 수는 둘 차례인 사람
+    const P0=ctx.players,me=P0.find(p=>p.me)||P0[0],op=P0.find(p=>p!==me),lv=mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
+    const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===P0[0]?c0:3-c0,who=p=>p===mine?me:op;
     let S=mlNew(),view=S,last=null,sel=-1,mv=new Set(),can=new Set(),take=new Set(),hot=new Set(),o=null,myCap=0,myMills=0;const seen=new Map();
     ctx.body.innerHTML=`<div class="mill-wrap"><div class="mill-info"></div><div class="mill-bd">${mlBoard()}<div class="mill-pts"></div></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.mill-info'),pts=wrap.querySelector('.mill-pts');
@@ -183,6 +184,9 @@ LS.register({
         return`<button class="${c}" data-p="${i}" style="left:${x/7*100}%;top:${y/7*100}%" aria-label="${i+1}번 점 ${v?v===mine?'내 말':'상대 말':'빈 점'}">${v?mlStone(v===mine,op.c):''}</button>`}).join('');
       ctx.pill(o?'끝':S.hand[1]||S.hand[2]?`놓기 ${S.ply+1}/${ML_PIECES*2}`:`잡기 없이 ${S.quiet}/${ML_QUIET}`);
     };
+    // 수 하나 = [어디서(-1=놓기), 어디로, 잡은 말(-1=없음)]. 받은 수는 지금 둘 수 있는 수인지 보고 쓴다
+    const same=(m,v)=>m.f===v[0]&&m.t===v[1]&&m.x===v[2];
+    const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,async()=>{const m=await f();return[m.f,m.t,m.x]},{ok:v=>Array.isArray(v)&&v.length===3&&mlMoves(S).some(m=>same(m,v))}).then(v=>mlMoves(S).find(m=>same(m,v)));
     const millAt=(b,t)=>{const s=new Set();for(const m of ML_MILLS)if(m.includes(t)&&m.every(j=>b[j]===b[t]))m.forEach(j=>s.add(j));return s};
     const myMove=()=>ctx.input(res=>{
       const ms=mlMoves(S),froms=new Set(ms.filter(m=>m.f>=0).map(m=>m.f));let base=null;
@@ -210,10 +214,10 @@ LS.register({
       let m;const p=S.turn;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 동그라미 빈 점을 눌러 말을 놓으십시오.'); // 첫 차례 한 번
-        if(ctx.auto){await ctx.wait(150);m=mlThink(S,'m',ctx.R,1,seen)}else m=await myMove()}
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return mlThink(S,'m',ctx.R,1,seen)}return myMove()})}
       else{
         ctx.hint('');can=new Set();mv=new Set();draw();
-        m=await think(()=>mlThink(S,lv,ctx.R,1,seen));
+        m=await ask(op.id,()=>think(()=>mlThink(S,lv,ctx.R,1,seen)));
         if(m.f>=0){sel=m.f;draw();await ctx.wait(350);sel=-1}
       }
       ctx.hint('');
