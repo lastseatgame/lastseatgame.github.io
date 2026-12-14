@@ -144,7 +144,7 @@ LS.register({
 .duel9-back{color:#b9a0f5!important;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px)!important}
 @media (max-width:359px){.duel9-fan{grid-template-columns:repeat(9,26px);gap:4px}}`,
   async play(ctx){
-    const S=d9New(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
+    const S=d9New(await ctx.rs('s'),ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     ctx.body.innerHTML=`<div class="duel9-sc"></div><div class="duel9-mid"><div class="duel9-pz"></div><div class="duel9-hs"></div></div><div class="duel9-op"><span>${esc(oi.name)}<small></small></span><div class="duel9-oc"></div></div>`;
     ctx.body.appendChild(ctx.talk);
     const hand=document.createElement('div');hand.className='duel9-hand';ctx.body.appendChild(hand);
@@ -170,23 +170,25 @@ LS.register({
       const dl=`${k}번째 상금은 ${S.prizes[S.round]}점입니다.`+(S.carry?` 이월을 더해 ${V}점.`:'');ctx.say(null,dl);
       // 말 사이엔 읽을 시간(0.9초+글자당 0.04초)
       if(ctx.R()<.4){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
-      let mine;
-      if(ctx.auto){await ctx.wait(150);mine=d9Bot(S,{...me,type:me.type||'calc'})}
+      // 몰래 동시에: 내 카드부터(온라인이면 방장이 둘 다 낸 뒤 공개), 그다음 상대 카드
+      let mine;const ck='c'+S.round;
+      if(ctx.auto)mine=await ctx.act(me.id,ck,async()=>{await ctx.wait(150);return d9Bot(S,{...me,type:me.type||'calc'})},{secret:true,ok:v=>me.hand.includes(v)});
       else{
         sel=null;
-        mine=await ctx.input(res=>{
+        mine=await ctx.act(me.id,ck,()=>ctx.input(res=>{
           drawHand(true);ctx.hint('낼 카드를 고르세요. 판이 끝나면 두 카드가 공개돼요.');
           ctx.bar.innerHTML='<button class="btn" disabled>카드를 고르세요</button>';const go=ctx.bar.firstChild;
           hand.onclick=e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const v=+t.dataset.v;if(!me.hand.includes(v))return;
             sel=v;drawHand(true);go.disabled=false;go.textContent=`${v} 내기`};
           go.onclick=()=>{if(sel!=null&&me.hand.includes(sel))res(sel)};
-        });
+        }),{secret:true,ok:v=>me.hand.includes(v)});
         hand.onclick=null;ctx.hint('');
         ctx.bar.innerHTML=`<button class="btn" disabled>${esc(jo(oi.name,"이","가"))} 고르는 중…</button>`;drawHand(false);
       }
       // 상대도 바로 내지 않고 잠깐 고민한다(0.7~1.6초, 차례 띠에 '생각 중…') → 둘 다 고르면 공개
-      ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);ctx.picked(op.id);ctx.bar.innerHTML='';
-      const r=d9Play(S,mine,d9Bot(S,op));
+      ctx.picked(me.id);const oc0=await ctx.act(op.id,ck,async()=>{await ctx.think(op.id,700+ctx.R()*900);return d9Bot(S,op)},{secret:true,ok:v=>op.hand.includes(v)});
+      ctx.picked(op.id);ctx.bar.innerHTML='';
+      const r=me===S.P[0]?d9Play(S,mine,oc0):d9Play(S,oc0,mine);
       sel=null;drawHand(false);drawSc();drawMid();
       await ctx.wait(300);
       ctx.flash(r.winner===me.id?'승리':r.winner?'패배':'무승부',r.winner===me.id?'good':r.winner?'bad':'',r.winner===me.id?`상금 ${r.V}점을 얻었습니다`:r.winner?`${jo(oi.name,'이','가')} 상금 ${r.V}점을 가져갑니다`:S.round<D9_N?'상금은 다음 판으로':'상금이 사라집니다');
@@ -198,7 +200,9 @@ LS.register({
       else if(S.round<D9_N)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=d9Rank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게). 남이 보낸 값은 점수·이긴 판이 뒤지지 않는지 검사
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===d9Rank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].score-S.P[v].score||S.P[1-v].won-S.P[v].won)<=0});
+    const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.score;
     const win=order[0]===me.id;
     await ctx.wait(1900); // 마지막 판 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,`${win?mi.name:oi.name} 승리`);

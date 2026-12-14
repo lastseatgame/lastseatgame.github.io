@@ -259,27 +259,30 @@ LS.register({
       await line(null,k===1?`첫 판입니다. 줄은 가운데, 칩은 ${TG_CH}개씩입니다.`:`${k}번째 판입니다. 칩은 다시 ${TG_CH}개씩입니다.`);
       while(!S.G.end){
         const t=S.G.t+1;ctx.picked(null);ctx.pill(`${k}판 · ${t}차례`);drawRv(null);
-        const yb=tgBot(S,oi),talk=tgTalk(S,oi,yb); // 봇은 지금까지 공개된 것만 보고 먼저 정해 둔다(몰래 동시에)
-        if(talk.n!=null||ctx.R()<.35)ctx.say(op.id,talk.t);
+        // 봇은 지금까지 공개된 것만 보고 먼저 정해 둔다(몰래 동시에). 상대가 사람(온라인)이면 그 사람 값을 기다린다
+        const hum=oI.type==='human',y0=hum?null:tgBot(S,oi),talk=hum?null:tgTalk(S,oi,y0);
+        if(talk&&(talk.n!=null||ctx.R()<.35))ctx.say(op.id,talk.t);
+        const bk='b'+S.g+'t'+S.G.t,mok={secret:true,ok:v=>tgOk(ch(mi),v)};
         let x;
-        if(ctx.auto){await ctx.wait(150);x=ch(mi)?tgBot(S,mi,'calc'):0}
+        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,'calc'):0},mok);
         else{
           sel=null;const a=ch(mi);q('.tug-gd').textContent=guide();
-          x=await ctx.input(res=>{
+          x=await ctx.act(me.id,bk,()=>ctx.input(res=>{
             if(!a){ctx.hint('칩이 없어요. 0개를 내요.');ctx.bar.innerHTML='<button class="btn">칩 없음 · 0개 내기</button>';ctx.bar.firstChild.onclick=()=>res(0);return}
             drawPad(true);ctx.hint('걸 칩 수를 고르세요. 많이 건 쪽이 당겨요.');
             ctx.bar.innerHTML='<button class="btn" disabled>칩 수를 고르세요</button>';const go=ctx.bar.firstChild;
             pad.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const v=+b.dataset.v;if(!(v>=1&&v<=tgCap(ch(mi))))return;
               sel=v;drawPad(true);go.disabled=false;go.textContent=`칩 ${v}개 걸기`};
             go.onclick=()=>{if(sel!=null&&sel>=1&&sel<=tgCap(ch(mi)))res(sel)};
-          });
+          }),mok);
           pad.onclick=null;ctx.hint('');drawPad(false);
           ctx.bar.innerHTML=`<button class="btn" disabled>${esc(jo(nm,'이','가'))} 고르는 중…</button>`;
         }
         // 상대도 바로 공개하지 않고 잠깐 고민(차례 띠에 '생각 중…') → 둘 다 고르면 공개
-        ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);ctx.picked(op.id);ctx.bar.innerHTML='';
+        ctx.picked(me.id);const yb=await ctx.act(op.id,bk,async()=>{await ctx.think(op.id,700+ctx.R()*900);return y0??tgBot(S,oi)},{secret:true,ok:v=>tgOk(ch(oi),v)});
+        ctx.picked(op.id);ctx.bar.innerHTML='';
         const bids=[0,0];bids[mi]=x;bids[oi]=yb;
-        const r=tgStep(S,bids[0],bids[1]);if(talk.n!=null)S.hist[S.hist.length-1].say={i:oi,n:talk.n};
+        const r=tgStep(S,bids[0],bids[1]);if(talk&&talk.n!=null)S.hist[S.hist.length-1].say={i:oi,n:talk.n};
         drawRv([x,yb],r.pull);drawSc();drawRope();q('.tug-gd').textContent='';
         if(r.pull!=null){rope.classList.remove('tug-jerk');void rope.offsetWidth;rope.classList.add('tug-jerk')}
         await ctx.wait(350);
@@ -300,7 +303,9 @@ LS.register({
       else if(!tgOver(S))await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=tgRank(S),score={};for(const p of S.P)score[p.id]=p.wins;
+    // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게). 남이 보낸 값은 이긴 판·당긴 횟수가 뒤지지 않는지 검사
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===tgRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].pulls-S.P[v].pulls)<=0});
+    const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const win=order[0]===me.id,bs=S.hist.map(h=>h.b[oi]).filter(v=>v>0),avg=bs.length?(bs.reduce((a,b)=>a+b,0)/bs.length).toFixed(1):'0';
     ctx.turn(null,`${win?mI.name:nm} 승리`);
     ctx.flash(win?'최종 승리':'최종 패배',win?'good':'bad',`판 ${me.wins} 대 ${op.wins}`);

@@ -1067,7 +1067,7 @@ const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261214a';
+const GVER='20261214b';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1309,7 +1309,7 @@ $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
 <script src="account.js?v=20261208m"></script>
-<script src="online.js?v=20261214a"></script>
+<script src="online.js?v=20261214b"></script>
 <script src="rank.js?v=20261207f"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>

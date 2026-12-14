@@ -165,8 +165,12 @@ LS.register({
 .seize-mini i .seize-st{width:24px;height:24px}
 @media (max-width:359px){.seize-mini{grid-template-columns:repeat(5,32px)}.seize-mini i{height:32px}}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
-    const S=szNew(ctx.R);let sel=null,can=[],sayT=0,tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
+    // 판은 화면 기준(나 1·왼쪽 위 0번 칸). 온라인 값은 자리 0이 1인 판 기준: 자리 1 기기는 판을 180도 돌려(칸 24-i, 위↔아래·왼쪽↔오른쪽) 읽는다
+    const S=szNew(await ctx.rs('s')),fl=me!==PL[0],RM={S:'S',U:'D',D:'U',L:'R',R:'L'},gm=m=>fl?RM[m]:m;
+    if(fl)S.val=S.val.map((v,i)=>S.val[24-i]);
+    const mv=(pid,p,f)=>ctx.act(pid,'m'+S.round,async()=>gm(await f()),{secret:true,ok:v=>szMoves(S,p).includes(gm(v))}).then(gm);
+    let sel=null,can=[],sayT=0,tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가');
     const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
     ctx.body.innerHTML=`<div class="seize-wrap"><div class="seize-info"></div><div class="seize-bd"><div class="seize-g"></div><span class="seize-pw" data-p="1">${szSt(1)}</span><span class="seize-pw" data-p="2">${szSt(0,op.c)}</span></div><div class="seize-tip"></div></div>`;
@@ -200,11 +204,10 @@ LS.register({
       const left=SZ_RD-S.round;
       tipEl.innerHTML=left===1?'<b>마지막 라운드</b> · 끝날 때 가진 의자만 셉니다':`끝날 때 가진 의자만 셉니다 · 남은 라운드 <b>${left}</b>`;
       if(!tip++&&!ctx.auto)await say(null,'빛나는 칸을 눌러 갈 곳을 고르십시오. 상대도 몰래 고릅니다.');
-      let m1;
-      if(ctx.auto){await ctx.wait(150);m1=szChoose(S,1,ctx.R,SZ_LV.m,'loyal')}else m1=await myMove();
+      const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szChoose(S,1,ctx.R,SZ_LV.m,'loyal')}return myMove()});
       ctx.hint('');
-      // 상대는 내 이동을 보지 않고 고른다. 둘 다 고르면 함께 움직인다
-      ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);const m2=szBot(S,2,ctx.R,op.type);ctx.picked(op.id);
+      // 상대는 내 이동을 보지 않고 고른다(몰래 동시에, 내 것부터). 둘 다 고르면 함께 움직인다
+      ctx.picked(me.id);const m2=await mv(op.id,2,async()=>{await ctx.think(op.id,700+ctx.R()*900);return szBot(S,2,ctx.R,op.type)});ctx.picked(op.id);
       const h=szStep(S,m1,m2);
       if(h.bump){ // 부딪힘: 같은 칸까지 반쯤 갔다가 제자리로
         const d=szDest(h.from[1],m1),[x,y]=xy(d);for(const p of[1,2]){if(h.from[p]===d)continue;const[fx,fy]=xy(h.from[p]);pw[p].style.left=`calc(5px + (100% - 10px) * ${(fx+(x-fx)*.45)/100})`;pw[p].style.top=`calc(5px + (100% - 10px) * ${(fy+(y-fy)*.45)/100})`}

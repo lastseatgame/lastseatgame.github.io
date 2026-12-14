@@ -186,8 +186,9 @@ LS.register({
 .bid4-chip.bid4-back{color:#b9a0f5;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px);border:1px solid #b9a0f5}
 @media (max-width:359px){.bid4-mini{grid-template-columns:repeat(5,30px)}.bid4-mini i{height:30px}.bid4-mini i .bid4-st{width:22px;height:22px}}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=b4Level(op.type),line=k=>(B4_TALK[op.type]||B4_TALK.calc)[k];
-    const M={wins:[0,0,0],games:0},res=[];let star0=ctx.R()<.5?1:2;
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=b4Level(op.type),line=k=>(B4_TALK[op.type]||B4_TALK.calc)[k];
+    // 편은 화면 기준(나 1, 상대 2). 첫 ★ 주인은 심판 값(자리 0이 1인 기준) → 자리 1 기기는 1↔2를 바꿔 읽는다
+    const G=p=>me!==PL[0]?3-p:p,M={wins:[0,0,0],games:0},res=[];let star0=G(await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}));
     let S=b4New(ctx.R,star0),last=-1,can=false,bet=null,sayT=0,tip=0,myBids=0,myStones=0,pick=1;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가'),toWho=p=>p===1?'당신에게':op.name+'에게';
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고
@@ -229,20 +230,21 @@ LS.register({
         ctx.picked(null);bet=null;draw();ctx.turn(null,'몰래 칩을 거는 중');
         if(!tip++&&!ctx.auto)await say(null,'이긴 쪽이 건 칩은 상대에게 갑니다. 같으면 ★ 주인이 이깁니다.');
         tipEl.innerHTML=`많이 건 쪽이 놓고, 그 칩은 상대에게 · 같으면 <b>★ ${esc(S.star===1?'당신':op.name)}</b>`;
-        let x1;
-        if(ctx.auto){await ctx.wait(150);x1=b4Choose(S,1,ctx.R,B4_LV.m,0)}else x1=await myBid();
+        // 몰래 동시에: 내 것부터 정하고(온라인이면 방장만 모아 두었다가 둘 다 낸 뒤 공개) 상대를 기다린다
+        const bk='b'+M.games+'n'+S.n;
+        const x1=await ctx.act(me.id,bk,async()=>{if(ctx.auto){await ctx.wait(150);return b4Choose(S,1,ctx.R,B4_LV.m,0)}return myBid()},{secret:true,ok:x=>b4Ok(S,1,x)});
         ctx.hint('');myBids++;
         // 상대는 내 입찰을 보지 않고 고른다. 둘 다 고르면 공개
-        ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);const x2=b4Bot(S,2,ctx.R,op.type);ctx.picked(op.id);
+        ctx.picked(me.id);const x2=await ctx.act(op.id,bk,async()=>{await ctx.think(op.id,700+ctx.R()*900);return b4Bot(S,2,ctx.R,op.type)},{secret:true,ok:x=>b4Ok(S,2,x)});ctx.picked(op.id);
         const h=b4Bid(S,x1,x2);bet={1:x1,2:x2,w:h.w};pick=x1;draw(h.w);
         const pay=h.w===1?x1:x2;
         if(h.tie)ctx.flash('동점','',`★ 주인 ${sub(h.w)} 놓습니다`);
         await say(null,h.tie?`둘 다 ${x1}개, ★를 가진 ${h.w===1?'당신이':jo(op.name,'이','가')} 놓습니다.`:`당신 ${x1} : ${op.name} ${x2}. ${sub(h.w)} 놓습니다.`);
         if(pay)await say(null,`칩 ${pay}개는 ${toWho(3-h.w)} 갑니다.${h.tie?' ★도 넘어갑니다.':''}`);
         else if(h.tie)await say(null,'★는 넘어갑니다.');
-        let at;
-        if(h.w===1){if(ctx.auto){await ctx.wait(200);at=b4Place1(S,1,ctx.R,'s')}else at=await myPlace();myStones++}
-        else{if(ctx.R()<.3)say(op.id,line(3));at=await(async()=>{const w=ctx.think(op.id);await ctx.wait(30);const m=b4Place1(S,2,ctx.R,lv);await w;return m})()}
+        let at;const pk='p'+M.games+'n'+S.n,pok={ok:i=>Number.isInteger(i)&&i>=0&&i<25&&!S.b[i]};
+        if(h.w===1){at=await ctx.act(me.id,pk,async()=>{if(ctx.auto){await ctx.wait(200);return b4Place1(S,1,ctx.R,'s')}return myPlace()},pok);myStones++}
+        else{if(ctx.R()<.3)say(op.id,line(3));at=await ctx.act(op.id,pk,async()=>{const w=ctx.think(op.id);await ctx.wait(30);const m=b4Place1(S,2,ctx.R,lv);await w;return m},pok)}
         ctx.hint('');b4Place(S,h.w,at);last=at;can=false;draw(h.w);await ctx.wait(350);
       }
       const o=S.win;M.games++;res.push(o);M.wins[o]++;star0=3-o;draw();
