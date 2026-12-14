@@ -207,6 +207,9 @@ LS.register({
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
+    // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎). 8초는 기기마다 따로 센다
+    S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
+    const cOk=x=>Number.isInteger(x)&&x>=0&&x<52&&!S.cur.grid.includes(x);
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>i===mi?'당신':info(i).name;
     ctx.body.innerHTML=`<div class="flippoker-sc"></div><div class="flippoker-mid"><div class="flippoker-cm"></div><div class="flippoker-msg"></div></div><div class="flippoker-tm"><i></i></div><div class="flippoker-g"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -229,19 +232,25 @@ LS.register({
     await ctx.wait(1900);
     while(!fpOver(S)){
       const k=S.round+1;fpDeal(S);last=null;sel=null;fresh=-1;
+      const gs=await ctx.act(null,'g'+k,()=>S.cur.grid.map(c=>String(c).padStart(2,'0')).join(''),{ok:v=>typeof v==='string'&&/^\d{24}$/.test(v)&&v.match(/../g).every(x=>+x<52)&&new Set(v.match(/../g)).size===FP_N});
+      S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
       // 1) 8초 보여 주기
       phase='show';draw();msg.textContent='외우세요';
       let t=`${k}판, 선은 ${nm(A)}입니다. 카드 열두 장을 8초 동안 보여 드립니다.`;ctx.say(null,t);ctx.turn(null,'모두 외우는 중');
       tm.className='';void tm.offsetWidth;tm.style.animationDuration=FP_SHOW+'ms';tm.className='flippoker-run';
       for(let s=FP_SHOW/1000;s>0;s--){msg.textContent=`외우세요 · ${s}초`;await ctx.wait(1000)}
+      S.cur.comm[0]=await ctx.act(null,'c'+k,()=>S.cur.comm[0],{ok:cOk});
       tm.className='';phase='hide';draw();msg.textContent='카드를 덮었어요';ctx.turn(null,'공용 카드 공개');
       // 2) 공용 1장 → 선·후 한 칸씩, 3) 공용 2장 더 → 후·선 한 칸씩
       ctx.say(null,'카드를 덮었습니다. 공용 카드 한 장을 엽니다.');await ctx.wait(1300);
       while(S.cur.k<4){
         const pi=fpWho(S),kk=S.cur.k;
-        if(kk===2){draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
-        phase='pick';let cell;
+        if(kk===2){const cb=await ctx.act(null,'e'+k,()=>S.cur.comm.slice(1),{ok:v=>Array.isArray(v)&&v.length===2&&v.every(cOk)&&v[0]!==v[1]&&!v.includes(S.cur.comm[0])});
+          S.cur.comm[1]=cb[0];S.cur.comm[2]=cb[1];draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
+        phase='pick';
+        if(pi!==mi&&S.P[pi].type==='human'){draw();msg.textContent=`${jo(info(pi).name,'이','가')} 고르는 중`;ctx.turn(S.P[pi].id)}
+        const cell=await ctx.act(S.P[pi].id,'p'+k+'n'+kk,async()=>{let cell;
         if(pi===mi&&!ctx.auto){
           sel=null;draw(true);msg.textContent=kk<2?'덮인 칸 하나를 고르세요':'마지막 한 칸을 고르세요';
           cell=await ctx.input(res=>{
@@ -257,10 +266,11 @@ LS.register({
           if(pi!==mi)await ctx.think(S.P[pi].id,800+ctx.R()*900);else{ctx.turn('me','당신이 고르는 중');await ctx.wait(400)}
           cell=fpChoose(S,pi);
         }
+        return cell},{ok:v=>Number.isInteger(v)&&v>=0&&v<FP_N&&S.cur.own[v]==null});
         fpTake(S,cell);fresh=cell;phase='hide';draw();
         const x=S.cur.grid[cell],said=`${jo(nm(pi),'이','가')} ${SN[x&3]} ${jo(RK((x>>2)+2),'을','를')} 가져갑니다.`;
         msg.textContent=`${nm(pi)}: ${SN[x&3]} ${RK((x>>2)+2)}`;ctx.say(null,said);
-        if(pi!==mi&&ctx.R()<.35){await pace(said);const L=LINES[S.P[pi].type]||LINES.calc;ctx.say(S.P[pi].id,L[Math.floor(ctx.R()*L.length)])}
+        if(pi!==mi&&S.P[pi].type!=='human'&&ctx.R()<.35){await pace(said);const L=LINES[S.P[pi].type]||LINES.calc;ctx.say(S.P[pi].id,L[Math.floor(ctx.R()*L.length)])}
         await ctx.wait(ctx.auto?150:1100);
       }
       // 4) 결과
@@ -273,7 +283,8 @@ LS.register({
       else{await ctx.wait(1300);if(!fpOver(S))await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>res()});}
       ctx.bar.innerHTML='';
     }
-    const w=fpWinner(S),order=fpRank(S),score={};for(const p of S.P)score[p.id]=p.wins;
+    // 순위: 비기면 무작위 순서라 1위 자리를 심판 값으로(두 기기가 같게)
+    const w=fpWinner(S),o0=fpRank(S),w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===o0[0]),{ok:v=>(v===0||v===1)&&(w<0||v===w)}),order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const dr=S.hist.filter(h=>h.w<0).length,lost=S.hist.filter(h=>h.w===oi).length;
     await ctx.wait(1600);
     ctx.turn(null,w<0?'무승부':`${w===mi?'당신':info(oi).name} 승리`);

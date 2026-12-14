@@ -192,6 +192,9 @@ LS.register({
 @media (max-height:740px){.bomb-b{min-height:46px}.bomb-b b{font-size:19px}.bomb-hint{min-height:32px;padding:4px 8px;margin-bottom:6px}.bomb-grid{gap:6px;margin-bottom:6px}.bomb-sc{margin-bottom:6px}.bomb-l{min-height:40px}}`,
   async play(ctx){
     const S=bxNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
+    // 온라인: 먼저 숨길 자리는 심판 값. 폭탄 자리는 숨긴 사람(과 방장)만 알고(hide), 힌트·터짐은 심판이 알려 준다. 모르는 기기는 M.bomb=-1
+    S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
+    const known=b=>{M.bomb=b;M.truth=BX_LINES[M.hint].includes(b)};
     ctx.body.innerHTML=`<div class="bomb-sc"></div><div class="bomb-info"><span></span><span></span></div><div class="bomb-hint bomb-idle"></div><div class="bomb-grid"></div><div class="bomb-pick"></div><p class="bomb-guide"></p>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),grid=q('.bomb-grid'),pick=q('.bomb-pick'),guide=q('.bomb-guide'),hintEl=q('.bomb-hint'),[roleEl,bankEl]=q('.bomb-info').children;
@@ -214,12 +217,12 @@ LS.register({
     ctx.card({kick:'CLIFF 07',big:'폭탄 상자',sm:`${BX_SETS}세트 · 숨기고, 열고, 멈추십시오`});
     await ctx.wait(1900);
     while(S.set<BX_SETS){
-      M=bxDeal(S);sel=null;selH=null;boomAt=-1;
+      S.R=await ctx.rs('d'+S.set);M=bxDeal(S);sel=null;selH=null;boomAt=-1;
       const k=S.set+1,iHide=M.hider===me;
       ctx.pill(`${k}/${BX_SETS}세트`);guide.textContent='';draw();
       await line(null,iHide?`${k}세트. 이번엔 당신이 폭탄을 숨깁니다.`:`${k}세트. ${jo(oi.name,'이','가')} 폭탄을 숨깁니다.`);
       // 1) 숨기기
-      let h;
+      const hv=await ctx.act(M.hider.id,'h'+S.set,async()=>{let h;
       if(iHide&&ctx.auto){await ctx.wait(150);h=bxBotHide(S,M,{...me,type:me.type||'calc'})}
       else if(iHide){
         h=await ctx.input(res=>{
@@ -235,12 +238,16 @@ LS.register({
         });
         grid.onclick=pick.onclick=null;ctx.hint('');ctx.bar.innerHTML='';drawPick(false);
       }else{await ctx.think(op.id,900+ctx.R()*900);h=bxBotHide(S,M,op)}
-      bxHide(S,M,h.bomb,h.hint);draw();guide.textContent='';
+      return[h.bomb,h.hint]},{hide:true,ok:v=>Array.isArray(v)&&v.length===2&&bxOk(v[0],9)&&bxOk(v[1],6)});
+      if(!hv)ctx.turn(oi.id,`${oi.name} 숨기는 중`);
+      const hint=await ctx.act(null,'t'+S.set,()=>hv[1],{ok:v=>bxOk(v,6)&&(!hv||v===hv[1])});
+      if(hv)bxHide(S,M,hv[0],hint);else{M.bomb=-1;M.hint=hint;M.truth=null}
+      draw();guide.textContent='';
       if(iHide)await line(null,`당신의 힌트는 ${M.truth?'참말':'거짓말'}입니다. ${jo(oi.name,'이','가')} 엽니다.`);
-      else{await line(null,`힌트입니다. 폭탄은 ${BX_LN[M.hint]}에 있습니다.`);await line(op.id,bxLine(op,M.truth,ctx.R))}
+      else{await line(null,`힌트입니다. 폭탄은 ${BX_LN[M.hint]}에 있습니다.`);if(oi.type!=='human')await line(op.id,bxLine(op,M.truth,ctx.R))}
       // 2) 열기
       while(!M.res){
-        let i;
+        const n=M.open.length,i=await ctx.act(M.opener.id,'o'+S.set+'n'+n,async()=>{let i;
         if(!iHide&&ctx.auto){await ctx.wait(120);i=bxBotOpen(S,M,{...me,type:me.type||'calc'})}
         else if(!iHide){
           i=await ctx.input(res=>{
@@ -253,6 +260,11 @@ LS.register({
           });
           grid.onclick=null;ctx.hint('');ctx.bar.innerHTML='';guide.textContent='';
         }else{await ctx.think(op.id,700+ctx.R()*800);i=bxBotOpen(S,M,op)}
+        return i},{ok:v=>v===-1||bxOk(v,9)&&!M.open.includes(v)});
+        // 심판 답: 멈추면 폭탄 자리, 열면 그 상자가 폭탄이거나 마지막 안전 상자일 때만 폭탄 자리(아니면 -1). 아는 기기는 같은지 확인
+        const want=()=>i<0||i===M.bomb||n===7?M.bomb:-1;
+        const b=await ctx.act(null,'b'+S.set+'n'+n,want,{ok:v=>(v===-1?i>=0:bxOk(v,9)&&!(i>=0&&M.open.includes(v)))&&(M.bomb<0||v===want())});
+        if(b>=0&&M.bomb<0)known(b);
         if(i<0){bxStop(S,M);break}
         const r=bxOpen(S,M,i);
         if(r){if(r.kind==='boom')boomAt=i;break} // 끝난 판은 아래 결과에서 한 번만 그린다(흔들림이 안 끊기게)
@@ -263,9 +275,9 @@ LS.register({
       // 3) 세트 결과(내 쪽 결과는 화면 가운데 크게, 한 세트에 한 번)
       const R0=M.res;draw();
       if(R0.kind==='boom'){
-        if(iHide){ctx.flash('명중!','good',R0.lost?`${oi.name}의 칩 ${R0.lost}개가 사라집니다`:'첫 상자에서 터졌습니다');await line(null,R0.lost?`폭탄입니다! ${jo(oi.name,'이','가')} 모은 칩 ${R0.lost}개를 잃습니다.`:`폭탄입니다! ${jo(oi.name,'은','는')} 이번 세트 0칩입니다.`);await line(op.id,OUCH[op.type]||'…')}
-        else{ctx.flash('폭탄!','bad',R0.lost?`모은 칩 ${R0.lost}개를 잃었습니다`:'이번 세트는 0칩');await line(null,`폭탄입니다! 이번 세트 칩은 0개입니다.`);await line(op.id,GLOAT[op.type]||'…')}
-      }else if(iHide){await line(null,R0.kind==='all'?`${jo(oi.name,'이','가')} 폭탄만 남기고 다 열었습니다. 칩 ${R0.gain}개.`:(R0.gain?`${jo(oi.name,'이','가')} 멈췄습니다. 칩 ${R0.gain}개를 챙깁니다.`:`${jo(oi.name,'이','가')} 빈손으로 멈췄습니다.`));if(R0.kind==='stop')await line(op.id,STOP[op.type]||'…')}
+        if(iHide){ctx.flash('명중!','good',R0.lost?`${oi.name}의 칩 ${R0.lost}개가 사라집니다`:'첫 상자에서 터졌습니다');await line(null,R0.lost?`폭탄입니다! ${jo(oi.name,'이','가')} 모은 칩 ${R0.lost}개를 잃습니다.`:`폭탄입니다! ${jo(oi.name,'은','는')} 이번 세트 0칩입니다.`);if(oi.type!=='human')await line(op.id,OUCH[op.type]||'…')}
+        else{ctx.flash('폭탄!','bad',R0.lost?`모은 칩 ${R0.lost}개를 잃었습니다`:'이번 세트는 0칩');await line(null,`폭탄입니다! 이번 세트 칩은 0개입니다.`);if(oi.type!=='human')await line(op.id,GLOAT[op.type]||'…')}
+      }else if(iHide){await line(null,R0.kind==='all'?`${jo(oi.name,'이','가')} 폭탄만 남기고 다 열었습니다. 칩 ${R0.gain}개.`:(R0.gain?`${jo(oi.name,'이','가')} 멈췄습니다. 칩 ${R0.gain}개를 챙깁니다.`:`${jo(oi.name,'이','가')} 빈손으로 멈췄습니다.`));if(R0.kind==='stop')if(oi.type!=='human')await line(op.id,STOP[op.type]||'…')}
       else{ctx.flash(R0.kind==='all'?'전부 열었습니다':R0.gain?'챙겼습니다':'멈췄습니다',R0.gain?'good':'',R0.gain?`칩 ${R0.gain}개`:'이번 세트 0칩');await line(null,R0.gain?`칩 ${R0.gain}개를 챙겼습니다. 폭탄 자리를 공개합니다.`:'빈손으로 멈췄습니다. 폭탄 자리를 공개합니다.')}
       await line(null,`힌트는 ${M.truth?`참이었습니다. ${iHide?'당신이':jo(oi.name,'이','가')} 칩 ${BX_BONUS}개를 받습니다.`:'거짓이었습니다.'}`);
       drawSc();
@@ -273,7 +285,9 @@ LS.register({
       else if(S.set<BX_SETS)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 세트</button>';ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const rk=bxRank(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 순위: 비기면 무작위 순서라 1위 자리를 심판 값으로(두 기기가 같게)
+    const rk=bxRank(S),w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===rk.order[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].chips-S.P[v].chips||S.P[v].booms-S.P[1-v].booms)<=0});
+    rk.order=[S.P[w0].id,S.P[1-w0].id];const score={};for(const p of S.P)score[p.id]=p.chips;
     const win=!rk.draw&&rk.order[0]===me.id;
     ctx.turn(null,rk.draw?'무승부':`${win?mi.name:oi.name} 승리`);
     ctx.flash(rk.draw?'무승부':win?'최종 승리':'최종 패배',rk.draw?'':win?'good':'bad',`칩 ${me.chips} 대 ${op.chips}`);

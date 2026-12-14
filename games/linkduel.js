@@ -139,6 +139,9 @@ function ldCall(S,lv,R){const L=LD_LV[lv]||LD_LV.m,J=ldJudge(S,60000);
   return false}
 // 증명: 이을 수 있으면 길, 아니면 null
 function ldProve(S){const J=ldJudge(S,400000);return J.ok?J.paths:null}
+// 온라인으로 길 주고받기: 숫자 1~5마다 칸 번호를 36진수 한 글자씩 이은 글자(없으면 '') ↔ {숫자:[칸…]}
+const ldEnc=p=>Array.from({length:LD_K},(x,i)=>(p&&p[i+1]||[]).map(c=>c.toString(36)).join(''));
+const ldDec=a=>{const p={};a.forEach((t,i)=>{if(t)p[i+1]=[...t].map(ch=>parseInt(ch,36))});return p};
 // 사람이 그린 길 검사: 모든 놓인 숫자가 이어졌나(짝 없는 숫자는 바로 옆이 아닌 빈 칸에서 끝남), 길끼리 안 겹치고 막힌 칸·다른 말 칸을 안 지나감
 function ldCheck(S,paths){const n=S.n,NB=ldNb(n),seen=new Set();
   for(let k=1;k<S.pos.length;k++){const P=S.pos[k];if(!P.length)continue;const p=paths&&paths[k];
@@ -262,9 +265,11 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=ldLevel(op.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k];
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k];
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
+    // 온라인: 값은 자리 0 기준(이 기기 화면은 0=나라 fl만큼 바꿔 읽음). 판은 두 기기가 같은 공개 무작위로 만든다
+    first=fl^await ctx.act(null,'f',()=>first^fl,{ok:v=>v===0||v===1});
     ctx.body.innerHTML=`<div class="linkduel-wrap"><div class="linkduel-info"></div><div class="linkduel-bd"><div class="linkduel-svg"></div><div class="linkduel-cells">${Array.from({length:LD_N*LD_N},(x,c)=>`<button data-c="${c}" aria-label="${(c/LD_N|0)+1}행 ${c%LD_N+1}열"></button>`).join('')}</div></div><div class="linkduel-next"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.linkduel-info'),bd=wrap.querySelector('.linkduel-bd'),sv=wrap.querySelector('.linkduel-svg'),cells=wrap.querySelector('.linkduel-cells'),nx=wrap.querySelector('.linkduel-next');
     wrap.appendChild(ctx.talk);
@@ -338,50 +343,55 @@ LS.register({
       });
       pf=null;ctx.bar.innerHTML='';ctx.hint('');bd.classList.remove('linkduel-hot');
       if(ok){view={paths,msg:'<span>모두 이었습니다</span>'};draw()}
-      return ok};
+      return ok&&paths};
     const botProof=async()=>{
       const sol=ldProve(S);await say(op.id,sol?line(4):'…');
       if(!sol){view={msg:`<span>${esc(op.name)}의 길이 이어지지 않습니다</span>`};draw();await ctx.wait(900);return false}
       const paths={};for(const k in sol)paths[k]=[];
       for(const k in sol)for(const c of sol[k]){paths[k].push(c);view={paths,msg:`<span>${esc(op.name)}의 증명</span>`};draw();await ctx.wait(110)}
-      await ctx.wait(500);return true};
+      await ctx.wait(500);return sol};
     while(score[0]<LD_WIN&&score[1]<LD_WIN){
-      bn++;S=ldNew(ctx.R,first);view={};lastBy=-1;draw();
+      bn++;S=ldNew(await ctx.rs('b'+bn),first);view={};lastBy=-1;draw();
       ctx.card({kick:'FINAL 07',big:`${bn}판`,sm:`${first?jo(op.name,'이','가'):'당신이'} 선공 · ${score[0]} : ${score[1]}`});
       await ctx.wait(1900);
       await say(null,`${bn}판. ${ga(first)} 선공으로 짝을 놓고, ${ga(1-first)} 새 숫자를 엽니다.`);
-      if(bn===1)await say(op.id,line(0));
+      if(bn===1&&!hum)await say(op.id,line(0));
       let caller=-1;
       for(;;){
         if(ldFull(S)){ // 마지막 말을 놓지 않은 쪽의 외칠 기회
-          if(lastBy===1){if(ctx.auto?ldCall(S,'m',ctx.R):await lastAsk())caller=0}
-          else if(await think(()=>ldCall(S,lv,ctx.R)))caller=1;
+          const cw=1-lastBy;
+          if(await ctx.act((cw?op:me).id,'z'+bn,async()=>!!(cw===0?(ctx.auto?ldCall(S,'m',ctx.R):await lastAsk()):await think(()=>ldCall(S,lv,ctx.R))),{ok:v=>typeof v==='boolean'}))caller=cw;
           break}
-        if(ldStep(S).who===0){
-          const v=ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,'m',ctx.R)?{call:true}:{c:ldBot(S,'m',ctx.R,'calc')}):await myTurn(lastBy===1);
-          if(v.call){caller=0;break}
-          place(0,v.c);
-        }else{
-          const r=await think(()=>lastBy===0&&ldCall(S,lv,ctx.R)?{call:true}:{c:ldBot(S,lv,ctx.R,op.type)});
-          if(r.call){caller=1;break}
-          place(1,r.c);
-        }
+        // 놓을 칸 또는 -1('막혔다!' — 바로 앞에 상대가 놓았을 때만)
+        const wh=ldStep(S).who,can=lastBy===1-wh;
+        const mv=await ctx.act((wh?op:me).id,'m'+bn+'n'+S.cnt,async()=>{
+          const v=wh===0?(ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,'m',ctx.R)?{call:true}:{c:ldBot(S,'m',ctx.R,'calc')}):await myTurn(lastBy===1))
+            :await think(()=>lastBy===0&&ldCall(S,lv,ctx.R)?{call:true}:{c:ldBot(S,lv,ctx.R,op.type)});
+          return v.call?-1:v.c},{ok:v=>v===-1?can:Number.isInteger(v)&&v>=0&&v<S.n*S.n&&ldLegal(S,v)});
+        if(mv<0){caller=wh;break}
+        place(wh,mv);
       }
       let w;
       if(caller<0){w=lastBy;ctx.flash(w?'실점':'1점',w?'bad':'good','말 10개를 다 놓음');
         await say(null,`말 10개가 모두 놓였습니다. 마지막 말을 놓은 ${ga(w)} 1점을 얻습니다.`)}
       else{const pl=1-caller;calls[caller]++;
         ctx.flash('막혔다!',caller?'bad':'good',`${nm(caller)}의 외침`);
-        if(caller)await say(op.id,line(3));
+        if(caller&&!hum)await say(op.id,line(3));
         await say(null,`${ga(caller)} '막혔다!'를 외쳤습니다. ${ga(pl)} ${LD_T}초 안에 모든 숫자를 이어 증명해야 합니다.`);
-        const ok=pl?await botProof():await myProof();
+        // 증명: 증명하는 사람 기기(봇이면 방장)가 길을 보내고, 받은 기기는 ldCheck로 직접 검사
+        if(pl&&hum)ctx.turn(op.id,`${op.name} 증명하는 중`);
+        let ran=false;
+        const pv=await ctx.act((pl?op:me).id,'p'+bn,async()=>{ran=true;const p=pl?await botProof():await myProof();return p?ldEnc(p):0},
+          {ok:v=>v===0||Array.isArray(v)&&v.length===LD_K&&v.every(t=>typeof t==='string'&&/^[0-9a-z]*$/.test(t))&&ldCheck(S,ldDec(v))});
+        if(pv&&!ran){view={paths:ldDec(pv),msg:`<span>${esc(nm(pl))}의 증명</span>`};draw();await ctx.wait(1200)}
+        const ok=!!pv;
         w=ok?pl:caller;if(ok)proofs[pl]++;else hits[caller]++;
         ctx.flash(w?'실점':'1점',w?'bad':'good',ok?'증명 성공':'증명 실패');
         if(ok)await say(null,`증명했습니다. ${nm(pl)}${pl?'의':''} 말은 모두 이어집니다. ${ga(pl)} 1점을 얻습니다.`);
         else{await say(null,`증명하지 못했습니다. 외친 ${ga(caller)} 1점을 얻습니다.`);
           if(!pl){const sol=ldProve(S);if(sol){view={paths:sol,msg:'<span>이렇게 이을 수 있었습니다</span>'};draw();await say(null,'이렇게 이을 수 있었습니다.')}}}}
       score[w]++;draw();
-      if(ctx.R()<.7)await say(op.id,line(w?1:2));
+      if(!hum&&ctx.R()<.7)await say(op.id,line(w?1:2));
       await ctx.wait(1200);
       first=1-w; // 진 사람이 다음 판 선공
     }
@@ -391,7 +401,7 @@ LS.register({
     await ctx.wait(1900);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order:win?['me',op.id]:[op.id,'me'],score:{me:score[0],[op.id]:score[1]},unit:'판',
+    ctx.done({order:win?[me.id,op.id]:[op.id,me.id],score:{[me.id]:score[0],[op.id]:score[1]},unit:'판',
       mine:[['판 점수',`${score[0]} : ${score[1]}`],['막혔다 외침',`${calls[0]}번 · 맞힘 ${hits[0]}`],['증명 성공',`${proofs[0]}번`],['결과',win?'승리':'패배']]});
   }
 });

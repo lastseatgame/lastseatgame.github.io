@@ -82,13 +82,14 @@ function eqBot(S,p){
 }
 const eqBotSecret=S=>{const A=eqAll();return A[Math.floor(S.R()*A.length)]};
 // 한 라운드: 둘이 동시에 낸 추측(맞는 식만). 판이 끝나면 {winner|null, why}
-function eqPlay(S,guesses){
+// hints(온라인): 심판이 준 힌트 {id:[0|1|2…]} — 상대 정답을 모르는 기기용. 맞힘 = 초록 7칸(정답과 같음과 같은 뜻)
+function eqPlay(S,guesses,hints){
   if(S.over||!S.P[0].secret)throw new Error('판이 없음');
   const res={round:S.round+1,rows:{},end:null};
   for(const p of S.P){const g=guesses[p.id];if(!eqOk(g))throw new Error(p.id+' 틀린 추측 '+g);
-    const o=S.P.find(x=>x!==p),h=eqHint(g,o.secret);p.G.push({g,h});p.greens+=eqGreens(h);res.rows[p.id]={g,h}}
+    const o=S.P.find(x=>x!==p),h=hints?hints[p.id]:eqHint(g,o.secret);p.G.push({g,h});p.greens+=eqGreens(h);res.rows[p.id]={g,h}}
   S.round++;
-  const ok=S.P.filter(p=>res.rows[p.id].g===S.P.find(x=>x!==p).secret);
+  const ok=S.P.filter(p=>eqGreens(res.rows[p.id].h)===EQ_LEN);
   let w=null,why=null;
   if(ok.length===2)why='both';
   else if(ok.length===1){w=ok[0];why='solve'}
@@ -230,25 +231,35 @@ LS.register({
       const n=S.set+1;showOp=false;
       ctx.pill(`${n}판 · 정답 정하기`);ctx.picked(null);setting=true;draw();
       await line(null,n===1?'정답 수식을 몰래 만드십시오. 숫자 넷은 모두 달라야 합니다.':`${n}번째 판입니다. 새 정답을 만드십시오.`);
-      const mine=ctx.auto?(await ctx.wait(100),eqBotSecret(S)):await ask('set');
-      ctx.picked(me.id);await ctx.think(op.id,700+ctx.R()*900);ctx.picked(op.id);
-      eqStart(S,{[me.id]:mine,[op.id]:eqBotSecret(S)});setting=false;draw();
+      // 정답: 각자 숨김(hide — 정한 사람·방장만 앎). 상대 정답을 모르는 기기는 eqStart에 내 식을 임시로 넣고 판 끝 공개 때 바꾼다
+      const sk={hide:true,ok:v=>typeof v==='string'&&eqOk(v)};
+      const mine=await ctx.act(me.id,'s'+n,async()=>ctx.auto?(await ctx.wait(100),eqBotSecret(S)):ask('set'),sk);
+      ctx.picked(me.id);const os=await ctx.act(op.id,'s'+n,async()=>{await ctx.think(op.id,700+ctx.R()*900);return eqBotSecret(S)},sk);if(os)ctx.picked(op.id);
+      eqStart(S,{[me.id]:mine,[op.id]:os||mine});setting=false;draw();
       await line(null,'두 정답이 정해졌습니다. 동시에 추측하십시오.');
       let r;
       do{
         const k=S.round+1;ctx.pill(`${n}판 · ${k}/${EQ_ROUNDS}번째`);ctx.picked(null);
         if(k===EQ_ROUNDS)await line(null,'마지막 추측입니다. 맞음 칸이 많은 쪽이 이깁니다.');
-        const og=eqBot(S,op); // 봇은 자기 힌트만 보고 고른다(내 추측과 상관없음)
-        const mg=ctx.auto?(await ctx.wait(100),eqBot(S,me)):await ask('guess');
+        const og0=oi.type==='human'?null:eqBot(S,op); // 봇은 자기 힌트만 보고 고른다(내 추측과 상관없음). 사람이면 그 사람 값을 기다림
+        const gk={secret:true,ok:v=>typeof v==='string'&&eqOk(v)},key='g'+n+'r'+k;
+        const mg=await ctx.act(me.id,key,async()=>ctx.auto?(await ctx.wait(100),eqBot(S,me)):ask('guess'),gk);
         ctx.picked(me.id);ctx.bar.innerHTML=`<button class="btn" disabled>${esc(jo(ON,'이','가'))} 고르는 중…</button>`;draw();
-        await ctx.think(op.id,700+ctx.R()*900);ctx.picked(op.id);ctx.bar.innerHTML='';
-        r=eqPlay(S,{[me.id]:mg,[op.id]:og});
+        const og=await ctx.act(op.id,key,async()=>{await ctx.think(op.id,700+ctx.R()*900);return og0??eqBot(S,op)},gk);ctx.picked(op.id);ctx.bar.innerHTML='';
+        // 힌트: 심판 값(자리 순서, '0120…' 7글자). 내 정답으로 계산되는 상대 힌트는 직접 확인
+        const G2={[me.id]:mg,[op.id]:og},oix=S.P.indexOf(op);
+        const hs=await ctx.act(null,'h'+n+'r'+k,()=>S.P.map(p=>eqHint(G2[p.id],S.P.find(x=>x!==p).secret).join('')),
+          {ok:v=>Array.isArray(v)&&v.length===2&&v.every(x=>typeof x==='string'&&/^[012]{7}$/.test(x))&&v[oix]===eqHint(og,me.secret).join('')});
+        r=eqPlay(S,G2,Object.fromEntries(S.P.map((p,j)=>[p.id,[...hs[j]].map(Number)])));
+        if(r.end){// 판 끝: 정답 둘 공개(심판). 모르던 상대 정답을 바꿔 넣는다
+          const mix=S.P.indexOf(me),sv=await ctx.act(null,'S'+n,()=>S.P.map(p=>p.secret),{ok:v=>Array.isArray(v)&&v.length===2&&v.every(x=>typeof x==='string'&&eqOk(x))&&v[mix]===me.secret});
+          op.secret=sv[oix];op.past[op.past.length-1]=op.secret;S.sets[S.sets.length-1].secrets[op.id]=op.secret}
         const mh=eqGreens(r.rows[me.id].h),oh=eqGreens(r.rows[op.id].h),w=r.end&&r.end.winner;
         if(r.end)showOp=true;
         draw();ctx.turn(null,r.end?(w?`${w===me.id?MN:ON} 판 승리`:'무승부 판'):`${k}번째 공개`);
         if(!r.end){
           ctx.say(null,`${MN} 맞음 ${mh}칸, ${ON} 맞음 ${oh}칸입니다.`);
-          if(ctx.R()<.35){await ctx.wait(900);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
+          if(oi.type!=='human'&&ctx.R()<.35){await ctx.wait(900);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
           await ctx.wait(ctx.auto?100:1300);
           continue;
         }
@@ -260,7 +271,9 @@ LS.register({
         if(!S.over)await next('다음 판');
       }while(!r.end);
     }
-    const order=eqRank(S),win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins};
+    // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===eqRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].greens-S.P[v].greens)<=0});
+    const order=[S.P[w0].id,S.P[1-w0].id],win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins};
     ctx.turn(null,`${win?mi.name:ON} 승리`);
     ctx.flash(win?'최종 승리':'최종 패배',win?'good':'bad',me.wins!==op.wins?`이긴 판 ${me.wins} 대 ${op.wins}`:`맞음 칸 합 ${me.greens} 대 ${op.greens}`);
     await ctx.wait(1600);

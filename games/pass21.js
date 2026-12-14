@@ -219,7 +219,7 @@ LS.register({
 @media (max-height:700px){.pass21-cd{height:38px;font-size:16px}.pass21-cards{min-height:38px}.pass21-big,.pass21-slot,.pass21-empty{height:62px}.pass21-mid{min-height:62px;margin-bottom:6px}.pass21-row{padding:5px 8px;margin-bottom:6px}.pass21-lab{margin-bottom:4px}}`,
   async play(ctx){
     const S=p21New(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),mi=S.P.indexOf(me),oi=1-mi;
-    const info=id=>ctx.players.find(p=>p.id===id),on=info(op.id);
+    const info=id=>ctx.players.find(p=>p.id===id),on=info(op.id),hum=on.type==='human'; // 상대가 사람이면 봇 대사는 뺀다
     ctx.body.innerHTML=`<div class="pass21-sc"></div><div class="pass21-row pass21-o"></div><div class="pass21-mid"></div><div class="pass21-row pass21-m"></div>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s);
@@ -244,49 +244,62 @@ LS.register({
     draw();
     ctx.card({kick:'CLIFF 05',big:'떠넘기기 21',sm:'21에 가깝게 · 3판을 먼저 이기면 승리'});
     await ctx.wait(1900);
+    // 판 끝 공개(심판): 자리마다 [가진, 받은, 엎은] 카드를 숫자 글자로. 아는 카드(0 아님)는 같은지 확인하고 모르던 카드를 채운다
+    const enc=H=>H.h.flatMap(x=>[x.own,x.got,x.blind].map(a=>a.join('')));
+    const reveal=async()=>{const H=S.H,loc=enc(H);
+      const v=await ctx.act(null,'r'+(S.hand+1),()=>enc(H),{ok:v=>Array.isArray(v)&&v.length===6&&v.every((x,j)=>typeof x==='string'&&/^[1-8]*$/.test(x)&&x.length===loc[j].length&&[...x].every((d,q)=>loc[j][q]==='0'||loc[j][q]===d))});
+      H.h.forEach((x,j)=>{x.own=[...v[3*j]].map(Number);x.got=[...v[3*j+1]].map(Number);x.blind=[...v[3*j+2]].map(Number)})};
     while(!p21Over(S)){
       const H=p21Deal(S),k=S.hand+1;open=false;seen.clear();msg='';
+      // 처음 한 장: 그 사람(과 방장)만 안다. 모르는 기기는 0(카드 뒷면)
+      for(const j of[0,1])H.h[j].own[0]=await ctx.act(null,'o'+k+'s'+j,()=>H.h[j].own[0],{hide:true,see:S.P[j].id,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0;
       ctx.pill(`${k}판 · ${me.wins}:${op.wins}`);draw();
       await line(null,`${k}번째 판입니다. ${jo(H.turn===mi?'당신':on.name,'이','가')} 먼저 합니다.`);
-      if(k===1||ctx.R()<.35)await line(op.id,pick(P21_HI[op.type]||P21_HI.calc));
+      if(!hum&&(k===1||ctx.R()<.35))await line(op.id,pick(P21_HI[op.type]||P21_HI.calc));
       while(!H.res){
-        if(H.turn===mi){
-          let a;
-          if(ctx.auto){await ctx.wait(150);a=p21Bot(S,{...me,type:me.type||'calc'})}
-          else a=await ctx.input(res=>{
+        const t=H.turn,mine=t===mi,P=S.P[t],n=H.acts.length;
+        // 1) 뽑기·멈추기: 그 차례 사람이 정함(온라인이면 그 사람 기기, 봇은 방장 기기)
+        const a=await ctx.act(P.id,'a'+k+'n'+n,async()=>{
+          if(!mine){await ctx.think(op.id);return p21Bot(S,op)} // 봇은 바로 두지 않고 0.7~2초 생각
+          if(ctx.auto){await ctx.wait(150);return p21Bot(S,{...me,type:me.type||'calc'})}
+          const v=await ctx.input(res=>{
             msg=H.h[oi].stop?'상대는 멈췄어요. <b>카드 뽑기</b> 또는 <b>멈추기</b>.':'<b>카드 뽑기</b>: 몰래 보고 갖거나 떠넘겨요. <b>멈추기</b>: 더 받지 않아요.';draw();
             ctx.hint('카드를 뽑거나 멈추세요. 멈추면 더는 떠넘겨 받지 않아요.');
             ctx.bar.innerHTML='<button class="btn ghost">멈추기</button><button class="btn">카드 뽑기</button>';
             const[x,y]=ctx.bar.children;x.onclick=()=>res('stop');y.onclick=()=>res('draw');
           });
-          ctx.bar.innerHTML='';ctx.hint('');
-          if(a==='stop'){p21Act(S,'stop');msg='';draw();await line(null,'멈추셨습니다. 이제 카드를 받지 않습니다.');continue}
-          const c=p21Act(S,'draw'),can=p21Can(S).pass;
-          let b;
-          if(ctx.auto){msg=`뽑은 카드 <b>${c}</b>`;draw();await ctx.wait(150);b=p21Bot(S,{...me,type:me.type||'calc'})}
-          else b=await ctx.input(res=>{
+          ctx.bar.innerHTML='';ctx.hint('');return v},{ok:v=>v==='stop'&&p21Can(S).stop||v==='draw'&&p21Can(S).draw});
+        if(a==='stop'){
+          if(H.h[1-t].stop)await reveal(); // 이 멈춤으로 판이 끝남 → 모르던 카드 공개
+          if(mine){p21Act(S,'stop');msg='';draw();await line(null,'멈추셨습니다. 이제 카드를 받지 않습니다.')}
+          else{const tl=p21StopTell(S,op);p21Act(S,'stop');draw();
+            if(!hum)await line(op.id,p21StopLine(op,tl));await line(null,`${jo(on.name,'이','가')} 멈췄습니다. 이제 떠넘길 수 없습니다.`)}
+          continue;
+        }
+        // 2) 뽑은 카드: 뽑은 사람(과 방장)만 안다. 모르는 기기는 0
+        p21Act(S,'draw');
+        H.draw=await ctx.act(null,'d'+k+'n'+n,()=>H.draw,{hide:true,see:P.id,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0;
+        const c=H.draw,can=p21Can(S).pass;
+        if(!mine){msg=`${esc(jo(on.name,'이','가'))} 뽑은 카드를 봐요.`;draw()}
+        // 3) 갖기·떠넘기기
+        const b=await ctx.act(P.id,'b'+k+'n'+n,async()=>{
+          if(!mine){await ctx.wait(800);return p21Bot(S,op)}
+          if(ctx.auto){msg=`뽑은 카드 <b>${c}</b>`;draw();await ctx.wait(150);return p21Bot(S,{...me,type:me.type||'calc'})}
+          const v=await ctx.input(res=>{
             msg=can?`뽑은 카드는 <b>${c}</b>. 내가 가질까요, 떠넘길까요?`:`뽑은 카드는 <b>${c}</b>. 떠넘길 수 없어 가져야 해요.`;draw();
             ctx.hint(can?'떠넘기면 상대는 숫자를 모르고, 나는 다음 카드를 엎어서 받아요.':'떠넘길 수 없어요. 카드를 가지세요.');
             ctx.bar.innerHTML=`<button class="btn ghost"${can?'':' disabled'}>${can?'떠넘기기':'떠넘기기 못 함'}</button><button class="btn">갖기</button>`;
             const[x,y]=ctx.bar.children;x.onclick=()=>{if(p21Can(S).pass)res('pass')};y.onclick=()=>res('keep');
           });
-          ctx.bar.innerHTML='';ctx.hint('');
-          p21Act(S,b);msg='';draw();
-          if(b==='pass')await line(null,'엎어서 떠넘겼습니다. 대신 덱 맨 위 카드를 엎어서 받습니다.');
-          else await ctx.wait(500);
-        }else{
-          await ctx.think(op.id); // 봇은 바로 두지 않고 0.7~2초 생각
-          if(p21Bot(S,op)==='stop'){
-            const t=p21StopTell(S,op);p21Act(S,'stop');draw();
-            await line(op.id,p21StopLine(op,t));await line(null,`${jo(on.name,'이','가')} 멈췄습니다. 이제 떠넘길 수 없습니다.`);continue;
-          }
-          const c=p21Act(S,'draw');msg=`${esc(jo(on.name,'이','가'))} 뽑은 카드를 봐요.`;draw();
-          await ctx.wait(800);
-          const b=p21Bot(S,op),tell=b==='pass'?p21Tell(op,c,S.R):null;
-          p21Act(S,b);msg='';draw();
-          if(b==='pass'){await line(op.id,p21PassLine(op,tell));await line(null,`${jo(on.name,'이','가')} 카드 한 장을 당신에게 떠넘기고, 덱 맨 위 카드를 엎어서 받았습니다.`)}
-          else await line(null,`${jo(on.name,'이','가')} 카드를 가졌습니다.`);
-        }
+          ctx.bar.innerHTML='';ctx.hint('');return v},{ok:v=>v==='keep'||v==='pass'&&p21Can(S).pass});
+        const tell=!mine&&b==='pass'?p21Tell(op,c,S.R):null,hb=H.h[t],nb=hb.blind.length;
+        // shortcut: 덱이 떨어져 갖기·떠넘기기로 판이 끝나면(40장이라 사실상 없음) 모르던 카드를 공개하지 못한 채 셈한다
+        p21Act(S,b);msg='';
+        if(hb.blind.length>nb)hb.blind[nb]=await ctx.act(null,'x'+k+'n'+n,()=>hb.blind[nb],{hide:true,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0; // 엎어 받은 카드: 아무도 모름(방장만)
+        draw();
+        if(mine){if(b==='pass')await line(null,'엎어서 떠넘겼습니다. 대신 덱 맨 위 카드를 엎어서 받습니다.');else await ctx.wait(500)}
+        else if(b==='pass'){if(!hum)await line(op.id,p21PassLine(op,tell));await line(null,`${jo(on.name,'이','가')} 카드 한 장을 당신에게 떠넘기고, 덱 맨 위 카드를 엎어서 받았습니다.`)}
+        else await line(null,`${jo(on.name,'이','가')} 카드를 가졌습니다.`);
       }
       // 공개
       const r=H.res,tm=r.t[mi],to=r.t[oi],win=r.w===me.id;
@@ -303,7 +316,9 @@ LS.register({
       else if(!p21Over(S))await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=p21Rank(S),score={};for(const p of S.P)score[p.id]=p.wins;
+    // 순위: 같은 승수면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===p21Rank(S)[0]),{ok:v=>(v===0||v===1)&&S.P[v].wins>=S.P[1-v].wins});
+    const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const draw2=me.wins===op.wins,win=!draw2&&me.wins>op.wins;
     ctx.turn(null,draw2?'무승부':`${win?info(me.id).name:on.name} 승리`);
     ctx.flash(draw2?'무승부':win?'최종 승리':'최종 패배',draw2?'':win?'good':'bad',`이긴 판 ${me.wins} 대 ${op.wins}`);

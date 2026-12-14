@@ -145,7 +145,10 @@ LS.register({
 .tlw .memcalc-tg{margin-bottom:10px}
 @media (max-height:740px){.memcalc-c{height:50px}.memcalc-ig{grid-template-columns:repeat(4,40px)}.memcalc-ic{height:34px}}`,
   async play(ctx){
-    const S=mcNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
+    // 온라인: 판은 두 기기가 같은 공개 무작위, 문제는 심판 값, 버저는 기기마다 잰 시각을 주고받는다(통신 지연과 상관없이 빠른 쪽)
+    const S=mcNew(await ctx.rs('b'),ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
+    const solOf=(op,t)=>{const o=[];for(let i=0;i<MC_N;i++)for(let j=i+1;j<MC_N;j++)if(mcVal(op,S.b[i],S.b[j])===t)o.push([i,j]);return o};
+    const pk={ok:v=>v===0||Array.isArray(v)&&v.length===2&&v.every(i=>Number.isInteger(i)&&i>=0&&i<MC_N)&&v[0]!==v[1]}; // 고른 두 칸, 0=시간 초과·넘김
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>i===mi?'당신':info(i).name;
     const TICK=ctx.auto?500:100; // 자동 시험에선 한 번 기다릴 때 0.5초 흐른 것으로 친다
     ctx.body.innerHTML=`<div class="memcalc-sc"></div><div class="memcalc-q"><div class="memcalc-tg"><small>문제</small><b>?</b></div><div class="memcalc-tm"><small></small><div class="memcalc-bar"><i></i></div></div></div><div class="memcalc-g"></div>`;
@@ -182,46 +185,63 @@ LS.register({
     showAll=false;drawG();setBar(0,'');
     ctx.say(null,'판을 덮었습니다. 문제를 내겠습니다.');await ctx.wait(1300);
     while(!mcOver(S)){
-      const c=mcAsk(S);if(!c){S.q=MC_LIMIT;break}
+      const c0=mcAsk(S),qv=await ctx.act(null,'q'+S.q,()=>c0?[c0.op,c0.t]:0,{ok:v=>v===0||Array.isArray(v)&&v.length===2&&(v[0]==='+'||v[0]==='×')&&Number.isInteger(v[1])&&solOf(v[0],v[1]).length>0});
+      if(!qv){S.cur=null;S.q=MC_LIMIT;break}
+      if(!c0||c0.op!==qv[0]||c0.t!==qv[1]){if(c0)S.asked.delete(c0.op+c0.t);S.asked.add(qv[0]+qv[1]);S.cur={op:qv[0],t:qv[1],sol:solOf(qv[0],qv[1]),tries:[]}}
+      const c=S.cur;
       const k=S.q+1;ctx.pill(`${k}번 문제`);tgs.textContent=`${k}번 문제`;tg.innerHTML=`<i>${c.op}</i>${c.t}`;
       ctx.say(null,`${k}번 문제. 두 칸을 ${VERB[c.op]} ${jo(String(c.t),'을','를')} 만드십시오.`);
       // 봇(자동 시험이면 나도)의 버저 계획: 답을 기억하면 1.2~3.5초, 모르면 늦게 찍거나 안 누름
       const pl=[0,1].map(i=>i===mi&&!ctx.auto?null:mcPlan(S,S.P[i]));
-      let t=0,bz=-1,press=false;
+      let t=0,press=false;
+      // 버저: 자리마다 '누른 시각(ms, 자기 기기에서 문제가 뜬 뒤부터)' 또는 -1. 상대 값이 먼저 오면 그 시각까지만 기다린다
+      const zt=[null,null],zok={ok:v=>v===-1||Number.isInteger(v)&&v>=0&&v<=MC_BUZZ},plT=i=>pl[i]&&pl[i].t<=MC_BUZZ?Math.round(pl[i].t):-1;
+      const zo=ctx.act(op.id,'z'+k,async()=>plT(oi),zok).then(v=>zt[oi]=v); // 온라인이면 여기서 차례 띠가 상대로 바뀌므로 내 버저 표시는 그 뒤에
       if(!ctx.auto){ctx.bar.innerHTML='<button class="btn memcalc-bar-bz">버저!</button>';ctx.bar.firstChild.onclick=()=>{press=true};
         ctx.turn('me','두 칸이 떠오르면 버저');ctx.hint('답이 될 두 칸이 떠오르면 버저를 누르세요.')}
-      while(bz<0&&t<MC_BUZZ){
-        setBar(1-t/MC_BUZZ,`버저 · ${Math.ceil((MC_BUZZ-t)/1000)}초`,MC_BUZZ-t<=3000);
-        await ctx.wait(TICK);t+=TICK;
-        if(press)bz=mi;else{const due=[0,1].filter(i=>pl[i]&&pl[i].t<=t).sort((a,b)=>pl[a].t-pl[b].t);if(due.length)bz=due[0]}
-      }
+      zt[mi]=await ctx.act(me.id,'z'+k,async()=>{
+        while(t<MC_BUZZ){
+          setBar(1-t/MC_BUZZ,`버저 · ${Math.ceil((MC_BUZZ-t)/1000)}초`,MC_BUZZ-t<=3000);
+          await ctx.wait(TICK);t+=TICK;
+          if(press)return t;
+          if(pl[mi]&&pl[mi].t<=t)return plT(mi); // 자동 시험
+          if(zt[oi]!=null&&zt[oi]>=0&&zt[oi]<=t)return -1; // 상대가 먼저 누름
+        }
+        return -1},zok);
+      await zo;
       ctx.bar.innerHTML='';ctx.hint('');setBar(0,'');
+      // 빠른 쪽이 답한다. 같은 시각이면 문제마다 번갈아(홀수 문제는 자리 0)
+      const bz=zt[0]<0&&zt[1]<0?-1:zt[1]<0||zt[0]>=0&&(zt[0]<zt[1]||zt[0]===zt[1]&&k%2===1)?0:1;
       if(bz<0){ctx.turn(null,'아무도 누르지 않았습니다');ctx.say(null,'아무도 누르지 않았습니다. 다음 문제로 갑니다.')}
       else{
         ctx.turn(S.P[bz].id,`${nm(bz)}의 버저!`);
-        let pr;
-        if(bz===mi&&!ctx.auto)pr=await myPick(false);
-        else{await ctx.think(S.P[bz].id,700+ctx.R()*800);pr=pl[bz].pr}
+        const pr=await ctx.act(S.P[bz].id,'a'+k,async()=>{let pr;
+          if(bz===mi&&!ctx.auto)pr=await myPick(false);
+          else{await ctx.think(S.P[bz].id,700+ctx.R()*800);pr=pl[bz].pr}
+          return pr||0},pk)||null;
         const ok=mcTry(S,bz,pr,true);drawSc();
         ctx.flash(ok?(bz===mi?'정답!':`${nm(bz)} 정답`):bz===mi?'오답':`${nm(bz)} 오답`,ok===(bz===mi)?'good':'bad',ok?`${nm(bz)} +1점`:`${nm(bz)} −${MC_PEN}점`);
         ctx.say(null,!pr?`시간이 지났습니다. ${MC_PEN}점 감점.`:ok?`정답입니다. ${sum(pr)}. ${nm(bz)} 1점.`:`틀렸습니다. ${sum(pr)}. ${MC_PEN}점 감점.`);
-        if(bz!==mi&&ctx.R()<.45)ctx.say(S.P[bz].id,(ok?HIT:MISS)[S.P[bz].type]||'…');
+        if(bz!==mi&&S.P[bz].type!=='human'&&ctx.R()<.45)ctx.say(S.P[bz].id,(ok?HIT:MISS)[S.P[bz].type]||'…');
         await reveal(pr,ok);
         if(!ok){
           const o=1-bz;ctx.say(null,`${nm(o)}에게 기회가 넘어갑니다. 6초입니다.`);
-          let pr2;
-          if(o===mi&&!ctx.auto)pr2=await myPick(true);
-          else{ctx.turn(S.P[o].id,`${nm(o)}의 기회`);await ctx.think(S.P[o].id,900+ctx.R()*900);pr2=mcSecond(S,S.P[o])}
+          if(!(o===mi&&!ctx.auto))ctx.turn(S.P[o].id,`${nm(o)}의 기회`);
+          const pr2=await ctx.act(S.P[o].id,'b'+k,async()=>{let pr2;
+            if(o===mi&&!ctx.auto)pr2=await myPick(true);
+            else{await ctx.think(S.P[o].id,900+ctx.R()*900);pr2=mcSecond(S,S.P[o])}
+            return pr2||0},pk)||null;
           const ok2=mcTry(S,o,pr2,false);drawSc();
           ctx.say(null,!pr2?`${o===mi?'넘겼습니다':'넘깁니다'}. 다음 문제로 갑니다.`:ok2?`정답입니다. ${sum(pr2)}. ${nm(o)} 1점.`:`이번에도 틀렸습니다. ${sum(pr2)}.`);
-          if(ok2&&o!==mi&&ctx.R()<.5)ctx.say(S.P[o].id,HIT[S.P[o].type]||'맞혔다.');
+          if(ok2&&o!==mi&&S.P[o].type!=='human'&&ctx.R()<.5)ctx.say(S.P[o].id,HIT[S.P[o].type]||'맞혔다.');
           await reveal(pr2,ok2);
         }
       }
       mcEnd(S);
       if(!mcOver(S)){setBar(0,'다음 문제 준비');await ctx.wait(ctx.auto?200:1800)}
     }
-    const w=mcWinner(S),order=mcRank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    // 순위: 비기면 무작위 순서라 1위 자리를 심판 값으로(두 기기가 같게)
+    const w=mcWinner(S),o0=mcRank(S),w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===o0[0]),{ok:v=>(v===0||v===1)&&(w<0||v===w)}),order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.score;
     showAll=true;drawG();
     await ctx.wait(1600);
     ctx.turn(null,w<0?'무승부':`${nm(w)} 승리`);
