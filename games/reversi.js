@@ -144,8 +144,10 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
 .reversi-vs .reversi-st{width:64px;height:64px;animation:fin .5s backwards}.reversi-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.reversi-wrap{gap:6px}}`,
   async play(ctx){
-    const me=ctx.players.find(p=>p.me)||ctx.players[0],op=ctx.players.find(p=>p!==me),lv=rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
-    const mine=ctx.R()<.5?1:2,who=p=>p===mine?me:op,S=rvNew();
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
+    // 돌 색: 심판 값(자리 0의 색, 온라인이면 방장 기기가 정함) → 내 색
+    const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,who=p=>p===mine?me:op,S=rvNew();
+    const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,f,{ok:v=>rvMoves(S.b,S.turn).includes(v)});
     let last=-1,sayT=0,tip=0,spoke=-9,myFlips=0,passTalk=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
     const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
@@ -154,7 +156,7 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
     ctx.body.innerHTML=`<div class="reversi-wrap"><div class="reversi-info"></div><div class="reversi-bd"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.reversi-info'),bd=wrap.querySelector('.reversi-bd');
     wrap.appendChild(ctx.talk);
-    const side=p=>{const c=rvCount(S.b);return`<div class="reversi-side${S.turn===p&&!S.over?' reversi-turn':''}">${rvSt(p)}<div><b>${esc(who(p).name)}${p===mine?'':`<i class="reversi-lv">${RV_LVN[lv]}</i>`}</b><small>${p===1?'검은 돌':'흰 돌'} ${c[p]}개</small></div></div>`};
+    const side=p=>{const c=rvCount(S.b);return`<div class="reversi-side${S.turn===p&&!S.over?' reversi-turn':''}">${rvSt(p)}<div><b>${esc(who(p).name)}${p===mine||op.type==='human'?'':`<i class="reversi-lv">${RV_LVN[lv]}</i>`}</b><small>${p===1?'검은 돌':'흰 돌'} ${c[p]}개</small></div></div>`};
     const lab=(i,v,can)=>`${'abcdef'[i%6]}${(i/6|0)+1} ${v?v===mine?'내 돌':'상대 돌':can?'둘 수 있는 빈 칸':'빈 칸'}`;
     // o.can=둘 수 있는 칸(내 차례), o.put=방금 놓은 칸, o.f=뒤집힌 칸(차례대로 뒤집힘)
     const draw=(o={})=>{const can=o.can||new Set();
@@ -177,8 +179,8 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
       const p=S.turn;let i;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 점이 있는 칸을 누르면 돌을 놓습니다.'); // 나중에 둘 때 첫 차례 한 번
-        if(ctx.auto){draw();await ctx.wait(150);i=rvThink(S,'m',ctx.R)}else i=await myMove()}
-      else{ctx.hint('');draw();i=await think(()=>rvThink(S,lv,ctx.R))}
+        if(ctx.auto){draw();i=await ask(me.id,async()=>{await ctx.wait(150);return rvThink(S,'m',ctx.R)})}else i=await ask(me.id,myMove)}
+      else{ctx.hint('');draw();i=await ask(op.id,()=>think(()=>rvThink(S,lv,ctx.R)))}
       const r=rvPlay(S,i);if(!r)continue;
       if(p===mine)myFlips+=r.f.length;
       last=i;draw({put:i,f:r.f});await ctx.wait(450+70*r.f.length);

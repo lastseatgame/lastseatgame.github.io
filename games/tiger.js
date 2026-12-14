@@ -162,8 +162,11 @@ LS.register({
 .tiger-vs .tiger-pc{width:72px;height:72px;animation:fin .5s backwards}.tiger-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.tiger-wrap{gap:6px}.tiger-side .tiger-pc{width:20px;height:20px}}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
-    const mine=ctx.R()<.5?2:1,role=r=>r===2?'호랑이':'염소',who=r=>r===mine?me:op;
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
+    // 역할: 심판 값(자리 0의 역할, 온라인이면 방장 기기가 정함) → 내 역할. 수는 [f,t,x]로 주고받고 지금 둘 수 있는 수인지 검사
+    const c0=await ctx.act(null,'c',()=>ctx.R()<.5?2:1,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,role=r=>r===2?'호랑이':'염소',who=r=>r===mine?me:op;
+    const same=(m,v)=>m.f===v[0]&&m.t===v[1]&&m.x===v[2];
+    const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,async()=>{const m=await f();return[m.f,m.t,m.x]},{ok:v=>Array.isArray(v)&&v.length===3&&tgMoves(S).some(m=>same(m,v))}).then(v=>tgMoves(S).find(m=>same(m,v)));
     let S=tgNew(),last=null,sel=-1,mv=new Set(),can=new Set(),o=null,myN=0;const seen=new Map();
     ctx.body.innerHTML=`<div class="tiger-wrap"><div class="tiger-info"></div><div class="tiger-bd">${tgBoard()}<div class="tiger-pts"></div></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.tiger-info'),pts=wrap.querySelector('.tiger-pts');
@@ -201,11 +204,11 @@ LS.register({
       if(S.turn===mine){
         // 첫 차례 한 번: 무엇을 누를지 판 옆 대화로(폰에선 아래 안내 줄이 숨겨짐)
         if(!tip++&&!ctx.auto)await say(null,mine===1?'금색 동그라미 빈 점을 눌러 염소를 놓으십시오.':'빛나는 호랑이를 누르고, 갈 곳을 누르십시오.');
-        if(ctx.auto){await ctx.wait(150);m=tgThink(S,'m',ctx.R,1,seen)}else m=await myMove();
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return tgThink(S,'m',ctx.R,1,seen)}return myMove()});
         myN++;
       }else{
         ctx.hint('');can=new Set();mv=new Set();draw();
-        m=await think(()=>tgThink(S,lv,ctx.R,1,seen));
+        m=await ask(op.id,()=>think(()=>tgThink(S,lv,ctx.R,1,seen)));
         if(m.f>=0){sel=m.f;draw();await ctx.wait(350);sel=-1}
       }
       ctx.hint('');
@@ -232,7 +235,7 @@ LS.register({
     await ctx.wait(1900);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    const order=win?['me',op.id]:[op.id,'me'];
+    const order=win?[me.id,op.id]:[op.id,me.id];
     ctx.done({order,score:{[order[0]]:1,[order[1]]:0},unit:'승',draw:false,
       mine:[['내 역할',role(mine)],['잡힌 염소',`${S.cap}/${TG_WIN}`],['내가 둔 수',myN+'수'],['결과',win?'승리':'패배']]});
   }

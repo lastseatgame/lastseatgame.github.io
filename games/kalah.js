@@ -140,9 +140,11 @@ button.kalah-pit:disabled{cursor:default}
 .kalah-pile{display:flex;flex-wrap:wrap;gap:4px;width:150px;justify-content:center}.kalah-pile i{width:16px;height:16px;border-radius:50%;box-shadow:inset -2px -2px 3px rgba(0,0,0,.45),inset 2px 2px 2px rgba(255,255,255,.4);animation:fin .4s backwards}
 /* 누를 곳 40px 이상: 짧은 폰에서 38→40 */@media (max-height:740px){.kalah-pit{height:40px}.kalah-store{height:40px}}`,
   async play(ctx){
-    const me=ctx.players.find(p=>p.me)||ctx.players[0],op=ctx.players.find(p=>p!==me);
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1;
     const S=kaNew(ctx.R,[me,op]),lv=KA_LV[op.type]||2,T=TALK[op.type]||TALK.calc,on=esc(op.name);
-    const lab=['내 창고',`${on} 창고 · ${KA_LVN[lv]}`,'내 구멍',`${on} 구멍`];
+    // 선: 심판 값(자리 0 기준, 온라인이면 방장 기기가 정함). 혼자면 kaNew가 정한 그대로
+    S.first=S.turn=fl^await ctx.act(null,'c',()=>S.first^fl,{ok:v=>v===0||v===1});
+    const lab=['내 창고',`${on} 창고${op.type==='human'?'':' · '+KA_LVN[lv]}`,'내 구멍',`${on} 구멍`];
     ctx.body.innerHTML=boardHTML(S.b,lab);ctx.body.appendChild(ctx.talk);
     const bd=ctx.body.querySelector('.kalah-bd'),cells=[];bd.querySelectorAll('[data-c]').forEach(e=>{cells[+e.dataset.c]=e});
     let V=S.b.slice(),sayT=0;
@@ -178,11 +180,13 @@ button.kalah-pit:disabled{cursor:default}
       ctx.pill(`${S.game}/2판 · ${mine?'내 차례':op.name+' 차례'}`);
       let k;
       if(mine&&!ctx.auto&&!tip++)await say(null,'빛나는 왼쪽 구멍을 누르면 씨앗을 뿌립니다.'); // 나중에 둘 때 첫 차례 한 번
-      if(mine&&!ctx.auto)k=await ctx.input(res=>{draw({},true);ctx.hint('뿌릴 내 구멍(왼쪽 줄)을 누르세요.');
+      // 둔 수(내 구멍 번호 0~5)는 ctx.act로: 온라인이면 그 차례 기기만 정하고 남의 값은 ok로 검사
+      const ok={ok:v=>Number.isInteger(v)&&v>=0&&v<6&&S.b[p*7+v]>0},key='m'+S.moves;
+      if(mine&&!ctx.auto)k=await ctx.act(me.id,key,()=>ctx.input(res=>{draw({},true);ctx.hint('뿌릴 내 구멍(왼쪽 줄)을 누르세요.');
         bd.onclick=e=>{const t=e.target.closest('button.kalah-pit');if(!t||t.disabled)return;const k=+t.dataset.c;
-          if(!Number.isInteger(k)||k<0||k>5||!S.b[k])return;bd.onclick=null;ctx.hint('');res(k)}});
-      else if(mine){draw();await ctx.wait(150);k=kaBot(S,'calc')}
-      else{draw();k=await think(()=>kaBot(S,op.type))}
+          if(!Number.isInteger(k)||k<0||k>5||!S.b[k])return;bd.onclick=null;ctx.hint('');res(k)}}),ok);
+      else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,'calc')},ok)}
+      else{draw();k=await ctx.act(op.id,key,()=>think(()=>kaBot(S,op.type)),ok)}
       const r=kaPlay(S,k);if(!r)continue;
       await anim(r);
       // 한 번 더: 처음엔 딜러가 규칙을 짚고, 그 뒤엔 내 차례일 때만 짧게

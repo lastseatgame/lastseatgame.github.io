@@ -123,9 +123,13 @@ LS.register({
 .umul-vs{display:flex;align-items:center;gap:16px}.umul-vs div{display:grid;grid-template-columns:auto auto;gap:6px;justify-items:center;font-size:13px;color:var(--mu);font-weight:700}
 .umul-vs span:last-child{grid-column:1/3}.umul-vs .umul-st{width:40px;height:40px;animation:fin .5s backwards}.umul-vs b{font-size:16px;color:var(--gold);white-space:nowrap}`,
   async play(ctx){
-    const me=ctx.players[0],op=ctx.players[1],lv=umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
-    // 나는 늘 왼쪽(1), 상대는 오른쪽(2)
-    const M={wins:[0,0,0],games:0,first1:ctx.R()<.5?1:2},res=[];
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
+    // 나는 늘 왼쪽(1), 상대는 오른쪽(2). 온라인 값은 자리 0이 왼쪽인 판 기준: 자리 1 기기는 좌우를 뒤집어(0↔1, 3↔4) 주고받는다
+    const fl=me!==PL[0],mir=i=>fl?[1,0,2,4,3][i]:i;
+    const f0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),M={wins:[0,0,0],games:0,first1:fl?3-f0:f0},res=[];
+    const hit=v=>m=>m.f===mir(v[0])&&m.t===mir(v[1]);
+    const ask=(pid,f)=>ctx.act(pid,'g'+M.games+'m'+S.ply,async()=>{const m=await f();return[mir(m.f),mir(m.t)]},
+      {ok:v=>Array.isArray(v)&&v.length===2&&umMoves(S).some(hit(v))}).then(v=>umMoves(S).find(hit(v)));
     let S=umNew(M.first1),last=null,mv=new Set(),can=-1,stuck=new Set(),o=null,myN=0,sayT=0,tip=0,repTip=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
     const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
@@ -165,8 +169,8 @@ LS.register({
         let m;
         if(S.turn===1){
           if(!tip++&&!ctx.auto)await say(null,'빛나는 내 말을 누르면 빈 점으로 옮깁니다.'); // 첫 차례 한 번
-          if(ctx.auto){await ctx.wait(200);m=umThink(S,'m',ctx.R)}else m=await myMove();myN++}
-        else{ctx.hint('');mv=new Set();can=-1;draw();m=await think(()=>umThink(S,lv,ctx.R))}
+          m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(200);return umThink(S,'m',ctx.R)}return myMove()});myN++}
+        else{ctx.hint('');mv=new Set();can=-1;draw();m=await ask(op.id,()=>think(()=>umThink(S,lv,ctx.R)))}
         ctx.hint('');S=umNext(S,m);last=m;draw();await ctx.wait(250);
       }
       M.games++;res.push(o);M.wins[o]++;
