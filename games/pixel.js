@@ -58,7 +58,7 @@ const demo=st=>`<div class="pixel-bd pixel-mini" style="--n:5">${pxGrid(5,DC,st,
 const DROW=`<div class="pixel-drow"><b>3 1</b>${[1,1,1,0,1,0].map(v=>`<i class="pixel-c${v?' pixel-on':' pixel-x'}"></i>`).join('')}</div>`;
 
 LS.register({
-  id:'pixel',title:'숫자 그림',cat:'puzzle',players:1,range:[1,1],
+  id:'pixel',title:'숫자 그림',cat:'puzzle',players:1,range:[1,1],limit:PX_T,
   sim:pxSim,
   desc:'줄 옆 숫자만큼 이어 칠해 숨은 그림을 완성해요.',
   goal:"숫자대로 칠해 그림 완성하기",core:["줄 옆 숫자 = 그 줄에 이어서 칠할 칸 수예요.","숫자가 여럿이면 그 순서대로, 사이는 한 칸 이상 비워요.","가로·세로 숫자가 모두 맞으면 그림이 완성돼요."],

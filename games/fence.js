@@ -140,7 +140,7 @@ const DL=fcLoop(DN,DSOL),DPART=DSOL.map((x,i)=>DL.slice(0,4).includes(i)?1:!x&&i
 const DEMO=(st,cl=DCL)=>`<div class="fence-demo">${fcSvg(DN,cl,st)}</div>`;
 
 LS.register({
-  id:'fence',title:'울타리',cat:'puzzle',players:1,range:[1,1],
+  id:'fence',title:'울타리',cat:'puzzle',players:1,range:[1,1],limit:FC_T,
   sim(R,players){const id=players&&players[0]?players[0].id:'me',solved=R()<FC_ODDS;return{order:[id],solved,score:{[id]:solved?Math.floor(FC_T*(.2+.6*R())):0}}},
   desc:'숫자만큼 둘러싼 고리 하나 그리기.',
   goal:"끊기지 않는 고리 하나 그리기",core:["점과 점 사이를 눌러 선을 그어요.","칸 안 숫자 = 그 칸을 둘러싼 선의 개수예요.","선은 갈라지지 않는 고리 하나로 닫혀야 해요."],

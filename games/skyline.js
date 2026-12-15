@@ -80,7 +80,7 @@ const demo=(g,sel=-1)=>`<div class="skyline-bd skyline-mini">${skGrid(4,DC,g,i=>
 const DROW=`<div class="skyline-row"><b>2</b><span>→</span>${[2,1,4,3].map((h,i)=>`<i class="${i%2?'':'skyline-v'}" style="--h:${h}"><em>${h}</em></i>`).join('')}</div>`;
 
 LS.register({
-  id:'skyline',title:'빌딩 숲',cat:'puzzle',players:1,range:[1,1],
+  id:'skyline',title:'빌딩 숲',cat:'puzzle',players:1,range:[1,1],limit:SK_T,
   sim:skSim,
   desc:'바깥 숫자는 보이는 빌딩 수. 줄마다 높이 1~4를 한 번씩.',
   goal:"시간 안에 빌딩 높이 모두 채우기",core:["칸마다 높이 1~4인 빌딩을 하나씩 세워요.","가로줄·세로줄마다 1~4가 한 번씩 들어가요.","바깥 숫자 = 그쪽에서 보이는 빌딩 수예요."],

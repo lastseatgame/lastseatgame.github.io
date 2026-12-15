@@ -119,7 +119,7 @@ const pts=(v,x,y)=>v.map(([a,b])=>`${a+x},${b+y}`).join(' ');
 const solSvg=(S,fill,vb)=>`<svg viewBox="${vb||`-.2 -.2 ${S.w+.4} ${S.h+.4}`}" aria-hidden="true">${S.sol.map(s=>`<polygon points="${pts(tgPoly(s.t,s.o),s.x,s.y)}" fill="${fill||COL[s.i]}" stroke="${fill||'#0b0b0f'}" stroke-width="${fill?.05:.06}" stroke-linejoin="round"/>`).join('')}</svg>`;
 
 LS.register({
-  id:'tangram',title:'칠교 실루엣',cat:'puzzle',players:1,range:[1,1],
+  id:'tangram',title:'칠교 실루엣',cat:'puzzle',players:1,range:[1,1],limit:TG_T,
   sim(R,players){const id=players&&players[0]?players[0].id:'me',solved=R()<TG_ODDS;return{order:[id],solved,score:{[id]:solved?Math.floor(TG_T*(.2+.6*R())):0}}},
   desc:'일곱 조각으로 그림자 모양 채우기.',
   goal:"그림자 모양을 빈틈없이 채우기",core:["칠교 조각 일곱 개를 모두 써요.","끌어서 옮기고, 눌러서 돌리기·뒤집기를 해요.","조각끼리 겹치면 안 돼요."],

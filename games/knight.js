@@ -62,7 +62,7 @@ const kmini=(m,dots=[],bl=[])=>`<div class="knight-mini">${Array.from({length:25
   return`<i class="${(Math.floor(i/5)+i%5)%2?'knight-d':''}${bl.includes(i)?' knight-x':v===KN?' knight-cur':v!=null?' knight-v':''}${dots.includes(i)?' knight-ok':''}" style="animation-delay:${i*25}ms">${v??''}</i>`}).join('')}</div>`;
 
 LS.register({
-  id:'knight',title:'나이트 투어',cat:'puzzle',players:1,range:[1,1],
+  id:'knight',title:'나이트 투어',cat:'puzzle',players:1,range:[1,1],limit:300,// 판마다 3분(5×5)·5분이라 큰 쪽 — 온라인 결과 검사·기다리는 시간
   sim:knSim,
   desc:'체스 나이트 하나로 ✕ 칸을 뺀 모든 칸을 한 번씩.',
   goal:"✕ 칸 빼고 모든 칸을 한 번씩 밟기",core:["나이트는 L자로만 움직여요(곧게 두 칸 + 옆으로 한 칸).","✕ 칸과 밟은 칸엔 못 가요. 갈 수 있는 칸엔 점이 보여요.","막히면 되돌리기. 5×5는 3분, 6×6은 5분 안에 풀어요."],

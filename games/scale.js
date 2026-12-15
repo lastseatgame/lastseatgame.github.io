@@ -109,7 +109,7 @@ ${pan(40,-dy,tx(L),'scale-pl')}${pan(260,dy,tx(R),'scale-pr')}
 <g class="scale-beam" style="transform:rotate(${a}deg)"><line x1="40" y1="40" x2="260" y2="40"/><circle cx="150" cy="40" r="6"/></g></svg>`}
 
 LS.register({
-  id:'scale',title:'가짜 칩 저울',cat:'puzzle',players:1,range:[1,1],
+  id:'scale',title:'가짜 칩 저울',cat:'puzzle',players:1,range:[1,1],limit:SC_T,
   sim:scSim,
   desc:'단계마다 조건이 바뀌는 저울 퍼즐. 딱 필요한 횟수만 달아 가짜 칩을 찾아요.',
   goal:"조건을 읽고 가짜 칩 찾아내기",core:["단계마다 조건이 달라요. 가짜 수·무게·진짜 칩을 먼저 봐요.","칩을 눌러 양쪽에 같은 수로 올리고 저울을 달아요.","저울은 딱 필요한 횟수만큼. 답은 한 번, 틀리면 실패예요."],

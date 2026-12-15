@@ -155,7 +155,7 @@ function olView(g,U){
 // ── 연습장 게임 온라인(12-13 1단계, 만드는 법 docs/online-practice.md): 방장 기기가 심판, 사람은 자기 폰에서 자기 차례만 넣는다 ──
 // 대기실 g = {pg 고른 게임}(없으면 마지막 의자). 판 g = {pg, sd 시드, P 자리[{u 사람 uid}|{b 봇 id}](방장이 첫 자리),
 //  L 정해진 값 [[key, 자리(-1=심판), 값]…](끝 OL_PL개만), L0 L[0]의 번호, cv 봇이 맡은 사람 자리}
-const OL_PX=['mill','rps','kalah','reversi','tiger','umul','bid4','tug','seize','duel9','bomb','eqguess','pass21','halves','linkduel','flippoker','memcalc','magic'],OL_PL=120,OL_PT=120000;
+const OL_PX=['mill','rps','kalah','reversi','tiger','umul','bid4','tug','seize','duel9','bomb','eqguess','pass21','halves','linkduel','flippoker','memcalc','magic','link','knight','fence','tangram','liar','scale','skyline','pixel'],OL_PL=120,OL_PT=120000;
 const olKey=k=>typeof k==='string'&&/^[A-Za-z0-9]{1,16}$/.test(k);
 // 남이 쓴 값: 수·짧은 글·참거짓·null, 또는 그것들의 배열(8개까지, 한 겹). 게임 규칙에 맞는지는 게임이 ok로 다시 본다
 function olVal(v,d=0){return v===null||typeof v==='boolean'||Number.isFinite(v)||typeof v==='string'&&v.length<=40||d===0&&Array.isArray(v)&&v.length<=8&&v.every(x=>olVal(x,1))}
@@ -278,7 +278,7 @@ $('#lobby .main-sv').insertAdjacentHTML('afterend',`<div class="sec olb"><h2>친
 <div class="olmsg" id="olMsg" role="status"></div></div>`);
 const PXT={chair:['마지막 의자','3~8명 서바이벌'],mill:['나인 멘스 모리스','1:1 보드'],rps:['선언 가위바위보','1:1 몰래 고르기'],
   kalah:['만칼라','1:1 보드'],reversi:['흑백 뒤집기','1:1 보드'],tiger:['호랑이와 염소','1:1 보드'],umul:['우물고누','1:1 보드'],bid4:['경매 사목','1:1 몰래 걸기'],tug:['칩 줄다리기','1:1 몰래 고르기'],seize:['의자 쟁탈','1:1 동시 이동'],duel9:['숫자 결투','1:1 몰래 고르기'],bomb:['폭탄 상자','1:1 숨기고 열기'],eqguess:['수식 맞히기','1:1 몰래 정답'],pass21:['떠넘기기 21','1:1 카드'],halves:['나누고 고르기','1:1 몰래 보기'],linkduel:['선 잇기 대결','1:1 보드'],flippoker:['뒤집힌 포커','1:1 기억 카드'],memcalc:['기억 계산 버저','1:1 버저'],
-  magic:['마방진','2~8명 시간 겨루기']};
+  magic:['마방진','2~8명 시간 겨루기'],link:['선 잇기','2~8명 시간 겨루기'],knight:['나이트 투어','2~8명 시간 겨루기'],fence:['울타리','2~8명 시간 겨루기'],tangram:['칠교 실루엣','2~8명 시간 겨루기'],liar:['거짓말쟁이 찾기','2~8명 시간 겨루기'],scale:['가짜 칩 저울','2~8명 시간 겨루기'],skyline:['빌딩 숲','2~8명 시간 겨루기'],pixel:['숫자 그림','2~8명 시간 겨루기']};
 // 퍼즐(cat puzzle)은 같은 문제 시간 겨루기: 사람 2~8명, 봇 없음
 const pxRc=pg=>!!(GAMES[pg]&&GAMES[pg].cat==='puzzle'),pxN=pg=>pg==='chair'||pxRc(pg)?OL_MAX:(GAMES[pg]&&GAMES[pg].players)||2;
 $('#game').insertAdjacentHTML('beforebegin',`<section id="room" class="screen" hidden>

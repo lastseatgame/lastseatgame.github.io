@@ -98,7 +98,7 @@ function lkSvg(P,paths,act){
 const DEMO={n:4,pairs:[[0,13],[1,15],[3,11]]},DEMO_SOL=[[0,4,8,12,13],[1,5,9,10,14,15],[3,2,6,7,11]],DEMO_FIX=[[0,4,8,12,13],[1,5,9],[]];
 
 LS.register({
-  id:'link',title:'선 잇기',cat:'puzzle',players:1,range:[1,1],
+  id:'link',title:'선 잇기',cat:'puzzle',players:1,range:[1,1],limit:LK_T,
   sim(R,players){const id=players&&players[0]?players[0].id:'me',n=lkSize(R),solved=R()<lkOdds(n);
     return{order:[id],solved,score:{[id]:solved?Math.floor(LK_T*(.2+.6*R())):0}}},
   desc:'같은 숫자 점끼리 이어 판의 모든 칸을 채워요.',

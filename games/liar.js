@@ -70,7 +70,7 @@ const lrHead=P=>P.kind==='K'?`${P.n}명 중 범인 1명`:`${P.n}명 중 거짓�
 const lrDemo=(nm,c,t,tag,cls='')=>`<div class="liar-p ${cls}">${mono({name:nm,c})}<span class="liar-tx"><b>${nm}</b><q>${t}</q></span>${tag?`<em class="liar-tag">${tag}</em>`:''}</div>`;
 
 LS.register({
-  id:'liar',title:'거짓말쟁이 찾기',cat:'puzzle',players:1,range:[1,1],
+  id:'liar',title:'거짓말쟁이 찾기',cat:'puzzle',players:1,range:[1,1],limit:LR_T,
   sim:lrSim,
   desc:'정직한 사람은 참말만, 거짓말쟁이는 거짓말만. 엇갈린 말 속에서 거짓말쟁이를 찾는 논리 퍼즐. 세 번 틀리면 실패.',
   goal:"거짓말쟁이 찾기(세 단계)",core:["정직한 사람은 참말만, 거짓말쟁이는 거짓말만 해요.","말이 서로 맞는지 따져서 거짓말쟁이를 골라 답해요.","세 번 틀리면 실패예요."],
