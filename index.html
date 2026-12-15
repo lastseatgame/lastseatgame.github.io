@@ -1067,7 +1067,7 @@ const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261215a';
+const GVER='20261215b';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1154,7 +1154,7 @@ function renderCat(){
 // fromLobby: 로비 카드의 「?」에서만 '연습 한 판'(판 도중 규칙 창에서 누르면 그 판·서바이벌이 끊기니 숨김)
 function gameRules(id,fromLobby){const g=GAMES[id];if(!g)return;const pr=fromLobby&&g.practice;
   openDlg(`<h3>${esc(g.title)} 규칙</h3>${ruleBody(SUMS[id],g.rules||'')}${pr?`<button class="btn" data-practice="${id}">연습 한 판 · 따라 하며 배우기</button>`:''}<button class="btn${pr?' ghost':''}" data-close${pr?' style="margin-top:8px"':''}>알겠어요</button>${g.intro?`<button class="btn ghost" data-intro="${id}" style="margin-top:8px">딜러 설명 다시 보기</button>`:''}`)}
-// o.players: 정해진 참가자(서바이벌), o.then(res): 끝나면 결과 화면 대신 부름
+// o.players: 정해진 참가자(서바이벌), o.then(res): 끝나면 결과 화면 대신 부름(온라인 퍼즐 겨루기도)
 // 관전(서바이벌에서 탈락한 뒤·봇끼리 1:1): 내 자리에 봇 하나를 앉혀 자동으로 두게 하고 그 봇 시점으로 보여 준다.
 // 게임 파일은 그대로 두고, 화면에 나오는 '당신'만 그 봇 이름으로 바꾼다. o={name, skip(), quit()?}
 let SPECT=null;
@@ -1220,6 +1220,7 @@ function startGame(id,o={}){
   CUR=run;LASTID=id;show('play');
   Promise.resolve().then(()=>g.play(ctx)).catch(e=>{console.error(e);if(!run.dead){run.dead=true;
     openDlg(`<h3>문제가 생겼어요</h3><p class="mu">게임을 진행하다 오류가 났어요. 로비로 돌아갑니다.</p><button class="btn" data-close>확인</button>`);lobby()}});
+  return ctx;// 온라인(online.js 퍼즐 겨루기)이 판 시작에 쓴다
 }
 // 판 기록(12-08 팬 사이트 '끝난 뒤 복기'): 게임이 준 review 줄(정답·숨은 수) + 판 내내 나온 대사. 퍼즐 실패면 같은 시드로 다시
 let REVIEW=null,LASTSEED=null;
@@ -1310,7 +1311,7 @@ $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
 <script src="account.js?v=20261208m"></script>
-<script src="online.js?v=20261215a"></script>
+<script src="online.js?v=20261215b"></script>
 <script src="rank.js?v=20261207f"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>

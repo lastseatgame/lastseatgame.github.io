@@ -62,7 +62,7 @@ const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 const mini=(g,n,s)=>`<div class="magic-mini" style="--n:${n}">${g.map((v,i)=>`<i class="${v==null?'magic-mh':''}" style="animation-delay:${i*50}ms">${v==null?'':v}</i>`).join('')}${s?`<b>${s}</b>`:''}</div>`;
 
 LS.register({
-  id:'magic',title:'마방진',cat:'puzzle',players:1,range:[1,1],
+  id:'magic',title:'마방진',cat:'puzzle',players:1,range:[1,1],limit:MG_T,
   sim:mgSim,
   desc:'가로·세로·대각선 합이 모두 같게. 4×4 두 판.',
   goal:"시간 안에 두 판 풀기",core:["빈칸에 아래 숫자를 하나씩 넣어요.","가로·세로·대각선 모든 줄의 합이 목표 합이 되면 풀려요.","줄 끝 작은 숫자가 지금 합이에요. 초록이면 맞아요."],
