@@ -34,8 +34,9 @@ const hdPot=S=>S.P.reduce((a,p)=>a+p.put,0);
 const hdOver=S=>S.hand>=HD_HANDS||S.P.filter(p=>p.chips>0).length<2;
 function hdNext(S,i,f){const n=S.P.length;for(let k=1;k<=n;k++){const j=((i+k)%n+n)%n;if(f(S.P[j]))return j}return -1}
 function hdPay(p,x){x=Math.max(0,Math.min(x,p.chips));p.chips-=x;p.sb+=x;p.put+=x;if(!p.chips)p.allin=true;return x}
-function hdStart(S){
-  S.deck=shuffle(Array.from({length:52},(x,i)=>i),S.R);S.board=[];S.street=0;S.raises=0;
+// R=섞기 무작위. null=패를 모르는 기기(온라인 친구): 덱이 비어 손·공용 카드가 undefined → play()가 심판 값으로 채운다
+function hdStart(S,R=S.R){
+  S.deck=R?shuffle(Array.from({length:52},(x,i)=>i),R):[];S.board=[];S.street=0;S.raises=0;
   for(const p of S.P){p.inh=p.chips>0;p.fold=!p.inh;p.allin=false;p.sb=0;p.put=0;p.acted=false;p.last='';p.hole=p.inh?[S.deck.pop(),S.deck.pop()]:[]}
   const has=p=>p.inh;S.btn=hdNext(S,S.btn,has);
   S.sbI=hdLive(S).length===2?S.btn:hdNext(S,S.btn,has);S.bbI=hdNext(S,S.sbI,has); // 둘이면 시작 자리가 스몰 블라인드
@@ -130,7 +131,7 @@ function hdHand(S,decide){
 function hdOrder(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99)).map(p=>p.id)}
 function hdSim(R,players){const S=hdNew(R,players);while(!hdOver(S))hdHand(S,hdBot);return S}
 // 판 기록(12-08): 판마다 공용 카드·가져간 사람, 모두의 손 카드(접은 손은 판 도중 안 보임). nm(id)=부를 이름
-const hdCard=c=>{const r=(c>>2)+2;return(r===14?'A':r===13?'K':r===12?'Q':r===11?'J':String(r))+'♠♥♦♣'[c&3]};
+const hdCard=c=>{if(c==null)return'?';const r=(c>>2)+2;return(r===14?'A':r===13?'K':r===12?'Q':r===11?'J':String(r))+'♠♥♦♣'[c&3]};
 function hdReview(S,nm){
   const L=[];
   for(const x of S.log||[]){L.push(`${x.h}판 보드 ${x.board.map(hdCard).join(' ')||'-'} · ${x.win.map(nm).join('·')} +${x.pot}칩`);
@@ -255,32 +256,42 @@ LS.register({
     draw();
     ctx.card({kick:'CLIFF 03',big:'홀덤 한 판',sm:`${HD_HANDS}판 · 칩 ${HD_START}개로 시작`});
     await ctx.wait(1900);
+    // 온라인: 섞기는 방장 기기만(숨긴 무작위 ctx.hs). 손 카드는 그 사람에게만(see), 공용 카드는 열 때, 남은 손은 쇼다운 때 심판 값으로 받는다
+    const cOk=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(c=>Number.isInteger(c)&&c>=0&&c<52)&&new Set(v).size===n;
     while(!hdOver(S)){
-      show=null;wins=[];turn=null;seen.clear();hdStart(S);const k=S.hand+1;
+      show=null;wins=[];turn=null;seen.clear();const k=S.hand+1;let n=0;
+      hdStart(S,await ctx.hs('dl'+k));
+      for(const[j,p]of S.P.entries())if(p.inh){const v=await ctx.act(null,'h'+k+'p'+j,()=>p.hole,{hide:true,see:p.id,ok:v=>cOk(v,2)});if(v)p.hole=v}
       ctx.pill(`${k}/${HD_HANDS} 판`);draw();
       await line(null,`${k}번째 판입니다.`);
       for(;;){
         let i;
         while((i=hdActor(S))>=0){
-          const p=S.P[i];turn=p;draw();let a;
+          const p=S.P[i],o=hdOpts(S,p);turn=p;draw();
+          // 차례인 자리가 정함(남이 보낸 값은 지금 할 수 있는 것인지 검사)
+          const a=await ctx.act(p.id,'a'+k+'n'+(n++),async()=>{
           if(p.me&&!ctx.auto){
-            const o=hdOpts(S,p);
-            a=await ctx.input(res=>{
+            const a=await ctx.input(res=>{
               ctx.bar.innerHTML=(o.toCall>0?`<button class="btn ghost" data-a="f">폴드</button><button class="btn" data-a="c">${o.toCall>=p.chips?'올인':'콜'} ${o.toCall}</button>`:`<button class="btn" data-a="c">체크</button>`)+
                 `<button class="btn" data-a="r"${o.canRaise?'':' disabled'}>레이즈 ${o.toCall+o.unit}</button>`;
               ctx.bar.onclick=e=>{const t=e.target.closest('button');if(t&&!t.disabled&&t.dataset.a)res(t.dataset.a)};
               tip.textContent=o.toCall>0?`폴드는 포기 · 콜은 ${o.toCall}칩 따라가기 · 레이즈는 ${o.unit}칩 더`:`체크는 칩 없이 넘기기 · 레이즈는 ${o.unit}칩 올리기`;
               ctx.hint(o.toCall>0?`셋 중 하나를 고르세요. 콜은 ${o.toCall}칩, 레이즈는 ${o.toCall+o.unit}칩.`:'둘 중 하나를 고르세요. 체크는 칩 없이 넘겨요.');
             });
-            ctx.bar.innerHTML='';ctx.bar.onclick=null;ctx.hint('');tip.textContent='';
-          }else{await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));a=hdBot(S,p)}
+            ctx.bar.innerHTML='';ctx.bar.onclick=null;ctx.hint('');tip.textContent='';return a;
+          }
+          await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));return hdBot(S,p)},{ok:v=>v==='c'||v==='r'&&o.canRaise||v==='f'&&o.toCall>0});
           const r=hdAct(S,p,a);turn=null;draw();
-          if(!p.me&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label!=='체크'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
+          if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label!=='체크'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
         }
         if(hdLive(S).length<2||S.street===3)break;
-        hdStreet(S);draw();
+        hdStreet(S);const nb=S.street===1?3:1,b=await ctx.act(null,'b'+k+'s'+S.street,()=>S.board.slice(-nb),{ok:v=>cOk(v,nb)&&!v.some(c=>S.board.slice(0,-nb).includes(c)||me.hole.includes(c))});
+        S.board.splice(-nb,nb,...b);draw();
         await line(null,`${ST[S.street]}입니다. 공용 카드 ${S.street===1?'세 장이':'한 장이 더'} 열립니다.`);
       }
+      const live=hdLive(S);
+      if(live.length>1){const v=await ctx.act(null,'s'+k,()=>live.flatMap(p=>p.hole),{ok:v=>cOk(v,2*live.length)&&!v.some(c=>S.board.includes(c))&&live.every((p,j)=>p.hole[0]==null||p.hole[0]===v[2*j]&&p.hole[1]===v[2*j+1])});
+        live.forEach((p,j)=>p.hole=v.slice(2*j,2*j+2))}
       const res=hdSettle(S);
       show=res.show?res.hands:null;wins=res.pots.flatMap(x=>x.ids);draw();
       for(const p of S.P)if(p.out)ctx.out(p.id);
@@ -293,14 +304,17 @@ LS.register({
         else if(mw)ctx.flash('승리','good','모두 접었습니다');
         for(const x of res.pots.slice(0,3)){const nm=jo(x.ids.map(NM).join(', '),'이','가');
           await line(null,res.show?`${nm} ${hdName(res.hands[x.ids[0]])}로 칩 ${x.amt}개를 가져갑니다.`:`모두 접었습니다. ${nm} 칩 ${x.amt}개를 가져갑니다.`)}
-        const bw=S.P.find(p=>!p.me&&wins.includes(p.id));if(bw&&res.pots.length<3&&S.R()<.6)await line(bw.id,LINES.w[bw.type]||'…');
+        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&res.pots.length<3&&S.R()<.6)await line(bw.id,LINES.w[bw.type]||'…');
       }
       if(!me.chips&&!fast&&!hdOver(S)){await line(null,'칩이 모두 떨어졌습니다. 남은 판은 빠르게 진행합니다.');fast=true}
       if(fast||ctx.auto)await W(150);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${hdOver(S)?'결과 보기':'다음 판'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=hdOrder(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·탈락 순서가 맞는지 검사
+    const o0=hdOrder(S),cmp=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['최고 족보',me.best?hdName(me.best):'-'],['폴드',me.folds+'번']],review:hdReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });

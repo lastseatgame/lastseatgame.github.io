@@ -155,22 +155,27 @@ LS.register({
     while(!dtOver(S)){
       const i=S.turn,p=S.P[i];ctx.pill(`${S.W*S.H-S.own.filter(x=>x>=0).length}칸 남음`);drawSc();
       if(i!==prev){if(streak>=2&&prev>=0)runs.push([S.moves,prev,streak]);streak=0;prev=i}
-      let l;
-      if(i===me&&!ctx.auto){
+      // 그을 선은 ctx.act로: 온라인이면 그 차례 기기만 정하고(봇·심판은 방장), 남이 보낸 선은 빈 선인지 검사. 남의 사람 자리 f는 시간이 지나 봇이 맡을 때만 불림
+      const l=await ctx.act(p.id,'m'+S.moves,i===me&&!ctx.auto?async()=>{
         if(!told){told=true;ctx.say(null,`${call(me)} 차례입니다. 두 점 사이를 눌러 선을 그으십시오.`)}
         ctx.hint('선을 하나 누르세요. 칸을 닫으면 한 번 더 그어요.');
-        l=await ctx.input(res=>{open(true);bd.onclick=e=>{const t=e.target.closest('.dots-l');if(t&&mine&&!t.disabled){open(false);bd.onclick=null;res(+t.dataset.l)}}});
-        ctx.hint('');
-      }else{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);l=dtBot(S,i===me?'calc':p.type)} // 봇 생각 0.7~2초, 이어 줍기는 빠르게
+        const v=await ctx.input(res=>{open(true);bd.onclick=e=>{const t=e.target.closest('.dots-l');if(t&&mine&&!t.disabled){open(false);bd.onclick=null;res(+t.dataset.l)}}});
+        ctx.hint('');return v;
+      }:async()=>{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);return dtBot(S,i===me?'calc':p.type)}, // 봇 생각 0.7~2초, 이어 줍기는 빠르게
+      {ok:v=>Number.isInteger(v)&&v>=0&&v<S.L&&S.line[v]<0});
       const safeBefore=dtSafe(S).length,takeBefore=dtTakes(S).length,got=dtMove(S,l);
       paint(l,got);drawSc();
-      if(got.length){streak+=got.length;if(i!==me&&streak>=3&&Math.random()<.5&&!dtTakes(S).length)await line(p.id,TAKEL[p.type]||'좋아.')}
+      const bot=i!==me&&p.type!=='human'; // 사람 자리(온라인)는 봇 대사 없음
+      if(got.length){streak+=got.length;if(bot&&streak>=3&&Math.random()<.5&&!dtTakes(S).length)await line(p.id,TAKEL[p.type]||'좋아.')}
       else{if(streak>=3)ctx.flash(`${streak}칸 획득`,i===me?'good':'',call(i));
         if(streak>=2)await line(null,`${ga(i)} ${streak}칸을 가져갔습니다.`);
-        if(i!==me&&!safeBefore&&!takeBefore&&dtTakes(S).length&&Math.random()<.4)await line(p.id,GIVEL[p.type]||'…');}
+        if(bot&&!safeBefore&&!takeBefore&&dtTakes(S).length&&Math.random()<.4)await line(p.id,GIVEL[p.type]||'…');}
     }
     drawSc();if(streak>=2)runs.push([S.moves,prev,streak]);
-    const order=dtRank(S),top=S.P.find(p=>p.id===order[0]);
+    // 끝 순위(같은 칸 수는 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 자리 번호 순열이고 칸 수가 줄어드는지 검사
+    const ix=await ctx.act(null,'rk',()=>dtRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((x,j)=>Number.isInteger(x)&&x>=0&&x<n&&(!j||S.P[v[j-1]].boxes>=S.P[x].boxes))});
+    const order=ix.map(x=>S.P[x].id),top=S.P[ix[0]];
     await line(null,`모든 선이 그어졌습니다. 가장 넓은 땅은 ${top.boxes}칸, ${call(S.P.indexOf(top))}의 땅입니다.`);
     if(ctx.auto)await ctx.wait(1200);
     else await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});

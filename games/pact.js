@@ -12,10 +12,11 @@ const PA_START=10,PA_MIN=6,PA_MAX=8,PA_CLEAN=4;
 // 잔 크기: 둘 다 나누면 잔 크기씩, 혼자 마신 쪽은 잔 크기+2·나눈 쪽 +1, 둘 다 혼자면 −2씩
 const PA_CUP={mut:3,str:2},PA_HURT=1,PA_BOTH=2;
 const paPay=(x,y,c)=>x==='s'?(y==='s'?[c,c]:[PA_HURT,c+2]):(y==='s'?[c+2,PA_HURT]:[-PA_BOTH,-PA_BOTH]); // [내 칩, 짝 칩]
-function paNew(R,players){
+// RR=비밀 라운드 수 무작위(온라인은 방장 기기만 받는 숨긴 무작위, 다른 기기는 null → 0, 끝은 심판 값으로 앎)
+function paNew(R,players,RR=R){
   const P=players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:PA_START,kept:0,bet:0,paired:0,hurt:0,mate:null,voted:0}));
   const mem={};for(const p of P)mem[p.id]={}; // mem[a][b] = b가 a와 짝일 때 마지막으로 한 것
-  return{R,n:P.length,round:0,rounds:PA_MIN+Math.floor(R()*(PA_MAX-PA_MIN+1)),P,mem,hist:[]};
+  return{R,n:P.length,round:0,rounds:RR?PA_MIN+Math.floor(RR()*(PA_MAX-PA_MIN+1)):0,P,mem,hist:[]};
 }
 const paGet=(S,id)=>S.P.find(p=>p.id===id);
 const paTrust=q=>(q.kept+1)/(q.kept+q.bet+2);
@@ -89,11 +90,11 @@ function paActBot(S,p,q,st){
 // 나머지 봇은 그 말을 듣고 고른다(사람과 같은 정보)
 const PA_LIE={fox:.5,bluff:.5,greedy:.2};
 function paBotPicks(S,k){
-  const sp=shuffle(S.P.filter(p=>!p.me),S.R).slice(0,k),pick={};
+  const sp=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,k),pick={}; // 사람 자리(온라인)는 봇이 대신 고르거나 말하지 않음
   const ann=sp.map(p=>{let t=pick[p.id]=paPickBot(S,p);
     if(t&&S.R()<(PA_LIE[p.type]||0)){const o=S.P.filter(q=>q!==p&&q.id!==t&&q.id!==p.mate);t=o[Math.floor(S.R()*o.length)].id}
     return{id:p.id,tgt:t}});
-  for(const p of S.P)if(!p.me&&!(p.id in pick))pick[p.id]=paPickBot(S,p,ann);
+  for(const p of S.P)if(!p.me&&p.type!=='human'&&!(p.id in pick))pick[p.id]=paPickBot(S,p,ann);
   return{pick,ann};
 }
 function paPlay(S,m,act){
@@ -215,7 +216,7 @@ button.pact-p{border-color:var(--line)}
 .pact-tb .pact-g{color:var(--gold2);background:rgba(236,210,154,.1)}.pact-tb .pact-y{color:var(--grn)}.pact-tb .pact-x{color:var(--red)}
 @media (max-height:740px){.pact-p{min-height:0;padding:9px 2px 8px}.pact-pr .pact-p{min-height:0}.pact-ps{gap:15px 6px;margin:10px 0 8px}.pact-top{min-height:0;padding:5px 10px;margin-bottom:8px}.pact-p>.mono{width:26px;height:26px;font-size:12px}}`,
   async play(ctx){
-    const S=paNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
+    const S=paNew(ctx.R,ctx.players,await ctx.hs('rn')),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="pact-top"></div><div class="pact-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
     const top=ctx.body.querySelector('.pact-top'),ps=ctx.body.querySelector('.pact-ps');
@@ -244,32 +245,43 @@ button.pact-p{border-color:var(--line)}
     ctx.card({kick:'GAME 14',big:'약속의 잔',sm:`${PA_MIN}~${PA_MAX}라운드 · 칩 ${PA_START}개로 시작`});
     await ctx.wait(1900);
     const anns=[]; // 라운드마다 봇 한마디(판 기록에서 거짓말 찾기)
-    while(S.round<S.rounds){
+    // 온라인: 값은 자리 번호로 주고받음(-1=안 고름). 고르기·잔은 모두 몰래 동시에(secret, 내 것부터), 봇 결정은 방장 기기만
+    const ix=id=>S.P.findIndex(p=>p.id===id),pid_=i=>i<0?null:S.P[i].id,seat=(v,lo=0)=>Number.isInteger(v)&&v>=lo&&v<S.n;
+    const pkOk=p=>v=>v===-1||seat(v)&&S.P[v]!==p&&S.P[v].id!==p.mate,aOk=v=>v==='s'||v==='t';
+    for(;;){
       const k=S.round+1;
       ctx.pill(`${k}라운드`);ctx.picked(null);
-      // 봇은 지난 기록과 한마디만 보고 미리 고른다(내 선택과 동시) → 한마디는 그 선택을 말하거나 거짓말
-      const{pick,ann}=paBotPicks(S,k===1?2:1);anns.push(ann);
+      // 봇은 지난 기록과 한마디만 보고 미리 고른다(내 선택과 동시) → 한마디는 그 선택을 말하거나 거짓말. 한마디(누가·누구를)는 심판 값으로 공개
+      let pre={};
+      const av=await ctx.act(null,'n'+k,()=>{const b=paBotPicks(S,k===1?2:1);pre=b.pick;return b.ann.flatMap(a=>[ix(a.id),ix(a.tgt)])},
+        {ok:v=>Array.isArray(v)&&v.length%2===0&&v.length<=4&&v.every((x,j)=>j%2?seat(x,-1)&&x!==v[j-1]:seat(x)&&!S.P[x].me&&S.P[x].type!=='human')});
+      const ann=[];for(let j=0;j<av.length;j+=2)ann.push({id:S.P[av[j]].id,tgt:pid_(av[j+1])});anns.push(ann);
       const prev=k>1?S.hist[k-2].pick:null; // 누가 누구를 골랐는지는 공개 → 고르는 동안에도 보여 준다
       draw({pk:1,prev});head('잔을 나눌 <b>한 사람</b>을 고르세요',myChips());
       await line(null,k===1?'1라운드. 잔을 나눌 사람을 한 명 고르십시오.':`${k}라운드. 다시 잔을 나눌 사람을 고르십시오.`);
       for(const a of ann)await line(a.id,annText(a));
-      let mine;
-      if(ctx.auto){await ctx.wait(100);mine=paPickBot(S,me,ann)}
-      else mine=await ctx.input(res=>{
+      const mine=await ctx.act(me.id,'p'+k,ctx.auto?async()=>{await ctx.wait(100);return ix(paPickBot(S,me,ann))}:()=>ctx.input(res=>{
         let sel=null;const others=S.P.filter(p=>!p.me&&p.id!==me.mate);
         const redraw=()=>{draw({pk:1,pickable:true,sel,prev});
           ctx.bar.innerHTML=`<button class="btn ghost">아무나</button><button class="btn"${sel?'':' disabled'}>${sel?esc(info(sel).name)+' 고르기':'얼굴을 누르세요'}</button>`;
-          ctx.bar.children[0].onclick=()=>res(others[Math.floor(Math.random()*others.length)].id);
-          ctx.bar.children[1].onclick=()=>{if(sel)res(sel)}};
+          ctx.bar.children[0].onclick=()=>res(ix(others[Math.floor(Math.random()*others.length)].id));
+          ctx.bar.children[1].onclick=()=>{if(sel)res(ix(sel))}};
         ps.onclick=e=>{const b=e.target.closest('button[data-pa]');if(!b)return;sel=b.dataset.pa;redraw()};
         ctx.hint(paOut(S,me)?'방금 혼자 마셔서 이번엔 낯선 잔에 못 껴요. 서로 골라야 짝이 돼요.':prev?'방금 짝은 못 골라요. →는 지난 라운드에 고른 사람.':`서로 고르면 약속 짝(+${PA_CUP.mut}). 못 만나면 낯선 잔(+${PA_CUP.str}).`);redraw();
-      });
+      }),{secret:true,ok:pkOk(me)});
       ps.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
-      pick.me=paFixPick(S,me,mine);
+      const pick={me:paFixPick(S,me,pid_(mine))};
       draw({pk:1,sel:pick.me,prev});head(`<b>${esc(info(pick.me).name)}</b> 고름 · 다른 사람들이 고르는 중…`,myChips());
-      // 몰래 고르기: 내가 고른 뒤 남은 사람이 한 명씩 ✓ → 모두 고르면 공개
-      ctx.picked('me');for(const p of S.P)if(!p.me){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
-      const m=paMatch(S,pick),mp=m.pairs.find(pr=>pr.includes('me')),pid=mp&&mp.find(id=>id!=='me'),pq=pid&&paGet(S,pid),mst=!!mp&&m.str.includes(mp),cup=mst?PA_CUP.str:PA_CUP.mut;
+      // 몰래 고르기: 내가 고른 뒤 남은 사람이 한 명씩 ✓ → 모두 고르면 공개(온라인 친구 기기는 모두 낸 뒤 한꺼번에).
+      //  생각 시간 무작위는 f를 부를 때 먼저 뽑음(혼자 할 때 ctx.R 순서 그대로). 사람 자리가 시간이 지나 봇이 되면 그때 계산
+      ctx.picked('me');let ch=Promise.resolve();
+      await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,'p'+k,()=>{const ms=600+ctx.R()*400;return ch=ch.then(()=>ctx.think(p.id,ms)).then(()=>ix(p.id in pre?pre[p.id]:paPickBot(S,p,ann)))},{secret:true,ok:pkOk(p)})
+        .then(v=>{pick[p.id]=pid_(v);ctx.picked(p.id)})));
+      // 낯선 잔 짝(무작위)은 심판 값으로: 자리 번호 둘씩. 서로 고른 짝·방금 혼자 마신 사람이 아니고, 방금 짝끼리가 아닌지 검사
+      const m=paMatch(S,pick),used=new Set(m.mut.flat()),sv=await ctx.act(null,'m'+k,()=>m.str.flat().map(ix),{ok:v=>Array.isArray(v)&&v.length%2===0&&new Set(v).size===v.length
+        &&v.every((x,j)=>seat(x)&&!used.has(S.P[x].id)&&!paOut(S,S.P[x])&&(j%2===0||S.P[v[j-1]].mate!==S.P[x].id))});
+      m.str=[];for(let j=0;j<sv.length;j+=2)m.str.push([S.P[sv[j]].id,S.P[sv[j+1]].id]);m.pairs=m.mut.concat(m.str);
+      const mp=m.pairs.find(pr=>pr.includes('me')),pid=mp&&mp.find(id=>id!=='me'),pq=pid&&paGet(S,pid),mst=!!mp&&m.str.includes(mp),cup=mst?PA_CUP.str:PA_CUP.mut;
       draw({pairs:m.mut,str:m.str,pick:m.pick});ctx.turn(null,'짝 공개');
       if(mp)head(`${mst?'낯선 잔 · ':''}<b>${esc(jo(info(pid).name,'과','와'))}</b> ${mst?'':'약속 '}짝 · 지킴 ${pq.kept} · 배신 ${pq.bet}`,myChips());
       else{head('짝이 없어요 · 이번 라운드 0칩',myChips());ctx.flash('짝 없음','bad','이번 라운드 0칩')}
@@ -278,20 +290,21 @@ button.pact-p{border-color:var(--line)}
       const act={};
       if(m.pairs.length){
         ctx.picked(null);
-        if(mp){
-          if(ctx.auto){await ctx.wait(100);act.me=paActBot(S,me,pq,mst)}
-          else act.me=await ctx.input(res=>{
+        // 잔 고르기도 모든 자리가 같은 이름으로 몰래 냄(짝 없는 자리는 바로 's', 쓰지 않음 — 모두 내야 공개되니까)
+        const ck='c'+k,inP=new Set(m.pairs.flat()),am=await ctx.act(me.id,ck,!mp?()=>'s':ctx.auto?async()=>{await ctx.wait(100);return paActBot(S,me,pq,mst)}:()=>ctx.input(res=>{
             ctx.hint(`나눌지 혼자 마실지 고르세요. 둘 다 나누면 ${cup}칩씩. 혼자 마시면 더 받지만 다음 라운드 낯선 잔에 못 껴요.`);
             ctx.bar.innerHTML=`<button class="btn ghost pact-bar">혼자 마시기<small>+${cup+2} 또는 −${PA_BOTH}</small></button><button class="btn pact-bar">나누기<small>+${cup} 또는 +${PA_HURT}</small></button>`;
             ctx.bar.children[0].onclick=()=>res('t');ctx.bar.children[1].onclick=()=>res('s');
-          });
-          ctx.hint('');ctx.bar.innerHTML='';ctx.picked('me');
-        }
+          }),{secret:true,ok:aOk});
+        if(mp){act.me=am;ctx.hint('');ctx.bar.innerHTML='';ctx.picked('me')}
         // 짝이 된 봇이 한 명씩 고민 → 모두 정하면 공개('n/N명 골랐어요'는 짝 없는 사람까지 세니 차례 글을 직접 쓴다)
         const ds=m.pairs.flat().filter(id=>id!=='me');let done=mp?1:0;const all=ds.length+done;
         head(mp?`<b>${act.me==='t'?'혼자 마시기':'나누기'}</b>를 골랐어요 · 짝을 기다리는 중…`:'짝들이 잔을 고르는 중…',myChips());
-        for(const id of ds){ctx.turn(id,jo(info(id).name,'이','가')+' 고민 중…');await ctx.wait(600+ctx.R()*400);ctx.picked(id);ctx.turn(null,`${++done}/${all}명 정했어요`)}
-        paBotActs(S,m,act);
+        //  짝 순서대로(혼자 할 때 ctx.R 순서 그대로: 생각 시간 모두 → 봇 잔 고르기), 짝 없는 자리는 맨 뒤
+        const other=id=>m.pairs.find(pr=>pr.includes(id)).find(x=>x!==id);let ch2=Promise.resolve();
+        await Promise.all([...ds,...S.P.map(p=>p.id).filter(id=>id!=='me'&&!inP.has(id))].map(id=>ctx.act(id,ck,!inP.has(id)?()=>'s':()=>{const ms=600+ctx.R()*400;
+          return ch2=ch2.then(()=>{ctx.turn(id,jo(info(id).name,'이','가')+' 고민 중…');return ctx.wait(ms)}).then(()=>paActBot(S,paGet(S,id),paGet(S,other(id)),m.str.some(pr=>pr.includes(id))))},{secret:true,ok:aOk})
+          .then(v=>{if(!inP.has(id))return;act[id]=v;ctx.picked(id);ctx.turn(null,`${++done}/${all}명 정했어요`)})));
       }
       const r=paPlay(S,m,act);
       draw({pairs:r.mut,str:r.str,pick:r.pick,r});ctx.turn(null,'잔 공개');
@@ -301,15 +314,19 @@ button.pact-p{border-color:var(--line)}
         const tk=Object.keys(r.act).filter(id=>r.act[id]==='t');
         await line(null,!tk.length?'모든 짝이 잔을 나눴습니다.':tk.length===1?`${jo(call(tk[0]),'이','가')} 혼자 마셨습니다.`:`혼자 마신 사람이 ${tk.length}명입니다.`);
         // 한마디: 배신당한 봇 > 배신한 봇 > 반쯤은 나눈 봇 하나
-        const bots=r.pairs.flat().filter(id=>id!=='me'),other=id=>r.pairs.find(pr=>pr.includes(id)).find(x=>x!==id);
+        const bots=r.pairs.flat().filter(id=>id!=='me'&&paGet(S,id).type!=='human'),other=id=>r.pairs.find(pr=>pr.includes(id)).find(x=>x!==id);
         const hurt=bots.find(id=>r.act[id]==='s'&&r.act[other(id)]==='t'),took=bots.find(id=>r.act[id]==='t'&&r.act[other(id)]==='s');
         const b=hurt||took||(S.R()<.5&&bots.length?bots[Math.floor(S.R()*bots.length)]:null);
         if(b)await line(b,PA_SAY[b===hurt?'hurt':b===took?'took':'kept'][paGet(S,b).type]);
       }
+      // 비밀 라운드 수: 끝났는지는 심판 값으로(6·7라운드 뒤에만 물음 — 8라운드면 늘 끝)
+      const fin=S.round>=PA_MAX||S.round>=PA_MIN&&await ctx.act(null,'e'+S.round,()=>S.round>=S.rounds,{ok:v=>typeof v==='boolean'});
       if(ctx.auto)await ctx.wait(100);
-      else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<S.rounds?'다음 라운드':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
+      else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${fin?'결과 보기':'다음 라운드'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
+      if(fin)break;
     }
+    S.rounds=S.round; // 온라인 친구 기기는 끝나서야 앎
     // 끝: 배신 0번 보너스
     const bonus=paEnd(S),clean=S.P.filter(p=>bonus[p.id]);
     ctx.pill('끝');ctx.picked(null);draw({pairs:[],bonus});ctx.turn(null,'마지막 잔');
@@ -317,7 +334,9 @@ button.pact-p{border-color:var(--line)}
     await line(null,`${S.rounds}라운드가 마지막 잔이었습니다.`);
     await line(null,clean.length?`끝까지 약속을 지킨 ${clean.length}명에게 칩 ${PA_CLEAN}개를 드립니다.`:'끝까지 약속을 지킨 사람은 없습니다.');
     // 1위가 칩·배신까지 같으면 어떻게 정했는지 알린다(골라진 횟수 → 추첨)
-    const order=paRank(S),w=paGet(S,order[0]),T=order.filter(id=>{const q=paGet(S,id);return q.chips===w.chips&&q.bet===w.bet}),V=T.filter(id=>paGet(S,id).voted===w.voted);
+    // 끝 순위(동점은 추첨)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·배신·골라진 횟수 순서가 맞는지 검사
+    const o0=paRank(S),oi=await ctx.act(null,'rk',()=>o0.map(ix),{ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>seat(i)&&(!j||paCmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=oi.map(i=>S.P[i].id),w=paGet(S,order[0]),T=order.filter(id=>{const q=paGet(S,id);return q.chips===w.chips&&q.bet===w.bet}),V=T.filter(id=>paGet(S,id).voted===w.voted);
     if(T.length>1)await line(null,V.length>1?`${V.map(call).join('·')} 모두 ${w.chips}칩, 골라진 횟수도 같아 추첨으로 ${jo(call(order[0]),'이','가')} 1위입니다.`:`${T.map(call).join('·')} 모두 ${w.chips}칩. 가장 많이(${w.voted}번) 골라진 ${jo(call(order[0]),'이','가')} 1위입니다.`);
     const score={};for(const p of S.P)score[p.id]=p.chips;
     ctx.done({order,score,unit:'칩',mine:[['칩',me.chips],['지킴',me.kept+'번'],['배신',me.bet+'번'],['약속 짝',S.hist.filter(h=>h.mut.some(x=>x.includes('me'))).length+'번']],review:paReview(S,id=>id==='me'?'나':info(id).name,anns)});

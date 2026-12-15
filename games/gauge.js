@@ -2,9 +2,10 @@
 // CORE START — 모두의 눈금 규칙(화면과 상관없음, sim/gauge.test.js가 이 구간을 읽는다). 게임이론 고전 실험 '평균의 몇 분의 몇 맞히기'
 const GA_ROUNDS=6,GA_MULS=[.5,.6,.7,.8],GA_MAX=100,GA_HOUSE=50; // 딜러 몫: 딜러도 늘 50을 내서 평균에 들어간다(3인에서 '남보다 낮게'만 내면 이기는 길·0으로 몰려 비기는 판 막기)
 // 배수: 네 가지가 한 번씩 + 무작위 둘, 섞어서
-function gaNew(R,players){
+// DR: 배수 섞기용 숨긴 무작위(혼자면 R 그대로 — 무작위 순서 같음). 온라인 친구 기기는 null → 배수는 라운드마다 심판 값으로 채움
+function gaNew(R,players,DR=R){
   if(players.length<3)throw new Error('모두의 눈금은 3명 이상');
-  const muls=shuffle([...GA_MULS,GA_MULS[Math.floor(R()*4)],GA_MULS[Math.floor(R()*4)]],R);
+  const muls=DR?shuffle([...GA_MULS,GA_MULS[Math.floor(DR()*4)],GA_MULS[Math.floor(DR()*4)]],DR):Array(GA_ROUNDS).fill(null);
   return{R,round:0,muls,hist:[],P:players.map(p=>{const k=gaKnob(R,p.type||'calc');k.d-=GA_K.dn*Math.max(0,players.length-4);return{id:p.id,type:p.type||'calc',me:!!p.me,score:0,firsts:0,h:[],k}})};
 }
 const gaMul=S=>S.muls[S.round];
@@ -58,7 +59,7 @@ function gaPred(S,q){
 function gaLv(S,p,k,hum=true){
   if(k<=0)return gaPred(S,p);
   const mm=S._mm&&S._mm.r===S.round?S._mm:(S._mm={r:S.round,m:{}}),key=p.id+'|'+k+'|'+hum;if(key in mm.m)return mm.m[key];
-  const n=S.P.length,m=gaMul(S),s=S.P.filter(q=>q.id!==p.id).reduce((a,q)=>a+(q.me&&hum?gaHum(S,q):gaLv(S,q,k-1,hum)),0);
+  const n=S.P.length,m=gaMul(S),s=S.P.filter(q=>q.id!==p.id).reduce((a,q)=>a+((q.me||q.type==='human')&&hum?gaHum(S,q):gaLv(S,q,k-1,hum)),0);
   return mm.m[key]=m*(s+GA_HOUSE)/(n+1-m);
 }
 // 소수 깊이는 두 깊이 사이를 나눈다
@@ -196,7 +197,8 @@ LS.register({
 .gauge-pts .gauge-void{opacity:.5}.gauge-pts .gauge-void b{text-decoration:line-through}
 @media (max-height:740px){.gauge-m i{display:none}.gauge-p .nm{display:none}.gauge-ps{margin-bottom:5px}.gauge-muls{margin-bottom:5px}.gauge-pick{margin-top:4px}.gauge-v{font-size:30px}.gauge-pm{width:44px;height:44px}}`,
   async play(ctx){
-    const S=gaNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),n=S.P.length;
+    // 아직 안 나온 라운드 배수는 숨긴 무작위 ctx.hs로: 혼자면 ctx.R 그대로, 온라인은 방장 기기만 알고 친구 기기는 null
+    const S=gaNew(ctx.R,ctx.players,await ctx.hs('dl')),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),n=S.P.length;
     const NM=id=>{const v=info(id).name;return id==='me'&&v==='나'?'당신':v};
     ctx.body.innerHTML=`<div class="gauge-muls"></div><div class="gauge-ps"></div><div class="gauge-g"></div><div class="gauge-nums"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -206,7 +208,7 @@ LS.register({
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
     const place=(r,id)=>r.bust.includes(id)?'void':r.groups[0]&&r.groups[0].includes(id)&&r.first.length?'1':r.got[id]<0?'far':r.got[id]>0?'2':'';
     const drawMuls=()=>{muls.innerHTML=S.muls.map((m,i)=>{const h=S.hist[i],cur=i===S.round;
-      return`<div class="gauge-m${cur?' on':i>S.round?' dim':''}"><b>${i<=S.round||h?MUL(m):'?'}</b><i>${h?fmt(h.got.me??0):''}</i></div>`}).join('')};
+      return`<div class="gauge-m${cur?' on':i>S.round?' dim':''}"><b>${m!=null&&(i<=S.round||h)?MUL(m):'?'}</b><i>${h?fmt(h.got.me??0):''}</i></div>`}).join('')};
     const drawPs=r=>{ps.innerHTML=S.P.map(p=>{const q=info(p.id),pl=r?place(r,p.id):'';
       return`<div class="gauge-p${p.me?' gauge-me':''}${pl?' gauge-'+pl:''}">${r?`<span class="bd">${r.x[p.id]}</span>`:''}${mono(q,1)}<div class="nm">${esc(q.name)}</div><div class="st"><b>${p.score}</b>점</div></div>`}).join('')};
     const drawNums=r=>{if(!r){nums.innerHTML='';return}
@@ -218,15 +220,15 @@ LS.register({
     ctx.card({kick:'GAME 17',big:'모두의 눈금',sm:`${GA_ROUNDS}라운드 · 딜러는 늘 50`});
     await ctx.wait(1900);
     while(S.round<GA_ROUNDS){
-      const k=S.round+1,m=gaMul(S);
+      // 이번 배수 공개: 심판 값으로(친구 기기는 이때 앎). 네 가지가 한 번씩 나올 자리가 남는지 검사
+      const k=S.round+1,m=S.muls[S.round]=await ctx.act(null,'m'+k,()=>gaMul(S),{ok:v=>GA_MULS.includes(v)&&GA_MULS.filter(x=>x!==v&&!S.muls.slice(0,S.round).includes(x)).length<=GA_ROUNDS-k});
       ctx.pill(`${k}/${GA_ROUNDS} · ${MUL(m)}`);drawMuls();ctx.picked(null);
       await line(null,`${k}번째 라운드, 배수는 ${MUL(m)}입니다.`);
-      for(const t of shuffle(S.P.filter(p=>!p.me),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
-      // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀)
-      const picks={};for(const p of S.P)if(!p.me)picks[p.id]=gaBot(S,p);
-      let mine;
-      if(ctx.auto){await ctx.wait(100);mine=gaBot(S,{...me,type:'calc'})}
-      else mine=await ctx.input(res=>{
+      // 봇 한마디: 사람 자리(온라인)는 뺌
+      for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
+      // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
+      const picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p);
+      const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,{...me,type:'calc'})}:()=>ctx.input(res=>{
         let v=last()?Math.round(last().target):25;
         inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효</div>`;
         const sl=inBox.querySelector('.gauge-sl'),draw=()=>{v=gaClamp(v);inBox.querySelector('.gauge-v').textContent=v;sl.value=v;const b=inBox.querySelectorAll('.gauge-pm');b[0].disabled=b[1].disabled=v<=0;b[2].disabled=b[3].disabled=v>=GA_MAX};
@@ -234,10 +236,13 @@ LS.register({
         sl.oninput=()=>{v=+sl.value;draw()};
         draw();ctx.hint('0~100 숫자 하나를 몰래 내세요.');
         ctx.bar.innerHTML='<button class="btn">이 숫자로 내기</button>';ctx.bar.firstChild.onclick=()=>res(gaClamp(v));
-      });
+      }),{secret:true,ok:gok});
       inBox.innerHTML='';ctx.hint('');ctx.bar.innerHTML='';
       picks.me=gaClamp(mine);ctx.picked('me');
-      for(const p of shuffle(S.P.filter(p=>!p.me),ctx.R)){await ctx.think(p.id,700+ctx.R()*500);ctx.picked(p.id)}
+      // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(남의 사람 자리는 그 사람 숫자를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
+      let ch=Promise.resolve();
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,gk,()=>ch=ch.then(()=>ctx.think(p.id,700+ctx.R()*500)).then(()=>p.id in pre?pre[p.id]:gaBot(S,p)),{secret:true,ok:gok})
+        .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=gaPlay(S,picks),end=S.round>=GA_ROUNDS;
       gg.innerHTML=gaugeBar(r,info);drawPs(r);drawNums(r);drawMuls();ctx.turn(null,`목표 ${r1(r.target)}`);
@@ -254,7 +259,10 @@ LS.register({
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${end?'결과 보기':'다음 라운드'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';drawNums(null);
     }
-    const order=gaRank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    // 끝 순위(같으면 추첨)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·가장 가까움 순서가 맞는지 검사
+    const cmp=(a,b)=>b.score-a.score||b.firsts-a.firsts,ix=await ctx.act(null,'rk',()=>gaRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.score;
     const voids=S.hist.filter(h=>h.bust.includes('me')).length,dist=S.hist.reduce((a,h)=>a+Math.abs(h.x.me-h.target),0)/S.hist.length;
     // 판 기록: 라운드마다 목표·1등·내 숫자(숫자는 판 중에 다 공개되니 한 줄 요약)
     const RN=id=>id==='me'?'나':info(id).name;

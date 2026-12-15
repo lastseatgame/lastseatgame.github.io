@@ -157,13 +157,11 @@ LS.register({
       const V=auValue(S),k=S.round+1;
       ctx.pill(`${k}/${AU_ROUNDS} 상자`);drawStrip();drawPs();ctx.picked(null);
       await line(null,`${k}번째 상자, ${S.carry?'이월을 더해 ':''}보물 ${V}개입니다.`);
-      const talkers=shuffle(S.P.filter(p=>!p.me),S.R).slice(0,S.R()<.5?1:2);
+      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
-      // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀)
-      const bids={};for(const p of S.P)if(!p.me)bids[p.id]=auBotBid(S,p);
-      let mine;
-      if(ctx.auto){await ctx.wait(100);mine=auBotBid(S,{...me,type:me.type||'calc'})}
-      else mine=await ctx.input(res=>{
+      // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
+      const bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p);
+      const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
         let b=Math.min(me.chips,Math.round(V*.5));
         bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
         const draw=()=>{bidBox.querySelector('.auction-v').textContent=b;const [m,p]=bidBox.querySelectorAll('.auction-pm');m.disabled=b<=0;p.disabled=b>=me.chips};
@@ -172,11 +170,13 @@ LS.register({
           b=Math.max(0,Math.min(me.chips,b|0));draw()};
         draw();ctx.hint('걸 칩을 정해 입찰하세요. 아무도 내 입찰을 못 봐요.');
         ctx.bar.innerHTML='<button class="btn">입찰하기</button>';ctx.bar.firstChild.onclick=()=>res(b);
-      });
+      }),{secret:true,ok:bok(me)});
       bidBox.innerHTML='';ctx.hint('');ctx.bar.innerHTML='';
       bids.me=mine;ctx.picked('me');
-      // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개
-      for(const p of shuffle(S.P.filter(p=>!p.me),ctx.R)){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
+      // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 입찰을 기다림. 시간이 지나 봇이 맡으면 그때 계산)
+      let ch=Promise.resolve();
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,bk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:auBotBid(S,p)),{secret:true,ok:bok(p)})
+        .then(v=>{bids[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=auPlay(S,bids),last=S.round>=AU_ROUNDS;hist.push(r);
       drawStrip();drawPs(r);ctx.turn(null,r.carry?'1등 없음':`${NM(r.winner)} 낙찰`);
@@ -193,7 +193,10 @@ LS.register({
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<AU_ROUNDS?'다음 상자':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=auRank(S),score={};for(const p of S.P)score[p.id]=auScore(p);
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·보물 순서가 맞는지 검사
+    const o0=auRank(S),cmp=(a,b)=>auScore(b)-auScore(a)||b.tre-a.tre,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=auScore(p);
     // 판 기록: 상자마다 모두의 입찰(큰 순)과 낙찰. 60자 넘으면 다음 줄로
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=hist.flatMap((r,i)=>wrap(`${i+1}R 보물 ${r.V}:`,[...r.bids.map(x=>`${RN(x.id)} ${x.b}`),r.carry?'→ 이월':`→ ${RN(r.winner)} 낙찰`]));

@@ -47,7 +47,7 @@ function coPropose(S,c){
   const R=S.R,t=c.type,lead=coLead(S),need=coNeed(S)-1,prop={};
   const others=shuffle(S.P.filter(p=>p!==c),R);
   if(t==='coward'){const e=Math.floor(CO_POT/S.n);for(const p of others)prop[p.id]=e;return coFix(S,c,prop)}
-  const est=(p,k)=>{const a=Math.max(0,Math.ceil(coAsk(S,p.me?{...p,type:p.type||'calc'}:p,c,k)+(t==='safe'&&need>1?.75:0)-1e-9));if(!p.me)return a; // 노아(신중)는 여유를 얹어 준다
+  const est=(p,k)=>{const a=Math.max(0,Math.ceil(coAsk(S,p.me?{...p,type:p.type||'calc'}:p,c,k)+(t==='safe'&&need>1?.75:0)-1e-9));if(!p.me&&p.type!=='human')return a; // 노아(신중)는 여유를 얹어 준다. 온라인 남의 사람 자리도 나처럼 찬반 기록으로
     const lo=p.rej+1,hi=p.acc;return hi>=lo?coCl(a,lo,hi):lo}; // 사람 마음은 공개된 찬반으로: 거절한 액수+1 이상, 받아들인 가장 적은 액수 이하
   for(let k=CO_POT;k>=0;k--){
     let pool=others.map(p=>({p,e:est(p,k)}));
@@ -166,35 +166,39 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
       ctx.pill(`${k}/${S.rounds} 안건`);draw();ctx.picked(null);
       head(`의장 <b>${esc(cq.name)}</b> · 나눌 ${ctx.ico('chip',null,'칩')} <b>${CO_POT}</b>`,`과반<br><b>${coNeed(S)}</b>명`);
       await line(null,`${k}번째 안건. 의장은 ${call(c.id)}입니다.`);
-      let prop,myVote;
+      // 안은 의장 자리가 정하는 공개 값(자리 순서 칩 배열, 합 CO_POT), 찬반은 모두 몰래 동시에(의장도 늘 찬성으로 냄 — 모든 자리가 내야 공개)
+      const pk='p'+S.round,vk='v'+S.round,arr=o=>S.P.map(p=>o[p.id]|0),pok=v=>Array.isArray(v)&&v.length===S.n&&v.every(x=>Number.isInteger(x)&&x>=0)&&v.reduce((a,b)=>a+b,0)===CO_POT;
+      const vok=p=>v=>p===c?v===true:typeof v==='boolean';
+      let prop;
       if(c.me){
-        if(ctx.auto){await ctx.wait(100);prop=coPropose(S,me)}
-        else prop=await ctx.input(res=>{
+        prop=await ctx.act(me.id,pk,ctx.auto?async()=>{await ctx.wait(100);return arr(coPropose(S,me))}:()=>ctx.input(res=>{
           const give={};let left=CO_POT;
           const redraw=()=>{draw(coFix(S,me,give),null,true);head(`사람을 누르면 <b>1칩</b>씩 줘요 · 나 포함 <b>${coNeed(S)}</b>명 찬성이면 통과`,`내 몫<br><b>${left}</b>`)};
           ps.onclick=e=>{const t=e.target.closest('button[data-id]');if(!t||left<=0)return;give[t.dataset.id]=(give[t.dataset.id]||0)+1;left--;redraw()};
           redraw();ctx.hint('칩을 나눠 주세요. 사람을 누를 때마다 1칩씩 줘요. 안 준 칩은 내 몫, 너무 짜면 반대가 나와요.');
           ctx.bar.innerHTML='<button class="btn ghost">다시</button><button class="btn">제안하기</button>';
           ctx.bar.children[0].onclick=()=>{for(const id in give)delete give[id];left=CO_POT;redraw()};
-          ctx.bar.children[1].onclick=()=>res(coFix(S,me,give));
-        });
+          ctx.bar.children[1].onclick=()=>res(arr(coFix(S,me,give)));
+        }),{ok:pok});
         ps.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
-      }else{
-        await ctx.think(c.id);prop=coPropose(S,c); // 봇 생각 0.7~2초
+      }else prop=await ctx.act(c.id,pk,async()=>{await ctx.think(c.id);return arr(coPropose(S,c))},{ok:pok}); // 봇 생각 0.7~2초(온라인 남의 사람 의장은 그 사람 안을 기다림)
+      prop=Object.fromEntries(S.P.map((p,i)=>[p.id,prop[i]]));
+      if(!c.me){
         draw(prop);head(`의장 <b>${esc(cq.name)}</b>의 안 · 찬성할까요?`,`나에게<br>${ctx.ico('chip',null,'칩')} <b>${prop.me}</b>`);
-        await line(c.id,CO_SAY.pro[c.type]);
-        if(ctx.auto){await ctx.wait(100);myVote=coVote(S,me,prop)}
-        else myVote=await ctx.input(res=>{
-          ctx.hint('찬반을 고르세요. 투표는 몰래 하고, 끝나면 모두 공개돼요.');
-          ctx.bar.innerHTML='<button class="btn ghost">반대</button><button class="btn">찬성</button>';
-          ctx.bar.children[0].onclick=()=>res(false);ctx.bar.children[1].onclick=()=>res(true);
-        });
-        ctx.hint('');ctx.bar.innerHTML='';
+        if(CO_SAY.pro[c.type])await line(c.id,CO_SAY.pro[c.type]); // 사람 자리(온라인)는 봇 대사 없음
       }
-      // 몰래 투표: 의장(늘 찬성)·나부터 ✓, 남은 봇은 한 명씩 고르는 모습 → 모두 고르면 공개
-      const votes={};ctx.picked(c.id);ctx.picked('me');
-      for(const p of S.P)if(!p.me&&p!==c){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
-      for(const p of S.P)votes[p.id]=p.me?(c.me||myVote):coVote(S,p,prop);
+      const myVote=await ctx.act(me.id,vk,c.me?()=>true:ctx.auto?async()=>{await ctx.wait(100);return coVote(S,me,prop)}:()=>ctx.input(res=>{
+        ctx.hint('찬반을 고르세요. 투표는 몰래 하고, 끝나면 모두 공개돼요.');
+        ctx.bar.innerHTML='<button class="btn ghost">반대</button><button class="btn">찬성</button>';
+        ctx.bar.children[0].onclick=()=>res(false);ctx.bar.children[1].onclick=()=>res(true);
+      }),{secret:true,ok:vok(me)});
+      ctx.hint('');ctx.bar.innerHTML='';
+      // 몰래 투표: 의장(늘 찬성)·나부터 ✓, 남은 봇은 한 명씩 고르는 모습 → 모두 고르면 공개.
+      //  생각 시간 무작위는 f를 부를 때 먼저 뽑아(혼자 할 때 예전처럼 생각 시간 모두 → 투표 모두 순서로 ctx.R을 씀), 투표는 방장 기기만 계산
+      const votes={me:myVote};ctx.picked(c.id);ctx.picked('me');
+      let ch=Promise.resolve();
+      await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,vk,p===c?()=>true:()=>{const ms=600+ctx.R()*400;return ch=ch.then(()=>ctx.think(p.id,ms)).then(()=>coVote(S,p,prop))},{secret:true,ok:vok(p)})
+        .then(v=>{votes[p.id]=v;ctx.picked(p.id)})));
       const r=coPlay(S,prop,votes);log.push({k,c:c.id,r});
       draw(r.prop,r);ctx.turn(null,'투표 공개');
       head(r.pass?'<b>통과</b>':'<b style="color:var(--red)">부결</b>',`찬성<br><b>${r.yes.length}</b>/${S.n}`);
@@ -202,18 +206,21 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
       await ctx.wait(400);
       await line(null,r.pass?`찬성 ${r.yes.length}표로 통과입니다. 안대로 나눕니다.`:`찬성 ${r.yes.length}표, 부결입니다. ${call(c.id)}의 칩 ${CO_FINE}개가 사라집니다.`);
       // 받고도 반대한 봇이 있으면 그 봇이, 아니면 아무 봇 하나가 한마디
-      const bots=S.P.filter(p=>!p.me&&p!==c),traitor=bots.find(p=>!r.yes.includes(p.id)&&r.prop[p.id]>0);
+      const bots=S.P.filter(p=>!p.me&&p!==c&&p.type!=='human'),traitor=bots.find(p=>!r.yes.includes(p.id)&&r.prop[p.id]>0);
       const t=traitor||bots[Math.floor(S.R()*bots.length)];
       if(t&&(traitor||S.R()<.5))await line(t.id,CO_SAY[r.yes.includes(t.id)?'yes':'no'][t.type]);
       if(ctx.auto)await ctx.wait(100);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<S.rounds?'다음 안건':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·받은 칩 순서가 맞는지 검사
+    const o0=coRank(S),cmp=(a,b)=>b.chips-a.chips||b.got-a.got,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const score={};for(const p of S.P)score[p.id]=p.chips;
     // 판 기록: 안건마다 의장·통과 여부, 각자 받을 몫과 몰래 낸 찬반(찬/반, 의장은 몫만)
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=log.flatMap(({k,c,r})=>wrap(`${k}R 의장 ${RN(c)} ${r.pass?'통과':'부결'}:`,S.P.map(p=>`${RN(p.id)} ${r.prop[p.id]||0}${p.id===c?'':r.yes.includes(p.id)?'찬':'반'}`)));
-    ctx.done({order:coRank(S),score,unit:'칩',review,mine:[['칩',me.chips],['받은 칩',me.got],['내 안 통과',`${me.pass}/${me.pass+me.fail}`],['찬성표',me.yes+'번']]});
+    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',review,mine:[['칩',me.chips],['받은 칩',me.got],['내 안 통과',`${me.pass}/${me.pass+me.fail}`],['찬성표',me.yes+'번']]});
   }
 });
 })();

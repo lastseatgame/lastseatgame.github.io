@@ -16,8 +16,9 @@ const tfV=(S,p,t)=>t.c===1&&tfRep(S,p)?TF_V1R:t.v; // p가 이번에 t에서 딱
 const tfVal=c=>5-c; // 1인당 칩: 1인석 4, 2인석 3, 3인석 2, 4인석 1(1인석 5칩이면 '1인석 말하고 지키기'가 8명 33%)
 const tfById=(S,id)=>S.P.find(p=>p.id===id);
 // 이번 라운드 테이블: 정원 합은 4~6명 인원~+2, 7~8명 인원−1~+1(6명을 −1~+1로 하면 넘침이 55%라 읽을 틈이 없었다)
-function tfDeal(S){
-  const R=S.R,n=S.n,t=n-(n>=7?1:0)+Math.floor(R()*3);
+// R: 온라인은 ctx.rs로 받은 공개 무작위(모든 기기 같음), 혼자면 S.R
+function tfDeal(S,R=S.R){
+  const n=S.n,t=n-(n>=7?1:0)+Math.floor(R()*3);
   let cs;do cs=Array.from({length:TF_NT},()=>1+Math.floor(R()*4));while(cs.reduce((a,b)=>a+b,0)!==t);
   S.T=cs.map(c=>({c,v:tfVal(c)}));S.ann={};S.av++;S.base=tfBase(S);return S.T;
 }
@@ -103,7 +104,7 @@ const tfTop=(S,R)=>{const m=Math.max(...S.T.map(t=>t.v)),ix=S.T.map((t,k)=>k).fi
 // part 0 = 사람 앞(0~2명), part 1 = 사람 뒤(나머지). 돌려주는 것: [{id,k,how:'own'|'follow'|'quip',of}]
 function tfTalk(S,part){
   const R=S.R,out=[];
-  if(!part||!S.tq){S.tq=shuffle(S.P.filter(p=>!p.me),R);S.said=0;S.pre=Math.floor(R()*3)}
+  if(!part||!S.tq){S.tq=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),R);S.said=0;S.pre=Math.floor(R()*3)}
   const cap=part?3:S.pre;
   while(S.tq.length&&S.said<cap){const b=S.tq.shift(),ty=b.type;let k=null,how='own',of=null;
     if(ty==='loyal'){const f=tfPalAnn(S,b);if(f!=null){k=f;how='follow';of=b.pals.find(id=>S.ann[id]===f)}else if(R()<.75)k=pickW(tfDist(S,b),R)}
@@ -243,19 +244,27 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
       if(l.how==='follow')return`${l.k+1}번, ${call(l.of)} 옆에 앉을게요.`;
       const f=TF_LINE[b.type]||TF_LINE.calc;return f[Math.floor(R()*f.length)](l.k+1,S.T[l.k].v)};
     const talk=async ls=>{for(const l of ls){await ctx.think(l.id,700+R()*700);if(l.k!=null){shown[l.id]=l.k;drawG(false)}await line(l.id,botLine(l))}};
+    // 봇 말 목록은 심판 값(방장 기기만 tfTalk). 한 줄 = 자리×10 + (0~3 '○번' · 4~7 친구 따라 ○번 · 8 숫자 한마디). 받은 기기는 같은 차례로 tfSay
+    const tOk=v=>Array.isArray(v)&&v.length<=3&&new Set(v.map(e=>Math.floor(e/10))).size===v.length&&v.every(e=>{const p=Number.isInteger(e)&&e>=0&&S.P[Math.floor(e/10)];return!!p&&!p.me&&p.type!=='human'&&e%10<=8});
+    const talkAct=async part=>{let ls=null;
+      const v=await ctx.act(null,'t'+part+S.round,()=>(ls=tfTalk(S,part)).map(l=>S.P.findIndex(p=>p.id===l.id)*10+(l.how==='quip'?8:(l.how==='follow'?4:0)+l.k)),{ok:tOk});
+      if(!ls)ls=v.map(e=>{const b=S.P[Math.floor(e/10)],c=e%10;if(c===8)return{id:b.id,k:null,how:'quip'};
+        const k=c%4,of=c>3?b.pals.find(id=>S.ann[id]===k):null;tfSay(S,b.id,k);return{id:b.id,k,how:of?'follow':'own',of}});
+      await talk(ls)};
     // 테이블 누르기: 같은 테이블을 다시 누르면 취소
     const choose=redraw=>{gs.onclick=e=>{const b=e.target.closest('button[data-t]');if(!b)return;const t=+b.dataset.t;if(!(t>=0&&t<TF_NT))return;sel=sel===t?null:t;redraw()}};
     drawPs();
     ctx.card({kick:'GAME 15',big:'합석',sm:`${TF_ROUNDS}라운드 · 칩 ${TF_START}개로 시작`});
     await ctx.wait(1900);
     while(S.round<TF_ROUNDS){
-      const k=S.round+1;tfDeal(S);shown={};sel=null;first=true;
+      const k=S.round+1;tfDeal(S,await ctx.rs('d'+k));shown={};sel=null;first=true;
       const sum=S.T.reduce((a,t)=>a+t.c,0);
       ctx.pill(`${k}/${TF_ROUNDS} 라운드`);ctx.picked(null);drawPs();drawG(false);setInf(`의자 ${sum}개 · 참가자 ${S.n}명`);
       await line(null,`${k<TF_ROUNDS?k+'라운드':'마지막 라운드'}입니다. 의자 ${sum}개, 참가자 ${S.n}명입니다.`);
-      await talk(tfTalk(S,0));
-      // 내 말: 테이블을 누르고 📢 말하기, 또는 말 안 함
-      let a=null;
+      await talkAct(0);
+      // 내 말: 테이블을 누르고 📢 말하기, 또는 말 안 함(-1). 온라인 사람은 모두 이 차례에 몰래 동시에 말하고 함께 공개(봇 자리는 -1)
+      const ak='a'+k,aok=v=>Number.isInteger(v)&&v>=-1&&v<TF_NT;
+      const a=await ctx.act(me.id,ak,async()=>{let a=null;
       if(ctx.auto){await ctx.wait(100);if(R()<.3)a=pickW(tfDist(S,me),R)}
       else a=await ctx.input(res=>{
         ctx.bar.innerHTML='<button class="btn ghost" style="flex:.7">말 안 함</button><button class="btn tablefit-say"></button>';
@@ -266,13 +275,17 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
         ctx.bar.children[0].onclick=()=>res(null);
         go.onclick=()=>{if(sel!=null)res(sel)};
         redraw()});
+      return Number.isInteger(a)&&a>=0&&a<TF_NT?a:-1},{secret:true,ok:aok});
       gs.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
-      sel=Number.isInteger(a)&&a>=0&&a<TF_NT?a:null;
+      sel=a>=0?a:null;
       if(sel!=null){tfSay(S,'me',sel);shown.me=sel;drawG(false);await line('me',`저는 ${sel+1}번 테이블에 앉을게요.`)}else drawG(false);
       setInf('다른 사람들이 말하는 중…');
-      await talk(tfTalk(S,1));
-      // 몰래 앉기
-      let pick;
+      const oa={};await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,ak,()=>-1,{secret:true,ok:aok}).then(v=>{oa[p.id]=v})));
+      for(const p of S.P)if(oa[p.id]>=0){tfSay(S,p.id,oa[p.id]);shown[p.id]=oa[p.id];drawG(false);await line(null,`${call(p.id)} 님은 ${oa[p.id]+1}번에 앉겠다고 했습니다.`)}
+      await talkAct(1);
+      // 몰래 앉기(내 것부터, 그다음 남의 자리 모두)
+      const pk='p'+k,pok=v=>Number.isInteger(v)&&v>=0&&v<TF_NT;
+      const pick=await ctx.act(me.id,pk,async()=>{let pick;
       if(ctx.auto){await ctx.wait(100);pick=tfBot(S,me)}
       else pick=await ctx.input(res=>{
         ctx.bar.innerHTML='<button class="btn"></button>';
@@ -282,12 +295,15 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
         setInf('앉을 테이블을 누르세요 · 딱 맞아야 칩');
         go.onclick=()=>{if(sel!=null)res(sel)};
         redraw()});
+      return pok(pick)?pick:tfBot(S,me)},{secret:true,ok:pok});
       gs.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
-      if(!(Number.isInteger(pick)&&pick>=0&&pick<TF_NT))pick=tfBot(S,me);
       sel=pick;drawG(false);setInf('다른 사람들이 고르는 중…');
-      // 내가 고른 뒤 남은 봇이 한 명씩 ✓ → 모두 고르면 공개
-      ctx.picked('me');for(const p of S.P)if(!p.me){await ctx.think(p.id,600+R()*400);ctx.picked(p.id)}
-      const picks={};for(const p of S.P)picks[p.id]=p.me?pick:tfBot(S,p);
+      // 내가 고른 뒤 남은 봇이 한 명씩 ✓ → 모두 고르면 공개. 무작위 순서는 예전 그대로(생각 시간 모두 → 봇 고르기 모두), 사람 자리는 그 사람 값을 기다림
+      ctx.picked('me');
+      const ot=S.P.filter(p=>!p.me),dur=ot.map(()=>600+R()*400),pre={},picks={[me.id]:pick};for(const p of ot)if(p.type!=='human')pre[p.id]=tfBot(S,p);
+      let ch=Promise.resolve();
+      await Promise.all(ot.map((p,j)=>ctx.act(p.id,pk,()=>ch=ch.then(()=>ctx.think(p.id,dur[j])).then(()=>p.id in pre?pre[p.id]:tfBot(S,p)),{secret:true,ok:pok})
+        .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       const ann=S.ann.me,r=tfPlay(S,picks),mine=r.res[pick],g=r.gain.me;
       drawPs(r.gain);drawG(false,r);ctx.turn(null,'공개');
       const stT={fit:'딱 맞음',over:'넘침',under:'빈자리'}[mine.st];
@@ -296,14 +312,17 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
       const L=s=>r.res.map((x,i)=>x.st===s?i+1+'번':null).filter(Boolean).join('·'),fs=L('fit'),os=L('over');
       await line(null,fs&&os?`딱 맞은 테이블은 ${fs}, 넘친 테이블은 ${os}입니다.`:fs?`딱 맞은 테이블은 ${fs}입니다.`:os?`딱 맞은 테이블은 없고, 넘친 테이블은 ${os}입니다.`:'딱 맞은 테이블이 없습니다.');
       if(ann!=null&&ann!==pick)await line(null,'말한 테이블과 다른 곳에 앉으셨군요. 모두 기억할 겁니다.');
-      else{const c=S.P.filter(p=>!p.me&&r.gain[p.id]!==0);
+      else{const c=S.P.filter(p=>!p.me&&p.type!=='human'&&r.gain[p.id]!==0);
         if(c.length&&R()<.6){const b=c[Math.floor(R()*c.length)],t=(r.gain[b.id]>0?TF_FIT:TF_OVER)[b.type];if(t)await line(b.id,t)}}
       if(ctx.auto)await ctx.wait(100);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<TF_ROUNDS?'다음 라운드':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·딱 맞음 순서가 맞는지 검사
+    const cmp=(a,b)=>b.chips-a.chips||b.fit-a.fit,ix=await ctx.act(null,'rk',()=>tfRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order:tfRank(S),score,unit:'칩',mine:[['칩',me.chips],['딱 맞음',me.fit+'번'],['넘침',me.over+'번'],['말한 대로',me.made?`${me.kept}/${me.made}`:'-']],review:tfReview(S,id=>id==='me'?'나':info(id).name)});
+    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',mine:[['칩',me.chips],['딱 맞음',me.fit+'번'],['넘침',me.over+'번'],['말한 대로',me.made?`${me.kept}/${me.made}`:'-']],review:tfReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });
 })();

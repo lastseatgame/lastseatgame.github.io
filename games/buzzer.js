@@ -28,7 +28,7 @@ function bzNew(R,players){
   if(players.length<2||players.length>4)throw new Error('숫자 조합 버저는 2~4명');
   return{R,round:0,cur:null,seen:[],hist:[],P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,score:0,right:0,wrong:0,out:false}))};
 }
-function bzStart(S){S.cur=bzBoard(S.R);S.cur.ev=[];for(const p of S.P)p.out=false;return S.cur}
+function bzStart(S,R=S.R){S.cur=bzBoard(R);S.cur.ev=[];for(const p of S.P)p.out=false;return S.cur} // R: 숫자판 무작위(온라인은 문제마다 심판 시드)
 const bzOk=(S,cells)=>bzChain(cells)&&bzSum(S.cur.b,cells)===S.cur.t;
 // 버저: 맞으면 +1 판 끝, 틀리면 −2 이번 판 더 못 누름. t=누른 시각(ms, 봇이 보는 '나'의 기록 S.seen에 남김)
 // S.seen: 내가 맞힘 +시각, 남이 먼저 맞힘 −시각(나는 그보다 느렸다), 내가 틀림 ∞(서두를 필요 없음). 시각은 문제 어려움으로 나눈 값
@@ -144,16 +144,37 @@ LS.register({
     ctx.card({kick:'CLIFF 04',big:'숫자 조합 버저',sm:`${BZ_ROUNDS}문제 · 맞히면 +1, 틀리면 −${BZ_PEN}`});
     await ctx.wait(1900);
     while(S.round<BZ_ROUNDS){
-      const k=S.round+1,cur=bzStart(S);ok=null;sel=[];
-      const plan={};for(const p of S.P)plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p);
+      // 숫자판은 문제마다 심판 시드로(ctx.rs, 혼자면 ctx.R 그대로) — 판 시드로 미리 만들면 친구가 다음 문제를 미리 풀 수 있음
+      const k=S.round+1,cur=bzStart(S,await ctx.rs('b'+k));ok=null;sel=[];
+      // 봇이 누를 때·칸은 문제가 뜨면 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때)
+      const plan={};for(const p of S.P)if(p.type!=='human')plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p);
       ctx.pill(`${k}/${BZ_ROUNDS}문제`);tg.textContent=cur.t;drawG();drawPs();
       ctx.say(null,`${k}번째 문제. 목표는 ${cur.t}입니다.`);
-      let t=0,myBuzz=null,fl=false;left=BZ_LIMIT;bar.style.width='100%';tmDraw();race();
+      let t=0,fl=false;left=BZ_LIMIT;bar.style.width='100%';tmDraw();race();
+      // 버저: 자리마다 [누른 때(ms, 자기 기기에서 문제가 뜬 뒤부터), 고른 칸…] 또는 -1(안 누름) 하나를 공개 값 'z'로. 맞힌 값이 오면 내 시계가 그때를 지나는 대로 끝(-1).
+      //  화면은 내 시계가 닿은 값부터 시간 순서로 보여 주고, 모두 모이면 시간 순서(같으면 문제마다 자리 순서를 돌림)로 다시 맞춰 본다. 봇 값은 방장 시계가 그때에 닿을 때 보냄
+      const zv={},due=[],seen=new Set(),shown=[],n=S.P.length,snap=S.P.map(p=>({...p})),sn=S.seen.length;let over=false,myRes=null;
+      const cmp=(x,y)=>zv[x.id][0]-zv[y.id][0]||(S.P.indexOf(x)+k)%n-(S.P.indexOf(y)+k)%n;
+      const hold=pl=>new Promise(r=>{if(!pl||!isFinite(pl.t)||over)r(-1);else{const T=Math.round(pl.t);due.push([T,r,[T,...pl.cells]])}});
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me&&!ctx.auto?()=>new Promise(r=>myRes=r):()=>hold(p.id in plan?plan[p.id]:bzPlan(S,p)),
+        {quiet:true,ok:v=>v===-1||Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<=BZ_LIMIT&&bzChain(v.slice(1))}).then(v=>{zv[p.id]=v}));
+      // 버저 하나 적용(ui면 원래 화면대로 알림·대사)
+      const apply=(p,ui)=>{
+        const T=zv[p.id][0],cells=zv[p.id].slice(1),good=bzBuzz(S,p.id,cells,T),nm=p.me?'당신':info(p.id).name;if(good)ok=p.id;if(!ui)return;
+        ctx.turn(p.id,`${nm}의 버저!`);
+        // 화면 가운데 큰 알림은 한 문제에 한 번: 맞힌 순간, 또는 내가 틀린 순간
+        if(!fl&&(good||p.me)){fl=true;ctx.flash(good?(p.me?'정답!':`${nm} 정답`):'오답',good&&p.me?'good':'bad',good?(p.me?'1점을 얻습니다':''):`${BZ_PEN}점 감점`)}
+        const bt=!p.me&&p.type!=='human'; // 사람 자리(온라인)는 봇 대사 없음
+        if(good){sel=[];drawG();mark(cells,'buzzer-win');ctx.say(null,`${jo(nm,'이','가')} 맞혔습니다! ${cells.map(i=>cur.b[i]).join(' + ')} = ${cur.t}`);if(bt&&ctx.R()<.5)ctx.say(p.id,HIT[p.type]||'맞혔다.')}
+        else{if(p.me)sel=[];drawG();mark(cells,'buzzer-bad');ctx.say(null,`${jo(nm,'이','가')} 틀렸습니다. ${cells.map(i=>cur.b[i]).join(' + ')} = ${bzSum(cur.b,cells)}, ${BZ_PEN}점 감점.`);if(bt&&ctx.R()<.4)ctx.say(p.id,BAD[p.type]||'…');race()}
+        drawPs();
+        if(!ctx.auto){const[clr,bz]=ctx.bar.children;if(bz){bz.disabled=me.out||!!ok||sel.length<2;clr.disabled=true}if(p.me&&!good)ctx.hint('틀려서 이번 문제는 더 못 눌러요.')}
+      };
       if(!ctx.auto){
         ctx.hint('붙은 칸을 골라 버저를 누르세요. 2~3칸을 이어 골라요.');
         ctx.bar.innerHTML='<button class="btn ghost">지우기</button><button class="btn">버저!</button>';
         const[clr,bz]=ctx.bar.children;
-        const sync=()=>{bz.disabled=me.out||!!ok||sel.length<2;clr.disabled=!sel.length||me.out||!!ok};
+        const sync=()=>{bz.disabled=me.out||!!ok||!myRes||sel.length<2;clr.disabled=!sel.length||me.out||!!ok};
         g.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled||me.out||ok)return;const i=+b.dataset.i;if(!(i>=0&&i<cur.b.length))return;
           const at=sel.indexOf(i);
           if(at>=0)sel=sel.slice(0,at);                                   // 고른 칸을 다시 누르면 거기까지 지움
@@ -161,37 +182,35 @@ LS.register({
           else sel=[i];                                                    // 안 붙은 칸이면 새로 시작
           drawG();sync();tmDraw()};
         clr.onclick=()=>{sel=[];drawG();sync();tmDraw()};
-        bz.onclick=()=>{if(sel.length>=2&&!me.out&&!ok)myBuzz=sel.slice()};
+        bz.onclick=()=>{if(sel.length>=2&&!me.out&&!ok&&myRes){myRes([t,...sel]);myRes=null;bz.disabled=true}}; // 화면엔 다음 틱에(원래처럼)
         sync();
       }
-      while(!ok&&t<BZ_LIMIT&&S.P.some(p=>!p.out)){
+      // 끝: 누가 맞혔거나, 시간이 다 됐거나, 모두 값을 냈고 다 보여 줌(모두 틀림)
+      while(!ok&&t<BZ_LIMIT&&S.P.some(p=>!(p.id in zv)||zv[p.id]!==-1&&!seen.has(p.id))){
         await ctx.wait(TICK);t+=TICK;
         left=Math.max(0,BZ_LIMIT-t);bar.style.width=(100*left/BZ_LIMIT)+'%';tmDraw();tmBox.classList.toggle('buzzer-hot',left<=5000); // 마지막 5초는 빨강
-        const due=[];
-        if(myBuzz)due.push([me,myBuzz,-1]);
-        for(const p of S.P)if((!p.me||ctx.auto)&&!p.out&&plan[p.id].t<=t)due.push([p,plan[p.id].cells,plan[p.id].t]);
-        due.sort((a,b)=>a[2]-b[2]);
-        for(const[p,cells]of due){
-          if(ok||p.out)continue;
-          const good=bzBuzz(S,p.id,cells,t),nm=p.me?'당신':info(p.id).name;
-          if(p.me)myBuzz=null;else plan[p.id].t=Infinity;
-          ctx.turn(p.id,`${nm}의 버저!`);
-          // 화면 가운데 큰 알림은 한 문제에 한 번: 맞힌 순간, 또는 내가 틀린 순간
-          if(!fl&&(good||p.me)){fl=true;ctx.flash(good?(p.me?'정답!':`${nm} 정답`):'오답',good&&p.me?'good':'bad',good?(p.me?'1점을 얻습니다':''):`${BZ_PEN}점 감점`)}
-          if(good){ok=p.id;sel=[];drawG();mark(cells,'buzzer-win');ctx.say(null,`${jo(nm,'이','가')} 맞혔습니다! ${cells.map(i=>cur.b[i]).join(' + ')} = ${cur.t}`);if(!p.me&&ctx.R()<.5)ctx.say(p.id,HIT[p.type]||'맞혔다.')}
-          else{if(p.me)sel=[];drawG();mark(cells,'buzzer-bad');ctx.say(null,`${jo(nm,'이','가')} 틀렸습니다. ${cells.map(i=>cur.b[i]).join(' + ')} = ${bzSum(cur.b,cells)}, ${BZ_PEN}점 감점.`);if(!p.me&&ctx.R()<.4)ctx.say(p.id,BAD[p.type]||'…');race()}
-          drawPs();
-          if(!ctx.auto){const[clr,bz]=ctx.bar.children;if(bz){bz.disabled=me.out||!!ok||sel.length<2;clr.disabled=true}if(p.me&&!good)ctx.hint('틀려서 이번 문제는 더 못 눌러요.')}
-        }
+        for(const d of due.slice())if(d[0]<=t){due.splice(due.indexOf(d),1);d[1](d[2])}
+        for(const p of S.P.filter(p=>p.id in zv&&zv[p.id]!==-1&&!seen.has(p.id)&&zv[p.id][0]<=t).sort(cmp)){if(ok)break;seen.add(p.id);shown.push(p.id);apply(p,true)}
       }
+      over=true;if(myRes){myRes(-1);myRes=null}for(const d of due)d[1](-1);due.length=0;
       g.onclick=null;ctx.bar.innerHTML='';ctx.hint('');tm.textContent=`${k}번 문제 끝`;tmBox.classList.remove('buzzer-hot');
+      // 모든 자리 값으로 시간 순서 맞추기: 맞힌 사람까지. 보여 준 순서가 그 앞부분이면 남은 것만 이어서, 아니면(늦게 온 더 이른 값) 처음부터 다시 적용
+      await Promise.all(zs);
+      const can=[];for(const p of S.P.filter(p=>zv[p.id]!==-1).sort(cmp)){can.push(p);if(bzOk(S,zv[p.id].slice(1)))break}
+      if(shown.every((id,i)=>can[i]&&can[i].id===id))for(const p of can.slice(shown.length))apply(p,true);
+      else{S.P.forEach((p,i)=>Object.assign(p,snap[i]));S.seen.length=sn;cur.ev=[];ok=null;for(const p of can)apply(p,false);
+        sel=[];drawG();if(ok)mark(zv[ok].slice(1),'buzzer-win');drawPs();
+        ctx.say(null,`누른 때를 맞춰 보니 순서가 달랐습니다. ${ok?jo(ok===me.id?'당신':info(ok).name,'이','가')+' 가장 먼저 맞혔습니다.':'맞힌 사람이 없습니다.'}`)}
       if(!ok){const s0=cur.sol[0];drawG();mark(s0,'buzzer-win');ctx.turn(null,'아무도 못 맞혔습니다');ctx.say(null,`${t>=BZ_LIMIT?'시간이 끝났습니다':'모두 틀렸습니다'}. 한 가지 답은 ${s0.map(i=>cur.b[i]).join(' + ')} = ${cur.t}입니다.`)}
       bzEnd(S);
       if(ctx.auto)await ctx.wait(400);
       else if(S.round<BZ_ROUNDS)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">다음 문제</button>';ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=bzRank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    // 끝 순위(점수·틀린 수가 같으면 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 자리 번호 순열이고 점수·틀린 수 순서가 맞는지 검사
+    const n=S.P.length,cmp=(x,y)=>y.score-x.score||x.wrong-y.wrong,ix=await ctx.act(null,'rk',()=>bzRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.score;
     const pos=order.indexOf(me.id)+1;
     await ctx.wait(1900); // 마지막 문제 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,`${info(order[0]).name} 1위`);

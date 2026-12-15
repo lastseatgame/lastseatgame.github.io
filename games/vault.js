@@ -44,10 +44,11 @@ function vaAim(S,i){
     if(s>bv){bv=s;t=j}}
   p.aim=t;return t;
 }
-function vaTry(S,i,t,g){
-  const v=S.P[t],h=vaH(v.code,g),s=h>>2,b=h&3;
+// h: 힌트(●×4+○, 안 주면 금고 번호로). 온라인 친구 기기는 남의 금고 번호(code -1)를 몰라 주인 기기가 보낸 값을 넘긴다. 열리면 번호가 공개된다
+function vaTry(S,i,t,g,h=vaH(S.P[t].code,g)){
+  const v=S.P[t],s=h>>2,b=h&3;
   v.tries.push({by:i,g,s,b});v.cand=v.cand.filter(c=>vaH(c,g)===h);
-  if(s===3){v.open=S.round;v.by=i;v.chips-=VA_TAKE;S.P[i].chips+=VA_TAKE;S.P[i].cracks++}
+  if(s===3){v.code=g;v.open=S.round;v.by=i;v.chips-=VA_TAKE;S.P[i].chips+=VA_TAKE;S.P[i].cracks++}
   return{s,b,open:s===3};
 }
 function vaNext(S){S.turn=(S.turn+1)%S.n;if(S.turn===S.first)S.round++}
@@ -128,7 +129,9 @@ LS.register({
 .vault-kp button:disabled,.vault-bk:disabled{opacity:.3;cursor:default}
 @media (max-height:740px){.vault-log{height:92px}.vault-kp button{height:40px}.vault-sl .vault-dg span{height:40px}.vault-sl{margin-bottom:5px}}`,
   async play(ctx){
-    const S=vaNew(ctx.R,ctx.players),n=S.n,me=S.P.findIndex(p=>p.me),M=S.P[me];
+    // 금고 번호는 숨긴 값: 봇 번호는 방장 기기만 아는 무작위(ctx.hs — 혼자 하기는 ctx.R 그대로)로. 친구 기기의 첫 차례는 모두 번호를 정한 뒤 방장이 알려 준다(fs)
+    const DR=await ctx.hs('dl'),S=vaNew(DR||ctx.R,ctx.players),n=S.n,me=S.P.findIndex(p=>p.me),M=S.P[me];
+    if(!DR)S.turn=S.first=-1;
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name;
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가'),whose=t=>call(t)+'의';
@@ -150,7 +153,7 @@ LS.register({
       inp.innerHTML=`<div class="vault-sl"><small>${tip}</small><span class="vault-dg">${[0,1,2].map(k=>ui.dg[k]!=null?`<span>${ui.dg[k]}</span>`:'<span class="vault-e">·</span>').join('')}</span><button class="vault-bk" aria-label="한 칸 지우기"${on&&ui.dg?'':' disabled'}>⌫</button></div>`+
         `<div class="vault-kp">${[1,2,3,4,5,6,7,8,9,0].map(d=>`<button data-d="${d}"${on&&!full&&!ui.dg.includes(d)?'':' disabled'}>${d}</button>`).join('')}</div>`;
       if(!ui.mode)return;
-      const go=ctx.bar.querySelector('.btn:last-child');if(go)go.disabled=!(full&&can)};
+      const bs=ctx.bar.querySelectorAll('.btn'),go=bs[bs.length-1];if(go)go.disabled=!(full&&can)}; // :last-child면 처음 하는 게임 안내(맨 뒤에 붙음)가 생긴 뒤 단추가 안 켜졌다
     const draw=()=>{drawVs();drawLog();drawIn()};
     ctx.body.onclick=e=>{const t=e.target.closest('button');if(!t)return;
       if(t.dataset.v!=null){ui.view=+t.dataset.v;draw();return}
@@ -172,36 +175,45 @@ LS.register({
     await ctx.wait(1900);
     ctx.pill('번호 정하기');ctx.say(null,'먼저 자기 금고 번호를 정하십시오. 숫자 3개, 같은 숫자는 쓸 수 없습니다.');
     ctx.picked(null);
-    if(!ctx.auto){ctx.hint('금고 번호를 정하세요. 숫자 3개, 같은 숫자는 두 번 못 써요.');const r=await input('set');ctx.hint('');if(vaOk(r.g))M.code=VA_CODES.indexOf(r.g)}
-    // 다들 몰래 번호를 정하는 모습: 나부터 ✓, 봇은 한 명씩
-    ctx.picked('me');for(const p of S.P)if(!p.me){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
+    // 번호는 숨긴 값(hide): 정한 사람과 방장 기기만 안다(친구 기기의 남의 금고는 code -1). 내 것부터, 봇은 방장 기기가
+    M.code=VA_CODES.indexOf(await ctx.act(M.id,'c',ctx.auto?()=>VA_CODES[M.code]:async()=>{ctx.hint('금고 번호를 정하세요. 숫자 3개, 같은 숫자는 두 번 못 써요.');const r=await input('set');ctx.hint('');return vaOk(r.g)?r.g:VA_CODES[M.code]},{hide:true,ok:vaOk}));
+    // 다들 몰래 번호를 정하는 모습: 나부터 ✓, 봇은 한 명씩(생각 시간은 f를 부를 때 먼저 뽑아 혼자 할 때 무작위 순서가 예전과 같음)
+    ctx.picked('me');let ch=Promise.resolve();
+    await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,'c',()=>{const ms=600+ctx.R()*400;return ch=ch.then(()=>ctx.think(p.id,ms)).then(()=>VA_CODES[p.code])},{hide:true,ok:vaOk})
+      .then(v=>{p.code=v==null?-1:VA_CODES.indexOf(v);if(v!=null)ctx.picked(p.id)})));
+    S.first=S.turn=await ctx.act(null,'fs',()=>S.first,{ok:v=>Number.isInteger(v)&&v>=0&&v<n});
     ctx.picked(null);draw();await line(null,`모든 금고가 잠겼습니다. ${whose(me)} 번호는 ${VA_CODES[M.code]}, 혼자만 볼 수 있습니다.`);
     // 2) 차례대로 남의 금고에 번호 넣기
     let first=true;
     while(!vaOver(S)){
       const i=S.turn,p=S.P[i];ctx.pill(`${S.round}/${VA_ROUNDS} 바퀴`);
-      let t,g;
-      if(i===me){
-        if(ctx.auto){await ctx.wait(100);t=vaAim(S,me);g=vaGuess(S,me,t)}
-        else{ctx.say(null,first?`${call(me)} 차례입니다. 노릴 금고를 누르고 숫자 3개를 넣으십시오.`:`${call(me)} 차례입니다.`);
+      // 차례인 자리가 [노릴 금고, 번호 칸]을 정한다(봇은 방장 기기). 남이 보낸 값은 노릴 수 있는 금고·번호 범위 검사
+      const x=S.round+'n'+i;if(i!==me)drawVs();
+      const[t,g]=await ctx.act(p.id,'t'+x,i===me?async()=>{
+          if(ctx.auto){await ctx.wait(100);const t=vaAim(S,me);return[t,vaGuess(S,me,t)]}
+          ctx.say(null,first?`${call(me)} 차례입니다. 노릴 금고를 누르고 숫자 3개를 넣으십시오.`:`${call(me)} 차례입니다.`);
           ctx.hint('금고와 번호를 고르세요. 남이 넣은 번호와 힌트도 단서예요. 후보가 적은 금고일수록 열기 쉬워요.');
-          const r=await input('try');ctx.hint('');t=r.t;g=VA_CODES.indexOf(r.g);first=false}
-        M.aim=t;
-      }else{
-        drawVs();await ctx.think(p.id); // 봇 생각 0.7~2초
-        t=vaAim(S,i);g=vaGuess(S,i,t);
-      }
+          const r=await input('try');ctx.hint('');first=false;return[r.t,VA_CODES.indexOf(r.g)]}
+        :async()=>{await ctx.think(p.id);const t=vaAim(S,i);return[t,vaGuess(S,i,t)]}, // 봇 생각 0.7~2초
+        {ok:v=>Array.isArray(v)&&v.length===2&&vaTargets(S,i).includes(v[0])&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<VN});
+      if(i===me)M.aim=t;
+      // 힌트는 그 금고 주인이 안다: 주인 기기(봇이면 방장)가 정해 공개. 남은 후보로 나올 수 있는 힌트인지(번호를 알면 그대로인지) 검사
+      const hv=await ctx.act(S.P[t].id,'k'+x,()=>vaH(S.P[t].code,g),{quiet:true,ok:v=>S.P[t].code>=0?v===vaH(S.P[t].code,g):S.P[t].cand.some(c=>vaH(c,g)===v)});
       ui.view=t;
-      const r=vaTry(S,i,t,g);draw();
-      // 한 차례 대사는 3줄까지: (봇 혼잣말) + 결과, 열리면 결과 + 연 사람 + 털린 사람
-      if(!r.open&&i!==me&&Math.random()<.3)await line(p.id,TRYL[p.type]||'…');
+      const r=vaTry(S,i,t,g,hv);draw();
+      // 한 차례 대사는 3줄까지: (봇 혼잣말) + 결과, 열리면 결과 + 연 사람 + 털린 사람. 남의 사람 자리(온라인)는 봇 대사 없음
+      const bot=k=>S.P[k].type!=='human';
+      if(!r.open&&i!==me&&bot(i)&&Math.random()<.3)await line(p.id,TRYL[p.type]||'…');
       await line(null,`${ga(i)} ${whose(t)} 금고에 ${VA_CODES[g]} → ${r.open?`●●● 열렸습니다! 칩 ${VA_TAKE}개를 가져갑니다.`:r.s+r.b?'●'.repeat(r.s)+'○'.repeat(r.b):'하나도 없습니다.'}`);
       if(r.open)ctx.flash('금고 열림',i===me?'good':t===me?'bad':'',`${whose(t)} 금고 · ${call(i)} 칩 ${VA_TAKE}개 획득`);
-      if(r.open){await line(p.id,i===me?'열었다!':CRK[p.type]||'열었다.');
-        if(t!==me)await line(S.P[t].id,LOST[S.P[t].type]||'…');}
+      if(r.open){if(bot(i))await line(p.id,i===me?'열었다!':CRK[p.type]||'열었다.');
+        if(t!==me&&bot(t))await line(S.P[t].id,LOST[S.P[t].type]||'…');}
       vaNext(S);
     }
-    vaEnd(S);draw();
+    vaEnd(S);
+    // 판 끝: 안 열린 금고 번호 공개(심판 값) — 모르던 번호는 남은 후보 안에 있어야 함
+    const cs=await ctx.act(null,'end',()=>S.P.map(p=>p.code),{ok:v=>Array.isArray(v)&&v.length===n&&v.every((c,j)=>S.P[j].code>=0?c===S.P[j].code:S.P[j].cand.includes(c))});
+    cs.forEach((c,j)=>S.P[j].code=c);draw();
     const kept=S.P.map((p,j)=>j).filter(j=>!S.P[j].open),got=kept.filter(j=>S.P[j].cracks);
     await line(null,!kept.length?'모든 금고가 열렸습니다.':`끝까지 버틴 금고: ${kept.map(call).join(', ')}. `+(got.length?`${got.map(call).join(', ')}에게 칩 ${VA_KEEP}개를 더 드립니다.`:'남의 금고를 연 적이 없어 보너스는 없습니다.'));
     if(ctx.auto)await ctx.wait(1200);
@@ -210,7 +222,10 @@ LS.register({
     // 판 기록: 금고마다 번호(끝까지 안 열린 건 판 중엔 비밀)·연 사람·시도 수·마지막 남은 후보 수
     const RN=j=>S.P[j].me?'나':nm(j);
     const review=S.P.map((v,j)=>`${RN(j)} 금고 ${VA_CODES[v.code]} · ${v.open?`${v.open}바퀴에 열림(${RN(v.by)})`:'버팀'} · 시도 ${v.tries.length}번`+(v.open?'':` · 후보 ${v.cand.length}개`));
-    ctx.done({order:vaRank(S),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips])),unit:'칩',review,
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·연 금고 순서가 맞는지 검사
+    const cmp=(a,b)=>b.chips-a.chips||b.cracks-a.cracks,ix=await ctx.act(null,'rk',()=>vaRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    ctx.done({order:ix.map(i=>S.P[i].id),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips])),unit:'칩',review,
       mine:[['칩',M.chips],['연 금고',M.cracks+'개'],['내 금고',M.open?'열림':'버팀'],['넣어 본 번호',S.P.reduce((a,v)=>a+v.tries.filter(x=>x.by===me).length,0)+'번']]});
   }
 });

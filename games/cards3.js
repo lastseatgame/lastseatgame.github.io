@@ -9,11 +9,13 @@ const C3_ALL=[...Array(15).keys()];
 const c3Name=c=>C3_SUIT[Math.floor(c/C3_N)]+(c%C3_N+1);
 const c3Suit=s=>C3_ALL.slice(s*C3_N,s*C3_N+C3_N);
 const c3Bits=m=>{let k=0;for(;m;m&=m-1)k++;return k};
-function c3New(R,players){
-  const n=players.length,hid=C3_SUIT.map((x,s)=>s*C3_N+Math.floor(R()*C3_N)),h=Math.floor(12/n);
-  const rest=shuffle(C3_ALL.filter(c=>!hid.includes(c)),R);
-  const first=Math.floor(R()*n),S={R,n,hid,open:rest.slice(n*h).sort((a,b)=>a-b),round:1,turn:first,first,solved:[],
-    P:players.map((p,i)=>({id:p.id,type:p.type||'calc',me:!!p.me,hand:rest.slice(i*h,i*h+h).sort((a,b)=>a-b),done:0,pts:0,miss:0,asks:0,last:-1,log:[]}))};
+// D(온라인 친구 기기): 방장이 알려 준 판 {hid:null, open, first, hands} — 모르는 남의 패(null)는 장수만 맞춘 빈 카드(-1)로 둔다
+function c3New(R,players,D){
+  const n=players.length,h=Math.floor(12/n);
+  if(!D){const hid=C3_SUIT.map((x,s)=>s*C3_N+Math.floor(R()*C3_N)),rest=shuffle(C3_ALL.filter(c=>!hid.includes(c)),R);
+    D={hid,open:rest.slice(n*h).sort((a,b)=>a-b),first:Math.floor(R()*n),hands:players.map((p,i)=>rest.slice(i*h,i*h+h).sort((a,b)=>a-b))}}
+  const S={R,n,hid:D.hid,open:D.open,round:1,turn:D.first,first:D.first,solved:[],
+    P:players.map((p,i)=>({id:p.id,type:p.type||'calc',me:!!p.me,hand:D.hands[i]||Array(h).fill(-1),done:0,pts:0,miss:0,asks:0,last:-1,log:[]}))};
   S.P.forEach((p,i)=>{const all=(((1<<n)-1)&~(1<<i))|(1<<n); // 나 빼고 모두 + 숨김
     p.K={lv:2,cons:[],wrong:[],poss:C3_ALL.map(c=>p.hand.includes(c)?1<<i:S.open.includes(c)?1<<(n+1):all)};
     c3Prop(S,p.K)});
@@ -60,13 +62,15 @@ function c3Plan(S,i,risk){
 }
 const c3Accept=(S,j)=>S.R()<(C3_OK[S.P[j].type]||.8);
 // a가 b에게 카드 3장을 묻고, b가 그중 가진 카드를 참으로 답한다(a의 메모에만 남는다)
-function c3Q(S,a,b,cards){
-  const has=cards.filter(c=>S.P[b].hand.includes(c)),A=S.P[a];
-  cards.forEach(c=>A.K.cons.push({p:b,cards:[c],k:has.includes(c)?1:0}));
-  A.log.push({p:b,cards,has});(S.ev=S.ev||[]).push({a:A.id,b:S.P[b].id,cards,has});c3Prop(S,A.K);A.asks++;A.last=b;return has;
+// has: 답(안 주면 b의 패로 계산). 온라인에서 답을 모르는 기기(남끼리 거래)는 null — 질문만 남기고 판 끝 공개 때 채운다
+function c3Q(S,a,b,cards,has=cards.filter(c=>S.P[b].hand.includes(c))){
+  const A=S.P[a];(S.ev=S.ev||[]).push({a:A.id,b:S.P[b].id,cards,has});A.asks++;A.last=b;
+  if(has){cards.forEach(c=>A.K.cons.push({p:b,cards:[c],k:has.includes(c)?1:0}));A.log.push({p:b,cards,has});c3Prop(S,A.K)}
+  return has;
 }
-function c3Guess(S,i,g){
-  const p=S.P[i],ok=g.join()===S.hid.join();(S.ev=S.ev||[]).push({g:g.slice(),i:p.id,ok});
+// ok: 맞았나(안 주면 S.hid로). 온라인 친구 기기는 사라진 카드를 몰라 심판 값을 넘긴다
+function c3Guess(S,i,g,ok=g.join()===S.hid.join()){
+  const p=S.P[i];(S.ev=S.ev||[]).push({g:g.slice(),i:p.id,ok});
   if(ok){S.solved.push(i);p.done=S.solved.length;p.pts+=C3_PTS[p.done-1];
     S.P.forEach(q=>{if(q!==p){p.hand.forEach(c=>q.K.poss[c]=1<<i);c3Prop(S,q.K)}})} // 맞힌 사람은 패를 공개하고 일어난다
   else{p.pts-=C3_MISS;p.miss++;p.K.wrong.push(g.join())}
@@ -176,7 +180,13 @@ LS.register({
 .cards3-full .cards3-k{animation:none}
 @media (max-height:740px){.cards3-c{min-height:46px}.cards3-c b{font-size:17px}}`,
   async play(ctx){
-    const S=c3New(ctx.R,ctx.players),n=S.n,me=S.P.findIndex(p=>p.me),M=S.P[me],H=1<<n;
+    // 사라진 카드·남의 패는 숨긴 값: 판은 방장 기기만 아는 무작위(ctx.hs — 혼자 하기는 ctx.R 그대로)로 나누고, 첫 차례·공개 카드는 심판 값,
+    //  각자 패는 그 사람에게만(see — 친구는 자기 열쇠로 잠가 방 문서에). 카드는 16진 한 글자씩(패 길이가 모두 같아 잠근 값 길이로 안 샘)
+    const DR=await ctx.hs('ds'),S0=DR&&c3New(DR,ctx.players),hx=cs=>cs.map(c=>c.toString(16)).join(''),xh=s=>[...s].map(x=>parseInt(x,16));
+    const hOk=k=>v=>typeof v==='string'&&v.length===k&&/^[0-9a-e]*$/.test(v)&&new Set(v).size===k,h=Math.floor(12/ctx.players.length);
+    const [f0,o0]=await ctx.act(null,'dp',()=>[S0.first,hx(S0.open)],{ok:v=>Array.isArray(v)&&v.length===2&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<ctx.players.length&&hOk(12-ctx.players.length*h)(v[1])});
+    const hs=[];for(const[i,p]of ctx.players.entries())hs.push(await ctx.act(null,'h'+i,()=>hx(S0.P[i].hand),{hide:true,see:p.id,ok:v=>hOk(h)(v)&&!xh(v).some(c=>o0.includes(c.toString(16)))}));
+    const S=S0||c3New(ctx.R,ctx.players,{hid:null,open:xh(o0),first:f0,hands:hs.map(x=>x&&xh(x))}),n=S.n,me=S.P.findIndex(p=>p.me),M=S.P[me],H=1<<n;
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name,cn=cs=>cs.map(c3Name).join('·');
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가');
@@ -239,46 +249,61 @@ LS.register({
     const W=ms=>ctx.wait(fast?Math.min(ms,180):ms);
     const line=async(id,t)=>{ctx.say(id,t);await W(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초(내가 맞힌 뒤엔 빠르게)
     await line(null,`${call(me)}의 패는 ${cn(M.hand)}입니다.`+(S.open.length?` 공개 카드는 ${cn(S.open)}.`:'')+' 차례가 오면 한 사람에게 카드 3장을 짚어 묻습니다.');
-    // 한 차례 대사는 3줄까지
+    // 한 차례 대사는 3줄까지. 온라인: 차례인 자리가 [물을 자리, 카드 3장] 또는 [-1, 맞힐 카드 3장]을, 질문받은 자리가 거래·되물을 카드를 정한다(봇은 방장 기기).
+    //  답은 두 사람만 알아서 심판이 묻는 사람에게만(see), 맞히기 판정도 심판 값. 남의 사람 자리는 봇 대사 대신 딜러가 전한다
+    const hu=k=>S.P[k].type==='human',cOk=v=>Array.isArray(v)&&v.length===C3_Q&&new Set(v).size===C3_Q&&v.every(c=>Number.isInteger(c)&&c>=0&&c<15);
+    const tv=a=>a.guess?[-1,...a.guess]:[a.p,...a.cards];
+    const tOk=i=>v=>Array.isArray(v)&&v.length===4&&(v[0]===-1?v.slice(1).every((c,s)=>Number.isInteger(c)&&c>=0&&Math.floor(c/C3_N)===s):c3Partners(S,i).includes(v[0])&&cOk(v.slice(1)));
+    // a가 b에게 묻고 b가 답함: 답은 짚은 카드마다 가졌나('101', 길이가 늘 같음)를 심판이 a에게만. b 기기는 자기 패로 안다
+    const qAns=async(a,b,cards,key)=>{
+      const f=await ctx.act(null,key,()=>cards.map(c=>S.P[b].hand.includes(c)?1:0).join(''),{hide:true,see:S.P[a].id,ok:v=>typeof v==='string'&&/^[01]{3}$/.test(v)&&cards.every((c,k)=>v[k]==='0'||!M.hand.includes(c)&&!S.open.includes(c))});
+      return c3Q(S,a,b,cards,f!=null?cards.filter((c,k)=>f[k]==='1'):b===me?cards.filter(c=>M.hand.includes(c)):null)};
+    let tn=0;
     while(!c3Over(S)){
-      const i=S.turn,p=S.P[i];ctx.pill(`${Math.min(S.round,C3_ROUNDS)}/${C3_ROUNDS} 바퀴`);draw();
-      if(i===me){
-        let a;
-        if(ctx.auto){await ctx.wait(100);const g=c3Plan(S,me,1);a=g?{guess:g}:c3Ask(S,me,c3Partners(S,me))}
-        else{a=await ask('ask',-1);endInput()}
-        if(a.guess){await line('me',`맞히겠습니다. ${cn(a.guess)}!`);
-          if(c3Guess(S,me,a.guess)){await solvedSay(me);fast=true;ctx.say(null,'나머지 진행은 빠르게 보여 드립니다.')}
-          else{ctx.flash('오답','bad',`${C3_MISS}점을 잃습니다`);await line(null,`틀렸습니다. ${C3_MISS}점을 잃습니다.`)}}
-        else{const j=a.p;await line('me',`${nm(j)}님, ${cn(a.cards)} 중 가진 카드는?`);
-          if(!c3Accept(S,j))await line(S.P[j].id,NOL[S.P[j].type]||'싫어요.');
-          else{const k1=c3Q(S,me,j,a.cards),b=c3Ask(S,j,[me]);draw();drawLog();
-            await line(S.P[j].id,`${ans(k1)} 그럼 저도. ${cn(b.cards)} 중에는?`);
-            ctx.say('me',ans(c3Q(S,j,me,b.cards)))}}
-      }else{
-        await ctx.think(p.id,fast?180:undefined); // 봇 생각 0.7~2초(내가 맞힌 뒤엔 빠르게)
-        const g=c3Plan(S,i);
-        if(g){await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다. ${cn(g)}…`);
-          if(c3Guess(S,i,g))await solvedSay(i);else await line(null,`틀렸습니다. ${ga(i)} ${C3_MISS}점을 잃습니다.`)}
-        else{const q=c3Ask(S,i,c3Partners(S,i)),j=q.p;
-          if(!fast&&j!==me&&Math.random()<.35)await line(p.id,ASKL[p.type]||'하나 물을게요.');
-          await line(null,`${ga(i)} ${call(j)}에게 묻습니다: ${cn(q.cards)} 중 가진 카드는?`);
-          let ok;
-          if(j===me){ok=ctx.auto?true:await accept(i);endInput()}else ok=c3Accept(S,j);
-          if(!ok)await line(S.P[j].id,j===me?'이번엔 거절할게요.':NOL[S.P[j].type]||'싫어요.');
-          else{const k1=c3Q(S,i,j,q.cards);
-            if(j===me){let b;if(ctx.auto)b=c3Ask(S,me,[i]);else{b=await ask('back',i);endInput()} // 되물을 카드 안내는 아래 칸에
-              await line('me',`${ans(k1)} 저도 묻죠. ${cn(b.cards)} 중에는요?`);ctx.say(p.id,ans(c3Q(S,me,i,b.cards)));drawLog();draw()}
-            else{const b=c3Ask(S,j,[i]);c3Q(S,j,i,b.cards);await line(null,`${ga(j)} 되묻습니다: ${cn(b.cards)}. 답은 두 사람만 압니다.`)}}
-        }
+      const i=S.turn,p=S.P[i],x=++tn;ctx.pill(`${Math.min(S.round,C3_ROUNDS)}/${C3_ROUNDS} 바퀴`);draw();
+      const v=await ctx.act(p.id,'t'+x,i===me?async()=>{
+          if(ctx.auto){await ctx.wait(100);const g=c3Plan(S,me,1);return tv(g?{guess:g}:c3Ask(S,me,c3Partners(S,me)))}
+          const a=await ask('ask',-1);endInput();return tv(a)}
+        :async()=>{await ctx.think(p.id,fast?180:undefined);const g=c3Plan(S,i);return tv(g?{guess:g}:c3Ask(S,i,c3Partners(S,i)))},{ok:tOk(i)}); // 봇 생각 0.7~2초(내가 맞힌 뒤엔 빠르게)
+      if(v[0]<0){const g=v.slice(1);
+        if(i===me)await line('me',`맞히겠습니다. ${cn(g)}!`);
+        else{if(!hu(i))await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다. ${cn(g)}…`)}
+        // 판정(심판 값): 맞으면 맞힌 사람 패(공개하고 일어남), 틀리면 ''
+        const r=await ctx.act(null,'g'+x,()=>g.join()===S.hid.join()?hx(S.P[i].hand):'',{ok:w=>w===''||hOk(h)(w)&&xh(w).every(c=>!g.includes(c)&&!S.open.includes(c)&&(i===me)===M.hand.includes(c))});
+        if(r){S.hid=g.slice();S.P[i].hand=xh(r)}
+        if(c3Guess(S,i,g,!!r)){await solvedSay(i);if(i===me){fast=true;ctx.say(null,'나머지 진행은 빠르게 보여 드립니다.')}}
+        else if(i===me){ctx.flash('오답','bad',`${C3_MISS}점을 잃습니다`);await line(null,`틀렸습니다. ${C3_MISS}점을 잃습니다.`)}
+        else await line(null,`틀렸습니다. ${ga(i)} ${C3_MISS}점을 잃습니다.`);
+      }else{const j=v[0],cards=v.slice(1);
+        if(i===me)await line('me',`${nm(j)}님, ${cn(cards)} 중 가진 카드는?`);
+        else{if(!fast&&j!==me&&!hu(i)&&Math.random()<.35)await line(p.id,ASKL[p.type]||'하나 물을게요.');
+          await line(null,`${ga(i)} ${call(j)}에게 묻습니다: ${cn(cards)} 중 가진 카드는?`)}
+        const ok=await ctx.act(S.P[j].id,'a'+x,j===me?async()=>{const r=ctx.auto?true:await accept(i);endInput();return r}:()=>c3Accept(S,j),{ok:w=>typeof w==='boolean'});
+        if(!ok)await(j===me?line('me','이번엔 거절할게요.'):hu(j)?line(null,`${ga(j)} 거래를 거절합니다.`):line(S.P[j].id,NOL[S.P[j].type]||'싫어요.'));
+        else{const k1=await qAns(i,j,cards,'q'+x);
+          if(i===me){draw();drawLog()}
+          const b=await ctx.act(S.P[j].id,'b'+x,j===me?async()=>{if(ctx.auto)return c3Ask(S,me,[i]).cards;const r=await ask('back',i);endInput();return r.cards}:()=>c3Ask(S,j,[i]).cards,{ok:cOk}); // 되물을 카드 안내는 아래 칸에
+          const k2=await qAns(j,i,b,'r'+x);
+          if(i===me){const t=`${ans(k1)} 그럼 저도. ${cn(b)} 중에는?`;await(hu(j)?line(null,`${call(j)}의 답: ${t}`):line(S.P[j].id,t));ctx.say('me',ans(k2))}
+          else if(j===me){await line('me',`${ans(k1)} 저도 묻죠. ${cn(b)} 중에는요?`);if(hu(i))ctx.say(null,`${call(i)}의 답: ${ans(k2)}`);else ctx.say(p.id,ans(k2));drawLog();draw()}
+          else await line(null,`${ga(j)} 되묻습니다: ${cn(b)}. 답은 두 사람만 압니다.`)}
       }
       await W(400);c3Next(S);
     }
+    // 판 끝: 사라진 카드와 모두의 패 공개(심판 값) → 모르던 남의 답도 채워 판 기록에
+    const fin=await ctx.act(null,'end',()=>[hx(S.hid),...S.P.map(p=>hx(p.hand))],{ok:v=>Array.isArray(v)&&v.length===n+1&&v.every((s,k)=>hOk(k?h:3)(s))&&xh(v.join('')+o0).sort((a,b)=>a-b).join()===C3_ALL.join()
+      &&xh(v[0]).every((c,s)=>Math.floor(c/C3_N)===s)&&v[me+1]===hx(M.hand)&&(!S.hid||v[0]===hx(S.hid))});
+    S.hid=xh(fin[0]);S.P.forEach((p,k)=>p.hand=xh(fin[k+1]));
+    for(const e of S.ev||[])if(e.cards&&!e.has)e.has=e.cards.filter(c=>S.P.find(p=>p.id===e.b).hand.includes(c));
     ui.reveal=true;draw();drawLog(`사라진 카드: ${S.hid.map(c=>cardEl(c)).join('')}`);
     fast=false;ctx.turn(null,'정답 공개');await line(null,`게임이 끝났습니다. 사라진 카드는 ${cn(S.hid)}입니다.`);
     if(ctx.auto)await ctx.wait(1200);
     else await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    const order=c3Rank(S),score=Object.fromEntries(S.P.map(p=>[p.id,p.pts]));
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·맞힌 순서가 맞는지 검사
+    const cmp=(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99),ix=await ctx.act(null,'rk',()=>c3Rank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score=Object.fromEntries(S.P.map(p=>[p.id,p.pts]));
     ctx.done({order,score,unit:'점',mine:[['점수',M.pts],['맞힌 순서',M.done?M.done+'번째':'못 맞힘'],['틀린 선언',M.miss+'번'],['받은 답',M.log.length+'개']],review:c3Review(S,id=>id==='me'?'나':ctx.players.find(p=>p.id===id).name)});
   }
 });

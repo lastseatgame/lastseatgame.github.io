@@ -162,7 +162,9 @@ LS.register({
         const inner=`${pr}${sub}`;
         return pick?`<button class="${cls}" data-m="${k}" aria-label="${n} ${pr}칩에 상자">${inner}</button>`:`<div class="${cls}">${inner}</div>`}).join('');
       return`<div class="market-g">${head}<div class="market-row">${cells}</div></div>`}).join('')};
-    const toBoxes=mine=>Object.keys(mine).map(k=>({g:Math.floor(k/10),p:k%10}));
+    // 상자 목록은 수 배열(물건×10+값)로 주고받는다(온라인 값은 객체 불가). 남이 보낸 목록은 mkFix가 하나도 안 버려야 맞음
+    const dec=a=>a.map(k=>({g:Math.floor(k/10),p:k%10})),enc=b=>b.map(x=>x.g*10+x.p);
+    const bok=p=>v=>Array.isArray(v)&&v.every(Number.isInteger)&&mkFix(dec(v),p.chips).length===v.length;
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름(닉네임 그대로)
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
     const fromBoxes=b=>{const m={};for(const x of b)m[x.g*10+x.p]=(m[x.g*10+x.p]||0)+1;return m};
@@ -170,15 +172,18 @@ LS.register({
     ctx.card({kick:'GAME 12',big:'마감 장터',sm:`${MK_ROUNDS}라운드 · 칩 ${MK_START}개로 시작`});
     await ctx.wait(1900);
     while(S.round<MK_ROUNDS){
-      const k=S.round+1;mkDeal(S);
+      // 손님 수·장 분위기(무작위)는 심판 값으로 — 온라인 기기마다 같게 [손님 3, 분위기]
+      const k=S.round+1,dl=await ctx.act(null,'d'+S.round,()=>[...mkDeal(S),S.tone],
+        {ok:v=>Array.isArray(v)&&v.length===MK_G+1&&v.slice(0,MK_G).every(x=>Number.isInteger(x)&&x>=1&&x<=S.n)&&Math.abs(v[MK_G])<=1});
+      S.cust=dl.slice(0,MK_G);S.tone=dl[MK_G];
       ctx.pill(`${k}/${MK_ROUNDS} 라운드`);drawPs();drawG({});ctx.picked(null);
       inf.innerHTML=`<span>손님 수를 보고 값을 정하세요</span>`;
       await line(null,`${k}라운드 장이 섰습니다. 손님: ${MK_NAME.map((n,g)=>n+' '+S.cust[g]).join(', ')}.`);
-      const t=S.P.filter(p=>!p.me),tk=t[Math.floor(S.R()*t.length)];
-      if(k===1||S.R()<.5)await line(tk.id,MK_SAY[tk.type]);
-      const max=Math.min(MK_BOX,me.chips);let mine;
-      if(ctx.auto){await ctx.wait(100);mine=mkBot(S,me)}
-      else mine=await ctx.input(res=>{
+      const t=S.P.filter(p=>!p.me&&p.type!=='human'),tk=t[Math.floor(S.R()*t.length)];// 사람 자리(온라인)는 봇 대사 없음
+      if(tk&&(k===1||S.R()<.5))await line(tk.id,MK_SAY[tk.type]);
+      const max=Math.min(MK_BOX,me.chips),bk='b'+S.round;
+      // 몰래 값 정하기: 내 것부터(ctx.act secret), 남은 상인은 모두 낸 뒤 한꺼번에 공개
+      const mine=dec(await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return enc(mkBot(S,me))}:()=>ctx.input(res=>{
         const m={};const cnt=()=>Object.keys(m).length;
         const redraw=()=>{drawG(m,null,true);inf.innerHTML=`<span>물건마다 값 하나를 누르세요</span><span>상자 <b>${cnt()}</b>/${max} · 원가 ${ctx.ico('chip',null,'칩')} ${cnt()}</span>`};
         // 물건마다 상자 하나: 같은 물건의 다른 값을 누르면 옮기고, 같은 칸을 다시 누르면 뺀다
@@ -187,14 +192,17 @@ LS.register({
         ctx.hint('값을 고르세요. 물건마다 값 하나씩, 다시 누르면 빼요. 안 내는 물건이 있어도 돼요.');
         ctx.bar.innerHTML='<button class="btn ghost">다시</button><button class="btn">이대로 내기</button>';
         ctx.bar.children[0].onclick=()=>{for(const key in m)delete m[key];redraw()};
-        ctx.bar.children[1].onclick=()=>res(toBoxes(m));
+        ctx.bar.children[1].onclick=()=>res(Object.keys(m).map(Number));
         redraw();
-      });
+      }),{secret:true,ok:bok(me)}));
       gs.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
       drawG(fromBoxes(mkFix(mine,me.chips)));inf.innerHTML=`<span>다른 상인들이 값을 정하는 중…</span>`;
-      // 몰래 값 정하기: 내가 낸 뒤 남은 상인이 한 명씩 ✓ → 모두 고르면 공개
-      ctx.picked('me');for(const p of S.P)if(!p.me){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
-      const b={};for(const p of S.P)b[p.id]=p.me?mine:mkBot(S,p);
+      // 내가 낸 뒤 남은 상인이 한 명씩 ✓ → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 값을 기다림. 봇 값은 방장 기기만 계산).
+      //  생각 시간 무작위는 f를 부를 때 먼저 뽑아 혼자 할 때 예전처럼 생각 시간 모두 → 봇 값 모두 순서로 ctx.R을 씀
+      const b={me:mine};ctx.picked('me');
+      let ch=Promise.resolve();
+      await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,bk,()=>{const ms=600+ctx.R()*400;return ch=ch.then(()=>ctx.think(p.id,ms)).then(()=>enc(mkBot(S,p)))},{secret:true,ok:bok(p)})
+        .then(v=>{b[p.id]=dec(v);ctx.picked(p.id)})));
       const r=mkPlay(S,b);
       drawPs(r.gain);drawG(fromBoxes(r.box.me),r);ctx.turn(null,'값 공개');
       {const n=r.box.me.length,ok=r.lines.flat().filter(x=>x.id==='me'&&x.got>=0).length;
@@ -208,12 +216,15 @@ LS.register({
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<MK_ROUNDS?'다음 라운드':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·팔린 상자 순서가 맞는지 검사
+    const o0=mkRank(S),cmp=(a,b)=>b.chips-a.chips||b.sold-a.sold,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const score={};for(const p of S.P)score[p.id]=p.chips;
     // 판 기록: 라운드마다 손님 수·마감가, 각자 몰래 낸 상자(물건 첫 글자+값, x = 안 팔림)
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=['상자: 물건 첫 글자+값, x = 안 팔림, 쉼 = 안 냄',...S.hist.flatMap((r,i)=>[`${i+1}R 손님 ${MK_NAME.map((n,g)=>n+' '+r.cust[g]).join(' ')} · 마감가 ${r.cut.map(c=>c||'−').join('/')}`,
       ...wrap('  ',S.P.map(p=>`${RN(p.id)} ${r.box[p.id].map(x=>MK_NAME[x.g][0]+x.p+(r.lines[x.g].some(y=>y.id===p.id&&y.p===x.p&&y.got>=0)?'':'x')).join(' ')||'쉼'} ·`)).map((l,j,a)=>j===a.length-1?l.replace(/ ·$/,''):l)])];
-    ctx.done({order:mkRank(S),score,unit:'칩',review,mine:[['칩',me.chips],['팔린 상자',me.sold+'개'],['안 팔림',me.unsold+'개'],['매출',me.earn]]});
+    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',review,mine:[['칩',me.chips],['팔린 상자',me.sold+'개'],['안 팔림',me.unsold+'개'],['매출',me.earn]]});
   }
 });
 })();

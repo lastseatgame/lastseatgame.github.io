@@ -129,8 +129,12 @@ LS.register({
 @media (max-height:740px){.race-lane{height:22px}.race-track{margin-bottom:6px}.race-hand .race-cd{min-height:44px}.race-hand{margin-top:6px}}`,
   async play(ctx){
     const S=rcNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
-    const call=id=>{const n=info(id).name;return n==='나'?'당신':n};
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    // 온라인: 응원 말은 숨긴 값. 봇 응원·봇 수는 방장 기기만 아는 무작위(DR, 혼자면 ctx.R 그대로)로, 사람은 자기 기기에서 정해 방장에게만(hide).
+    //  남의 응원은 [](모름), 끝에 심판 값으로 모두 공개. 첫 차례(rcNew)는 공개 무작위라 첫 줄 ctx.R 그대로
+    const DR=await ctx.hs('bk');if(DR)S.R=DR;
+    const call=id=>{const n=info(id).name;return n==='나'?'당신':n},hu=id=>(S.P.find(p=>p.id===id)||{}).type==='human';
+    const line=async(id,t)=>{const h=id&&hu(id);ctx.say(h?null:id,h?`${info(id).name}: ${t}`:t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초. 온라인 사람 자리 말은 딜러 줄로
+    const two=v=>Array.isArray(v)&&v.length===2&&v[0]!==v[1]&&v.every(h=>Number.isInteger(h)&&h>=0&&h<RC_H); // 응원 두 마리·한 수(+2 말, −1 말) 모두
     ctx.body.innerHTML=`<div class="race-track"></div><div class="race-me"></div>`;
     ctx.body.appendChild(ctx.talk);
     const hand=document.createElement('div');ctx.body.appendChild(hand);
@@ -153,19 +157,21 @@ LS.register({
     // 1) 응원할 말 고르기
     ctx.pill('응원 정하기');
     ctx.say(null,'응원할 말 두 마리를 몰래 고르십시오. 끝날 때까지 아무도 모릅니다.');
-    let back;ctx.picked(null);
-    if(ctx.auto){await ctx.wait(100);back=rcBotBack(S,me)}
-    else back=await ctx.input(res=>{const sel=[];
+    ctx.picked(null);
+    const back=await ctx.act(me.id,'b',ctx.auto?async()=>{await ctx.wait(100);return rcBotBack(S,me)}:()=>ctx.input(res=>{const sel=[];
       const draw=()=>{drawPick(h=>sel.includes(h)?'★':'',true);const b=ctx.bar.firstChild;b.disabled=sel.length<2;b.textContent=sel.length<2?`응원할 말 ${2-sel.length}마리 더`:'응원 정하기'};
       hand.onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const h=+b.dataset.h,k=sel.indexOf(h);
         if(k>=0)sel.splice(k,1);else{if(sel.length>=2)sel.shift();sel.push(h)}draw()};
       ctx.hint('응원 말을 고르세요. 2마리를 누르면 돼요. 내 말만 대놓고 밀면 남들이 눈치채고 끌어내려요.');
-      ctx.bar.innerHTML='<button class="btn"></button>';ctx.bar.firstChild.onclick=()=>{if(sel.length===2)res(sel.slice())};draw()});
+      ctx.bar.innerHTML='<button class="btn"></button>';ctx.bar.firstChild.onclick=()=>{if(sel.length===2)res(sel.slice())};draw()}),{hide:true,ok:two});
     hand.onclick=null;ctx.hint('');ctx.bar.innerHTML='';
-    // 다들 몰래 응원 말을 고르는 모습: 나부터 ✓, 봇은 한 명씩
-    ctx.picked('me');for(const p of S.P)if(!p.me){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
+    // 다들 몰래 응원 말을 고르는 모습: 나부터 ✓, 봇은 한 명씩(생각 시간은 f를 부를 때 먼저 뽑아 혼자 할 때 무작위 순서가 예전과 같음).
+    //  온라인 친구 기기는 남의 응원을 모름(null, 바로 ✓), 방장은 남의 사람 응원을 기다림
+    ctx.picked('me');const backs={};let ch=Promise.resolve();
+    await Promise.all(S.P.filter(p=>!p.me).map(p=>ctx.act(p.id,'b',()=>{const ms=600+ctx.R()*400;return ch=ch.then(()=>ctx.think(p.id,ms)).then(()=>rcBotBack(S,p))},{hide:true,ok:two})
+      .then(v=>{backs[p.id]=v;ctx.picked(p.id)})));
     ctx.picked(null);
-    for(const p of S.P)rcSetBack(S,p,p.me?back:rcBotBack(S,p));
+    for(const p of S.P)if(p.me||backs[p.id])rcSetBack(S,p,p.me?back:backs[p.id]);
     drawTrack();drawMe();drawPick();
     await line(null,'응원이 모두 정해졌습니다. 출발!');
     // 2) 경주
@@ -173,10 +179,7 @@ LS.register({
     while(!S.over){
       const p=rcCur(S);
       ctx.pill(`선두 ${Math.max(...S.pos)}/${RC_LEN}칸`);
-      let mv;
-      if(p.me){
-        if(ctx.auto){await ctx.wait(100);mv=rcBotMove(S,me)}
-        else mv=await ctx.input(res=>{let pl=null,mi=null;
+      const mv=await ctx.act(p.id,'m'+S.tick,p.me?ctx.auto?async()=>{await ctx.wait(100);return rcBotMove(S,me)}:()=>ctx.input(res=>{let pl=null,mi=null;
           const draw=()=>{drawPick(h=>h===pl?'+2':h===mi?'−1':'',true);const b=ctx.bar.children[1];b.disabled=pl==null||mi==null;
             b.textContent=pl==null?'+2칸 갈 말 고르기':mi==null?'−1칸 갈 말 고르기':'이대로 움직이기'};
           hand.onclick=e=>{const b=e.target.closest('button[data-h]');if(!b)return;const h=+b.dataset.h;
@@ -184,14 +187,17 @@ LS.register({
           ctx.say(null,first?`${call(me.id)} 차례입니다. 처음 누른 말은 두 칸 앞으로, 다음 말은 한 칸 뒤로 갑니다.`:`${call(me.id)} 차례입니다.`);
           ctx.hint('말을 고르세요. 처음 누른 말은 2칸 앞으로, 두 번째 말은 1칸 뒤로(0칸이면 그대로) 가요. 다시 누르면 취소돼요.');
           ctx.bar.innerHTML='<button class="btn ghost">다시</button><button class="btn"></button>';
-          ctx.bar.children[0].onclick=()=>{pl=mi=null;draw()};ctx.bar.children[1].onclick=()=>{if(pl!=null&&mi!=null)res([pl,mi])};draw()});
-        hand.onclick=null;ctx.hint('');ctx.bar.innerHTML='';first=false;
-      }else{await ctx.think(p.id);mv=rcBotMove(S,p)} // 봇 생각 0.7~2초
+          ctx.bar.children[0].onclick=()=>{pl=mi=null;draw()};ctx.bar.children[1].onclick=()=>{if(pl!=null&&mi!=null)res([pl,mi])};draw()})
+        :async()=>{await ctx.think(p.id);return rcBotMove(S,p)},{ok:two}); // 봇 생각 0.7~2초(온라인 남의 사람 자리는 그 사람 수를 기다림)
+      if(p.me){hand.onclick=null;ctx.hint('');ctx.bar.innerHTML='';first=false}
       const r=rcPlay(S,mv[0],mv[1]);
       drawTrack(r);drawMe();drawPick(h=>h===r.plus?'+2':h===r.minus?'−1':'');
-      await line(p.me?'me':p.id,`${RC_NM[r.plus]} +2칸 · ${RC_NM[r.minus]} −1칸`+(!p.me&&Math.random()<.25?` — ${RC_SAY[p.type]}`:''));
+      await line(p.me?'me':p.id,`${RC_NM[r.plus]} +2칸 · ${RC_NM[r.minus]} −1칸`+(!p.me&&!hu(p.id)&&Math.random()<.25?` — ${RC_SAY[p.type]}`:''));
     }
-    // 3) 공개
+    // 3) 공개: 모두의 응원 말을 심판 값으로(자리마다 앞 말×6+뒤 말). 아는 응원은 같은지 확인
+    const bv=await ctx.act(null,'v',()=>S.P.map(p=>p.back[0]*RC_H+p.back[1]),{ok:v=>Array.isArray(v)&&v.length===S.n&&v.every((x,i)=>Number.isInteger(x)&&x>=0&&x<RC_H*RC_H&&
+      x%RC_H!==Math.floor(x/RC_H)&&(!S.P[i].back.length||x===S.P[i].back[0]*RC_H+S.P[i].back[1]))});
+    S.P.forEach((p,i)=>p.back=[Math.floor(bv[i]/RC_H),bv[i]%RC_H]);
     const o=rcOrder(S);
     ctx.pill('결승');ctx.turn(null,'결승');
     ctx.flash(`${RC_NM[o[0]]} 우승`,me.back.includes(o[0])?'good':me.back.includes(o[RC_H-1])?'bad':'',me.back.includes(o[0])?'내 응원 말이 1등!':'결승선 통과');
@@ -206,7 +212,10 @@ LS.register({
     // 판 기록: 결승 순서, 각자 몰래 고른 응원 말(★)·점수, 그 사람이 +2로 민 말과 −1로 끈 말(여러 번이면 반복)
     const RN=id=>id==='me'?'나':info(id).name,hs=a=>a.flatMap((c,i)=>Array(c).fill(RC_NM[i])).join(' ')||'−';
     const review=[`결승 순서: ${o.map(h=>RC_NM[h]).join(' > ')}`,...S.P.flatMap(p=>[`${RN(p.id)} ★${p.back.map(h=>RC_NM[h]).join('·')} → ${p.back.map(h=>o.indexOf(h)+1).join('·')}등 ${fmt(rcScore(S,p))}점`,`   +2: ${hs(p.pl)} / −1: ${hs(p.mi)}`])];
-    ctx.done({order:rcRank(S),score,unit:'점',review,mine:[['점수',fmt(rcScore(S,me))],['응원 말',me.back.map(h=>RC_NM[h]).join('·')],['응원 등수',rk.join('·')+'등'],['내 차례',S.log.filter(x=>x.id===me.id).length+'번']]});
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·응원 말 칸 순서가 맞는지 검사
+    const bs=p=>S.pos[p.back[0]]+S.pos[p.back[1]],cmp=(a,b)=>rcScore(S,b)-rcScore(S,a)||bs(b)-bs(a),o0=rcRank(S),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'점',review,mine:[['점수',fmt(rcScore(S,me))],['응원 말',me.back.map(h=>RC_NM[h]).join('·')],['응원 등수',rk.join('·')+'등'],['내 차례',S.log.filter(x=>x.id===me.id).length+'번']]});
   }
 });
 })();

@@ -18,9 +18,10 @@ const tbOver=S=>S.hand>=TB_HANDS||S.P.filter(p=>p.chips>0).length<2;
 function tbNext(S,i,f){const n=S.P.length;for(let k=1;k<=n;k++){const j=((i+k)%n+n)%n;if(f(S.P[j]))return j}return -1}
 function tbPay(p,x){x=Math.max(0,Math.min(x,p.chips));p.chips-=x;p.sb+=x;p.put+=x;if(!p.chips)p.allin=true;return x}
 function tbRound(S,ph){S.phase=ph;S.bet=0;S.raises=0;S.turn=S.btn;for(const p of S.P){p.sb=0;p.acted=false;p.up=false;if(!p.fold&&!p.allin)p.last=''}}
-function tbStart(S){
+// R=섞기 무작위. null=카드를 모르는 기기(온라인 친구): 덱·목표가 비어 카드가 undefined → play()가 심판 값으로 채운다
+function tbStart(S,R=S.R){
   const d=[];for(let v=1;v<=8;v++)for(let i=0;i<4;i++)d.push(v);
-  S.deck=shuffle(d,S.R);S.tg=shuffle(TB_TG.slice(),S.R).slice(0,2);S.tShow=1;
+  S.deck=R?shuffle(d,R):[];S.tg=R?shuffle(TB_TG.slice(),R).slice(0,2):[];S.tShow=1;
   for(const p of S.P){p.inh=p.chips>0;p.fold=!p.inh;p.allin=false;p.stop=!p.inh;p.put=0;p.last='';p.cards=p.inh?[S.deck.pop(),S.deck.pop()]:[]}
   S.btn=tbNext(S,S.btn,p=>p.inh);
   for(const p of S.P)if(p.inh)tbPay(p,TB_ANTE);
@@ -154,7 +155,8 @@ function tbReview(S,N){
   const o=['[ ]=숨긴 첫 카드 · 포기한 사람 카드는 판 도중 안 보였음'];
   S.log.forEach((h,k)=>{const T=h.tg[0]+h.tg[1];
     o.push(`${k+1}판 목표 ${h.tg[0]}+${h.tg[1]}=${T} → ${h.win.length?h.win.map(N).join(', ')+' 가져감':h.lost?'모두 넘음, 판돈 사라짐':'모두 넘음, 이월'}`);
-    for(let i=0;i<h.P.length;i+=2)o.push('  '+h.P.slice(i,i+2).map(p=>{const s=tbSum(p.c);return`${N(p.id)} [${p.c[0]}]${p.c.slice(1).join(' ')}=${s}${p.f?' 포기':s>T?' 넘음':''}`}).join(' · '))});
+    // 온라인 친구 기기는 안 열린 남의 숨긴 카드를 모름(?)
+    for(let i=0;i<h.P.length;i+=2)o.push('  '+h.P.slice(i,i+2).map(p=>{const u=p.c[0]==null,s=tbSum(p.c);return`${N(p.id)} [${u?'?':p.c[0]}]${p.c.slice(1).join(' ')}=${u?'?':s}${p.f?' 포기':!u&&s>T?' 넘음':''}`}).join(' · '))});
   return o;
 }
 const EXPORT={tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
@@ -313,17 +315,26 @@ LS.register({
     });
     const betting=async()=>{let i;
       while((i=tbActor(S))>=0){
-        const p=S.P[i];turn=p;draw();let d;
-        if(p.me&&!ctx.auto){d=await myBet();clearIn()}
-        else{await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));d=tbBot(S,p)}
-        const r=tbAct(S,p,d.a,d.k);turn=null;draw();
-        if(!p.me&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label==='따라감'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
+        const p=S.P[i],o=tbOpts(S,p);turn=p;draw();
+        // 차례인 자리가 정함: 'f'·'c'·'r1'~'r3'(올릴 칩). 남이 보낸 값은 지금 할 수 있는 것인지 검사
+        const v=await ctx.act(p.id,'a'+hk+'n'+(n++),async()=>{let d;
+          if(p.me&&!ctx.auto){d=await myBet();clearIn()}
+          else{await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));d=tbBot(S,p)}
+          return d.a==='r'?'r'+d.k:d.a},{ok:v=>v==='c'||v==='f'&&o.toCall>0||/^r[1-3]$/.test(v)&&o.canRaise&&+v[1]<=o.up});
+        const r=tbAct(S,p,v[0],+v[1]||0);turn=null;draw();
+        if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label==='따라감'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
       }};
+    // 온라인: 섞기는 방장 기기만(숨긴 무작위 ctx.hs). 숨긴 첫 카드는 그 사람에게만(see), 공개 카드·받은 카드·목표 카드는 열 때, 남은 숨긴 카드는 판 끝에 심판 값으로
+    const nOk=v=>Number.isInteger(v)&&v>=1&&v<=8;let hk=0,n=0;
     draw();
     ctx.card({kick:'CLIFF 12',big:'목표 숫자 베팅',sm:`${TB_HANDS}판 · 칩 ${TB_START}개로 시작`});
     await ctx.wait(1900);
     while(!tbOver(S)){
-      show=null;wins=[];turn=null;seen.clear();const cr=S.carry;tbStart(S);const k=S.hand+1;
+      show=null;wins=[];turn=null;seen.clear();const cr=S.carry,k=hk=S.hand+1;n=0;tbStart(S,await ctx.hs('dl'+k));
+      const ins=S.P.filter(p=>p.inh);
+      for(const p of ins){const v=await ctx.act(null,'c'+k+'p'+S.P.indexOf(p),()=>p.cards[0],{hide:true,see:p.id,ok:nOk});if(v!=null)p.cards[0]=v}
+      const u=await ctx.act(null,'u'+k,()=>[S.tg[0],...ins.map(p=>p.cards[1])],{ok:v=>Array.isArray(v)&&v.length===ins.length+1&&TB_TG.includes(v[0])&&v.slice(1).every(nOk)});
+      S.tg[0]=u[0];ins.forEach((p,j)=>p.cards[1]=u[j+1]);
       ctx.pill(`${k}/${TB_HANDS}판`);draw();
       await line(null,`${k}번째 판입니다. 모두 판돈 1개를 냅니다.`+(cr?` 이월 칩 ${cr}개가 더해집니다.`:''));
       await line(null,`첫 목표 카드는 ${S.tg[0]}입니다. 첫 베팅을 시작합니다.`);
@@ -332,16 +343,20 @@ LS.register({
         tbStartDraw(S);draw();await line(null,'이제 차례로 한 장 더 받을지 정하십시오.');let i;
         while((i=tbDrawer(S))>=0){
           const p=S.P[i];turn=p;draw();let h;
-          if(p.me&&!ctx.auto){h=await myDraw();clearIn()}
-          else{await(p.me?W(150):think(me.fold||!me.inh?300:1100,p.id));h=tbBotDraw(S,p)}
-          tbDraw(S,p,h);turn=null;draw();
-          if(!p.me&&!fast&&S.R()<.3)say(p.id,LINES[h?'h':'s'][p.type]||'…');
+          h=await ctx.act(p.id,'w'+k+'n'+(n++),async()=>{if(p.me&&!ctx.auto){const h=await myDraw();clearIn();return h}
+            await(p.me?W(150):think(me.fold||!me.inh?300:1100,p.id));return tbBotDraw(S,p)},{ok:v=>typeof v==='boolean'});
+          const nc=p.cards.length;tbDraw(S,p,h);
+          if(p.cards.length>nc)p.cards[nc]=await ctx.act(null,'x'+k+'n'+(n++),()=>p.cards[nc],{ok:nOk}); // 받은 카드(공개)
+          turn=null;draw();
+          if(!p.me&&p.type!=='human'&&!fast&&S.R()<.3)say(p.id,LINES[h?'h':'s'][p.type]||'…');
         }
       }
-      tbReveal(S);draw();
+      S.tg[1]=await ctx.act(null,'r'+k,()=>S.tg[1],{ok:v=>TB_TG.includes(v)&&v!==S.tg[0]});tbReveal(S);draw();
       if(!fast){ctx.flash(`목표 ${tbT(S)}`,'',`${S.tg[0]} + ${S.tg[1]}`);await W(500)}
       await line(null,`두 번째 목표 카드는 ${S.tg[1]}, 목표는 ${tbT(S)}입니다.`+(tbLive(S).length>1?' 마지막 베팅입니다.':''));
       if(tbLive(S).length>1)await betting();
+      const live=tbLive(S);
+      if(live.length>1){const v=await ctx.act(null,'s'+k,()=>live.map(p=>p.cards[0]),{ok:v=>Array.isArray(v)&&v.length===live.length&&v.every((x,j)=>nOk(x)&&(live[j].cards[0]==null||live[j].cards[0]===x))});live.forEach((p,j)=>p.cards[0]=v[j])}
       const res=tbSettle(S);show=res;wins=res.pots.flatMap(x=>x.ids);draw();
       for(const p of S.P)if(p.out)ctx.out(p.id);
       if(!fast){
@@ -352,14 +367,17 @@ LS.register({
         for(const x of res.pots.slice(0,2)){const nm=jo(x.ids.map(NM).join(', '),'이','가'),h=res.hands[x.ids[0]];
           await line(null,res.show?`${nm} 합 ${h.s}로 판돈 ${x.amt}개를 가져갑니다.`:`모두 포기했습니다. ${nm} 판돈 ${x.amt}개를 가져갑니다.`)}
         if(res.pots.length&&res.carry)await line(null,res.lost?`남은 판돈 ${res.lost}개는 사라집니다.`:`남은 판돈 ${res.carry}개는 다음 판으로 넘어갑니다.`);
-        const bw=S.P.find(p=>!p.me&&wins.includes(p.id));if(bw&&S.R()<.5)await line(bw.id,LINES.w[bw.type]||'…');
+        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&S.R()<.5)await line(bw.id,LINES.w[bw.type]||'…');
       }
       if(!me.chips&&!fast&&!tbOver(S)){await line(null,'칩이 모두 떨어졌습니다. 남은 판은 빠르게 진행합니다.');fast=true}
       if(fast||ctx.auto)await W(150);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${tbOver(S)?'결과 보기':'다음 판'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=tbOrder(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·탈락 순서가 맞는지 검사
+    const o0=tbOrder(S),cmp=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['목표 딱 맞힘',me.exact+'번'],['포기',me.folds+'번']],review:tbReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });

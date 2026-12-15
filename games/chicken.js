@@ -213,6 +213,20 @@ LS.register({
     const drawStk=(k,res)=>{stk.innerHTML=[1,2,3].map(i=>`<div class="chicken-sb${!res&&i-1===k?' chicken-now':''}"><small>${i}턴 판돈</small><b>${i}</b></div>`).join('')+`<div class="chicken-sb chicken-x${res&&res.kind==='crash'?' chicken-now':''}"><small>충돌 수리비</small><b>${CK_CRASH}</b></div>`};
     const place=(k)=>{cl.style.left=`calc(40px + (100% - 80px) * ${POS[k]})`;cr.style.left=`calc(100% - 40px - (100% - 80px) * ${POS[k]})`}; // 40px: 꺾여 기울어도 길 밖으로 안 나감
     const tag=(el,h)=>{const t=el.querySelector('.chicken-tag');t.className='chicken-tag'+(h?'':' chicken-no');t.textContent=h?'버팀':'피함'};
+    // 온라인: 무게 카드·버티기는 정한 사람과 방장만 아는 숨긴 값(hide). 짝 두 명만 내는 값이라 secret(모든 자리가 냄)은 못 쓴다.
+    //  턴마다 두 사람 것을 심판 값으로 함께 공개하고, 승부가 끝나는 턴엔 카드도 공개(그 전엔 남의 카드 = null, 손에서 빼기도 공개 때)
+    const cAct=(p,key,f)=>ctx.act(p.id,key,f,{hide:true,ok:v=>p.hand.includes(v)});
+    const hAct=(p,key,f)=>ctx.act(p.id,key,f,{hide:true,ok:v=>typeof v==='boolean'});
+    const got=(p,n,v)=>v!=null?pick(p.id,n):ctx.turn(p.id,`${nm(p)} 고르는 중`);
+    const mk=(a,b,wa,wb)=>{const M={a,b,w:{[a.id]:wa,[b.id]:wb},t:0,log:[],res:null};for(const p of[a,b])if(M.w[p.id]!=null)p.hand.splice(p.hand.indexOf(M.w[p.id]),1);return M}; // ckMatch와 같되 모르는 카드(null)는 둠
+    // 한 턴 공개: 자리 순서로 [버팀, 버팀] + 끝나는 턴이면 [카드, 카드]. 받은 값은 내가 아는 값과 같은지·카드가 그 사람 손에 있는지 검사
+    const open=async(M,key,ha,hb)=>{
+      const pr=[M.a,M.b].sort((x,y)=>S.P.indexOf(x)-S.P.indexOf(y)),h={[M.a.id]:ha,[M.b.id]:hb},end=v=>!(v[0]&&v[1]&&M.t<CK_TURNS-1);
+      const v=await ctx.act(null,key,()=>{const v=pr.map(p=>h[p.id]);return end(v)?[...v,...pr.map(p=>M.w[p.id])]:v},
+        {ok:v=>Array.isArray(v)&&v.length===(end(v)?4:2)&&pr.every((p,i)=>typeof v[i]==='boolean'&&(h[p.id]==null||h[p.id]===v[i])&&(v.length<4||(M.w[p.id]!=null?M.w[p.id]===v[i+2]:p.hand.includes(v[i+2]))))});
+      if(v.length>2)pr.forEach((p,i)=>{if(M.w[p.id]==null){M.w[p.id]=v[i+2];p.hand.splice(p.hand.indexOf(v[i+2]),1)}});
+      return pr[0]===M.a?[v[0],v[1]]:[v[1],v[0]];
+    };
     drawPs();place(0); // 첫 승부 전에도 차 자리를 잡아 둔다(안 잡으면 길 왼쪽 밖에 걸침)
     ctx.card({kick:'CLIFF 01',big:'정면 승부',sm:`승부 ${CK_ROUNDS}번 · 칩 ${CK_START}개로 시작`});
     await ctx.wait(1900);
@@ -224,36 +238,36 @@ LS.register({
       cl.className='chicken-car chicken-l';cr.className='chicken-car chicken-r';boom.classList.remove('chicken-go');
       car(cl,a,null,false);car(cr,b,null,false);place(0);drawStk(0);drawLf(a,b,null);ctx.picked(null);
       await line(null,mine?`${r+1}번째 승부, 상대는 ${nm(b)}입니다.`:`${r+1}번째 승부는 ${nm(a)} 대 ${nm(b)}. 이번엔 쉬십시오.`);
-      // 무게 카드 고르기: 나(또는 왼쪽 봇) → 상대 봇이 잠깐 고민한 뒤 고름(둘 다 몰래)
-      let wa;
-      if(a.me&&!ctx.auto){
-        wa=await ctx.input(done=>{
+      // 무게 카드 고르기: 나(또는 왼쪽 봇) → 상대 봇이 잠깐 고민한 뒤 고름(둘 다 몰래). 값 이름은 승부·짝(앞 자리 번호)마다 하나
+      const x0=Math.min(S.P.indexOf(a),S.P.indexOf(b)),ck=r+'p'+x0;
+      const wa=await cAct(a,'c'+ck,a.me&&!ctx.auto?async()=>{
+        const w=await ctx.input(done=>{
           ctx.hint('이번 승부에 낼 무게 카드를 고르세요. 쓴 카드는 승부 뒤 공개돼요.');
           ctx.bar.innerHTML=a.hand.map(w=>`<button class="btn" aria-label="무게 ${w} 카드 내기">${w}</button>`).join('');
           [...ctx.bar.children].forEach((x,i)=>{const w=a.hand[i];x.onclick=()=>done(w)});
         });
-        ctx.bar.innerHTML='';ctx.hint('');
-      }else{await(a.me?ctx.wait(150):think(a.id));wa=ckCard(S,a.me?{...a,type:a.type||'calc'}:a)}
-      pick(a.id,1);
-      await think(b.id);const M=ckMatch(S,a,b,wa,ckCard(S,b));pick(b.id,2);
+        ctx.bar.innerHTML='';ctx.hint('');return w;
+      }:async()=>{await(a.me?ctx.wait(150):think(a.id));return ckCard(S,a.me?{...a,type:a.type||'calc'}:a)});
+      got(a,1,wa);
+      const wb=await cAct(b,'c'+ck,async()=>{await think(b.id);return ckCard(S,b)}),M=mk(a,b,wa,wb);got(b,2,wb);
       car(cl,a,M,false);car(cr,b,M,false);drawLf(a,b,M);
-      const bt=mine?b:ctx.R()<.5?a:b,taunt=ckLine(bt,M.w[bt.id],ctx.R);
-      if(mine&&r===0){await line(bt.id,taunt);ctx.say(null,`당신은 무게 ${M.w[me.id]} 카드를 냈습니다. 피할지 버틸지 고르십시오.`)}
-      else if(mine||ctx.R()<.5)ctx.say(bt.id,taunt);
+      const bt=mine?b:ctx.R()<.5?a:b,tk=bt.type!=='human',taunt=tk?ckLine(bt,M.w[bt.id],ctx.R):''; // 사람 자리(온라인)는 봇 대사 없음
+      if(mine&&r===0){if(tk)await line(bt.id,taunt);ctx.say(null,`당신은 무게 ${M.w[me.id]} 카드를 냈습니다. 피할지 버틸지 고르십시오.`)}
+      else if(tk&&(mine||ctx.R()<.5))ctx.say(bt.id,taunt);
       let res=null;
       while(!res){
-        const k=M.t;drawStk(k);ctx.picked(null);
-        let ha;
-        if(a.me&&!ctx.auto){
-          ha=await ctx.input(done=>{
+        const k=M.t,hk=ck+'t'+k;drawStk(k);ctx.picked(null);
+        const ha0=await hAct(a,'h'+hk,a.me&&!ctx.auto?async()=>{
+          const v=await ctx.input(done=>{
             ctx.hint(`피할지 버틸지 고르세요. 내 차 무게 ${M.w[me.id]}, 지금 피하면 상대에게 ${CK_STAKE[k]}칩.`);
             ctx.bar.innerHTML='<button class="btn ghost">피하기</button><button class="btn">버티기</button>';
             const[x,y]=ctx.bar.children;x.onclick=()=>done(false);y.onclick=()=>done(true);
           });
-          ctx.bar.innerHTML='';ctx.hint('');
-        }else{await(a.me?ctx.wait(150):think(a.id));ha=ckBot(S,M,a.me?{...a,type:a.type||'calc'}:a)}
-        pick(a.id,1);
-        await think(b.id);const hb=ckBot(S,M,b);pick(b.id,2); // 상대도 몰래 고른 뒤 함께 공개
+          ctx.bar.innerHTML='';ctx.hint('');return v;
+        }:async()=>{await(a.me?ctx.wait(150):think(a.id));return ckBot(S,M,a.me?{...a,type:a.type||'calc'}:a)});
+        got(a,1,ha0);
+        const hb0=await hAct(b,'h'+hk,async()=>{await think(b.id);return ckBot(S,M,b)});got(b,2,hb0); // 상대도 몰래 고른 뒤 함께 공개
+        const[ha,hb]=await open(M,'v'+hk,ha0,hb0);
         res=ckStep(S,M,ha,hb);
         tag(cl,ha);tag(cr,hb);
         if(!res){place(M.t);drawStk(M.t);await line(null,`둘 다 버팁니다. 거리 ${3-M.t}칸.`);continue}
@@ -272,9 +286,10 @@ LS.register({
       else if(res.kind==='swerve')await line(null,`${jo(who(Lo.id),'이','가')} 피했습니다. 판돈 ${res.amt}칩은 ${who(W.id)}에게 갑니다.`);
       else if(W)await line(null,`충돌! 무게 ${M.w[res.winner]} 대 ${M.w[res.loser]}. ${jo(who(Lo.id),'이','가')} 수리비 ${res.lost}칩을 냅니다.`);
       else await line(null,`충돌! 무게가 같아 둘 다 수리비 ${CK_CRASH/2}칩을 냅니다.`);
-      if(W&&W.id!==me.id&&!side.length){const wb=S.P.find(p=>p.id===W.id);await line(wb.id,WIN[wb.type]||'…')}
-      for(const[x,y]of side){
-        const M2=ckMatch(S,x,y,ckCard(S,x),ckCard(S,y)),r2=ckAuto(S,M2,p=>ckBot(S,M2,p));
+      if(W&&W.id!==me.id&&!side.length){const wb=S.P.find(p=>p.id===W.id);if(wb.type!=='human')await line(wb.id,WIN[wb.type]||'…')}
+      for(const[x,y]of side){ // 옆 승부(화면 없이 끝까지): 혼자면 봇끼리 ckAuto와 같은 순서, 온라인이면 사람 자리는 그 사람 값을 같은 이름으로 기다림
+        const sk=r+'p'+S.P.indexOf(x),M2=mk(x,y,await cAct(x,'c'+sk,()=>ckCard(S,x)),await cAct(y,'c'+sk,()=>ckCard(S,y)));let r2=null;
+        while(!r2){const hk=sk+'t'+M2.t,h=[await hAct(x,'h'+hk,()=>ckBot(S,M2,x)),await hAct(y,'h'+hk,()=>ckBot(S,M2,y))];r2=ckStep(S,M2,...await open(M2,'v'+hk,...h))}
         await line(null,`옆 승부 ${nm(x)} ${M2.w[x.id]} 대 ${nm(y)} ${M2.w[y.id]}: `+(r2.kind==='both'?'둘 다 피함':r2.kind==='swerve'?`${nm(S.P.find(p=>p.id===r2.loser))} ${r2.t+1}턴에 피함`:r2.winner?`충돌, ${nm(S.P.find(p=>p.id===r2.loser))} 수리비 ${r2.lost}칩`:'충돌, 무게 같음'));
       }
       S.round++;drawPs();
@@ -282,7 +297,10 @@ LS.register({
       else if(r+1<CK_ROUNDS)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">다음 승부</button>';ctx.bar.firstChild.onclick=()=>done()});
       ctx.bar.innerHTML='';
     }
-    const order=ckRank(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 끝 순위(칩·이긴 승부가 같으면 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 자리 번호 순열이고 칩·승 순서가 맞는지 검사
+    const n=S.P.length,cmp=(x,y)=>y.chips-x.chips||y.win-x.win,ix=await ctx.act(null,'rk',()=>ckRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     const pos=order.indexOf(me.id)+1,top=info(order[0]);
     ctx.turn(null,`${top.name} 1위`);
     ctx.flash(S.P.length>2?`최종 ${pos}위`:pos===1?'최종 승리':'최종 패배',pos===1?'good':'bad',`남은 칩 ${me.chips}개`);

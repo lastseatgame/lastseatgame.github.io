@@ -143,26 +143,27 @@ LS.register({
     ctx.card({kick:'GAME 05',big:'출렁다리',sm:`추 1~5 · ${BR_ROUNDS}라운드 · 무너지면 가장 무거운 사람 −${BR_PEN}`});
     await ctx.wait(1900);
     while(S.round<BR_ROUNDS){
-      const L=brStart(S),k=S.round+1;
+      // 한계(무작위)는 심판 값으로 — 온라인 기기마다 같게
+      const k=S.round+1,L=S.limit=await ctx.act(null,'L'+S.round,()=>brStart(S),{ok:v=>Number.isInteger(v)&&Math.abs(v-Math.round(S.n*BR_K))<=2});
       ctx.pill(`${k}/${BR_ROUNDS} 라운드`);drawPs();top.innerHTML=DECK(L,null,false,`${k}라운드`);ctx.picked(null);
       await line(null,`${k}라운드, 다리 한계는 ${L}입니다.`);
-      const talkers=shuffle(S.P.filter(p=>!p.me),S.R).slice(0,S.R()<.5?1:2);
+      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
-      // 봇 추는 내 추를 보기 전에 정한다(공개된 지난 추만 씀)
-      const ws={};for(const p of S.P)if(!p.me)ws[p.id]=brBot(S,p);
-      let mine;
-      if(ctx.auto){await ctx.wait(100);mine=brBot(S,{...me,type:me.type||'calc'})}
-      else mine=await ctx.input(res=>{
+      // 봇 추는 내 추를 보기 전에 정한다(공개된 지난 추만 씀). 온라인: 추는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
+      const ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p);
+      const mine=await ctx.act(me.id,wk,ctx.auto?async()=>{await ctx.wait(100);return brBot(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
         let sel=me.left.includes(3)?3:me.left[Math.floor(me.left.length/2)];
         const draw=()=>{pick.innerHTML=BR_W.map(v=>`<button data-w="${v}" aria-pressed="${v===sel}" ${me.left.includes(v)?'':'disabled'} aria-label="추 ${v}">${WT(v)}</button>`).join('')};
         pick.onclick=e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const v=+t.dataset.w;if(me.left.includes(v)){sel=v;draw()}};
         draw();tip.textContent=`합이 ${L}보다 크면 무너져요 · 가장 무거운 추는 −${BR_PEN}점`;ctx.hint(`추 하나를 골라 올리세요. 합이 ${L}보다 크면 무너져요.`);
         ctx.bar.innerHTML='<button class="btn">올리기</button>';ctx.bar.firstChild.onclick=()=>res(sel);
-      });
+      }),{secret:true,ok:wok(me)});
       pick.innerHTML='';tip.textContent='';ctx.hint('');ctx.bar.innerHTML='';
       ws.me=mine;ctx.picked('me');
-      // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개
-      for(const p of shuffle(S.P.filter(p=>!p.me),ctx.R)){await ctx.think(p.id,600+ctx.R()*400);ctx.picked(p.id)}
+      // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 추를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
+      let ch=Promise.resolve();
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,wk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:brBot(S,p)),{secret:true,ok:wok(p)})
+        .then(v=>{ws[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=brPlay(S,ws);
       drawPs(r);top.innerHTML=DECK(L,r.total,r.over,r.over?'무너짐!':'버팀');ctx.turn(null,`합 ${r.total} · ${r.over?'다리 붕괴':'무사 통과'}`);
@@ -170,12 +171,15 @@ LS.register({
       if(!r.over)await line(null,`합 ${r.total}, 한계 ${L} 이하! 모두 올린 만큼 점수를 받습니다.`);
       else{const hv=r.heavy.map(NM).join(', ');
         await line(null,`합 ${r.total}, 무너졌습니다! 가장 무거운 추를 올린 ${jo(hv,'이','가')} ${BR_PEN}점을 잃습니다.`);
-        const v=r.heavy.find(id=>id!=='me');if(v)await line(v,S.R()<.5?'내 탓이라고? …맞네.':'이렇게 무너질 줄이야.')}
+        const v=r.heavy.find(id=>!info(id).me&&info(id).type!=='human');if(v)await line(v,S.R()<.5?'내 탓이라고? …맞네.':'이렇게 무너질 줄이야.')}
       if(ctx.auto)await ctx.wait(150);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<BR_ROUNDS?'다음 라운드':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=brRank(S),score={};for(const p of S.P)score[p.id]=p.pts;
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·벌점 순서가 맞는지 검사
+    const o0=brRank(S),cmp=(a,b)=>b.pts-a.pts||a.fell-b.fell,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.pts;
     // 판 기록: 라운드마다 한계·합과 각자 몰래 올린 추(큰 순), 끝에 남긴 추
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=[...S.hist.flatMap((h,i)=>wrap(`${i+1}R 한계 ${h.L} 합 ${h.total} ${h.over?'붕괴':'버팀'}:`,S.P.map(p=>p.id).sort((a,b)=>h.w[b]-h.w[a]).map(id=>`${RN(id)} ${h.w[id]}`))),

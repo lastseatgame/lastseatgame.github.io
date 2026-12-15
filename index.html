@@ -1067,7 +1067,7 @@ const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261215c';
+const GVER='20261215d';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1167,6 +1167,7 @@ function spectOn(o,scr){SPECT=o;$('#spbt').textContent=`관전 중 · ${o.name} 
 function spectOff(){SPECT=null;$('#spb').hidden=true;document.body.classList.remove('spect')}
 // 돌고 있는 판(마지막 의자·다른 게임)을 조용히 멈춤
 function stopGame(){clearTimers();closeDlg();hideCard();SVCB=null;phase='idle';if(CUR)CUR.dead=true}
+const R32=()=>crypto.getRandomValues(new Uint32Array(1))[0];// 32비트 암호 난수(온라인 심판 시드)
 function startGame(id,o={}){
   const g=GAMES[id];if(!g)return;
   clearTimers();closeDlg();hideCard();if(CUR)CUR.dead=true;
@@ -1214,7 +1215,10 @@ function startGame(id,o={}){
     act(pid,key,f,a){const i=pid==null?-1:P.findIndex(p=>p.id===pid);if(pid!=null&&i<0)throw new Error('act: 없는 자리 '+pid);
       return o.net?o.net.act(i,String(key),f,a&&a.see!=null?{...a,see:P.findIndex(p=>p.id===a.see)}:a||{},ctx):Promise.resolve().then(f)},
     // rs(이름): 판 준비용 공개 무작위(의자 배치·막힌 칸 등). 혼자면 R 그대로, 온라인이면 심판이 정한 시드 하나로 모든 기기가 같은 무작위
-    rs(key){return o.net?ctx.act(null,key,()=>R()*4294967296>>>0,{ok:v=>Number.isInteger(v)&&v>=0&&v<=4294967295}).then(rng):Promise.resolve(R)},
+    // 온라인 심판 시드는 기기 암호 난수로(ctx.R은 방 문서의 시드에서 시작해서, 남이 따라 계산하면 미리 알 수 있음)
+    rs(key){return o.net?ctx.act(null,key,R32,{ok:v=>Number.isInteger(v)&&v>=0&&v<=4294967295}).then(rng):Promise.resolve(R)},
+    // hs(이름): 숨겨야 하는 판 준비 무작위(남의 패·역할 나누기). 혼자 할 땐 ctx.R 그대로, 온라인이면 방장 기기만 rng(시드)를 받고 다른 기기는 null(방 문서에도 안 실림 — 각자 패는 see로)
+    hs(key){return o.net?ctx.act(null,key,R32,{hide:true}).then(v=>v==null?null:rng(v)):Promise.resolve(R)},
     get dead(){return run.dead},
     done(res){if(run.dead||run.over)return;run.over=true;unCoach();pr?prEnd(run):o.then?o.then(res||{}):(gameResult(g,P,res||{},talk,seed),o.after&&o.after())}};
   CUR=run;LASTID=id;show('play');
@@ -1311,7 +1315,7 @@ $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
 <script src="account.js?v=20261208m"></script>
-<script src="online.js?v=20261215c"></script>
+<script src="online.js?v=20261215d"></script>
 <script src="rank.js?v=20261207f"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>

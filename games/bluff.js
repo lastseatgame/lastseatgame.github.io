@@ -19,14 +19,14 @@ function blTrue(S,q,c,N){
   // 겁쟁이는 한 사람이 큰 숫자(7 이상)를 세 번째 부르면 다시 센다: 앞의 말(안 뒤집힘)이 다 참이려면 처음 카드(손 + 낸 k장)에
   // 그 숫자 이상이 k+1장 있어야 한다(초기하분포). 예전엔 지금 손만 봐서 '늘 7 이상'이 겁쟁이 판 66%였다(2026-12-07).
   // 12-08: 같은 숫자만 세던 것을 '그 숫자 이상'으로 넓힘 — 9·8·7로 내려 부르는 '늘 3 부풀리기'가 겁쟁이 판 45%였다.
-  // 12-08: 봇끼리는 서로 성격(이름)을 알아 말버릇으로 판단하고, 처음 보는 사람(나)의 큰 말은 모든 봇이 세어 본다.
+  // 12-08: 봇끼리는 서로 성격(이름)을 알아 말버릇으로 판단하고, 처음 보는 사람(나, 온라인 남의 사람 자리)의 큰 말은 모든 봇이 세어 본다.
   // 기억 정확도가 성격마다 다르다(BL_MEM, 계산은 다·욕심은 흐리게). 셈으로 거의 불가능하면(BL_LOW 밑) 평판으로 봐주지 않는다.
   // (모든 성격이 봇의 말까지 세게 해 보니 봇끼리 헛의심이 늘어 8명 판 1등 칩이 커지고 생각하는 전략이 15.7→11%로 떨어졌다)
-  const mem=c.me?BL_MEM[q.type]??.8:1,k0=(c.me||q.type==='coward')&&N>=7?S.log.filter(x=>x.c===c.id&&!x.doubt&&x.N>=N&&(mem>=1||S.R()<mem)).length:0,k=k0>=2?k0:0,m=c.hand.length+k;
+  const hu=c.me||c.type==='human',mem=hu?BL_MEM[q.type]??.8:1,k0=(hu||q.type==='coward')&&N>=7?S.log.filter(x=>x.c===c.id&&!x.doubt&&x.N>=N&&(mem>=1||S.R()<mem)).length:0,k=k0>=2?k0:0,m=c.hand.length+k;
   const Cb=(n,r)=>{if(r<0||r>n)return 0;let x=1;for(let i=0;i<r;i++)x=x*(n-i)/(i+1);return x};
   let A=0;for(let j=k+1;j<=m;j++)A+=Cb(hi,j)*Cb(lo,m-j);A/=Cb(pool,m)||1;
   const H=(c.truths+.4)/(c.lies+c.truths+1); // H: 뒤집힌 기록으로 본 '정직할 믿음'(처음 0.4, 참이 드러날수록 오름)
-  return c.me&&A<BL_LOW?A:A+(1-A)*H;
+  return hu&&A<BL_LOW?A:A+(1-A)*H;
 }
 const BL_MEM={calc:1,coward:1,fox:.9,safe:.9,loyal:.9,bluff:.8,greedy:.7},BL_LOW=.1;
 // 받는 사람 버릇: 두 번 넘게 판정했는데 한 번도 의심 안 함 = 잘 믿음, 늘 의심 = 잘 의심함
@@ -71,8 +71,8 @@ function blPlay(S,card,N,doubt){
 function blRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||a.lies-b.lies).map(p=>p.id)}
 // 판 기록(12-08): 차례마다 엎은 카드(믿어 준 말은 판 도중 안 보임)·참거짓·판정, 끝에 남은 카드. nm(id)=부를 이름
 function blReview(S,nm){
-  const L=S.log.map((x,i)=>`${Math.floor(i/S.P.length)+1}바퀴 ${nm(x.c)}→${nm(x.q)} "${x.N} 이상" 카드 ${x.card} ${x.truth?'참':'거짓'} · ${x.doubt?'의심':'믿음'}`);
-  L.push('남은 카드: '+S.P.map(p=>nm(p.id)+' '+p.hand.join(' ')).join(' · '));
+  const L=S.log.map((x,i)=>`${Math.floor(i/S.P.length)+1}바퀴 ${nm(x.c)}→${nm(x.q)} "${x.N} 이상" 카드 ${x.card?`${x.card} ${x.truth?'참':'거짓'}`:'?'} · ${x.doubt?'의심':'믿음'}`);
+  L.push('남은 카드: '+S.P.map(p=>nm(p.id)+' '+p.hand.map(v=>v||'?').join(' ')).join(' · ')); // 0 = 이 기기가 모르는 카드(온라인)
   return L.slice(0,40);
 }
 const EXPORT={BL_ROUNDS,blReview,BL_START,BL_HAND,BL_PAY,blNew,blWho,blResp,blOver,blTrue,blBotDoubt,blBotClaim,blPlay,blRank};
@@ -151,10 +151,13 @@ LS.register({
 .bluff-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:5px;min-height:15px}
 @media (max-height:740px){.bluff-stage{margin-bottom:6px;min-height:56px}.bluff-ps{gap:5px;margin-bottom:6px}.bluff-mine{margin-top:6px}.bluff-mine .bluff-card{width:40px;height:52px}.bluff-mine .bluff-card b{font-size:21px}.bluff-n{margin-top:6px}.bluff-n button{min-height:40px}.bluff-tip{margin-top:3px}}`,
   async play(ctx){
-    const S=blNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
+    // 온라인: 카드는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R)로 나누고 각자 자기 손만 see로. 남의 손은 0(모르는 카드)으로 장수만 센다
+    const DR=await ctx.hs('dl'),S=blNew(DR||ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
+    for(const[i,p]of S.P.entries())p.hand=await ctx.act(null,'h'+i,()=>p.hand,{hide:true,see:p.id,ok:v=>Array.isArray(v)&&v.length===BL_HAND&&v.every(x=>Number.isInteger(x)&&x>=1&&x<=9)})??Array(BL_HAND).fill(0);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n},W=(id,a,b)=>jo(NM(id),a,b); // 내 이름은 닉네임(없으면 '당신')
+    const hu=p=>p.type==='human',bt=p=>hu(p)?{...p,type:'calc'}:p; // 온라인 남의 사람 자리: 말은 딜러 줄로, 봇이 맡으면 계산 성격으로
     // 말 한 줄 뒤엔 읽을 틈(0.9초 + 글자당 0.04초), 봇은 ctx.think로 0.7~2초 생각
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=async(id,t)=>{const h=id&&hu(S.P.find(p=>p.id===id));ctx.say(h?null:id,h?`${info(id).name}: ${t}`:t);await ctx.wait(900+40*t.length)};
     ctx.body.innerHTML=`<div class="bluff-stage"><div class="bluff-pot">판돈<b>0</b>칩</div><div class="bluff-claim"></div></div><div class="bluff-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
     const mineEl=document.createElement('div');ctx.body.appendChild(mineEl);
@@ -174,32 +177,32 @@ LS.register({
       const ci=blWho(S),qi=blResp(S),c=S.P[ci],q=S.P[qi];
       if(S.round!==lastRound){lastRound=S.round;ctx.pill(`${S.round+1}/${BL_ROUNDS} 바퀴`)} // 한 차례 3줄(말·판정·결과)을 넘지 않게 바퀴는 위 표시로만
       drawPs(ci,qi);drawClaim();
-      // 말하기
-      let cl;
-      if(c.me&&!ctx.auto){
-        cl=await ctx.input(res=>{
+      // 말하기: [카드, N]은 숨긴 값(말한 사람·방장만 앎), N만 공개 값으로 한 번 더. t=이번 차례 번호
+      const t=S.log.length;
+      const cv=await ctx.act(c.id,'c'+t,c.me&&!ctx.auto?()=>ctx.input(res=>{
           let card=me.hand[me.hand.length-1],N=Math.max(3,card);
           const draw=()=>{drawMine(card);
             mineEl.insertAdjacentHTML('beforeend',`<div class="bluff-n">${[3,4,5,6,7,8,9].map(n=>`<button data-n="${n}" aria-pressed="${n===N}" class="${n>card?'bluff-lie':''}" aria-label="${n} 이상">${n}<small>+${BL_PAY[n]}</small></button>`).join('')}</div>
               <div class="bluff-tip">${N>card?`거짓말! 들키면 ${2*BL_PAY[N]}칩을 물고 판돈도 넘어가요`:`참말. 믿으면 +${BL_PAY[N]}칩, 의심받으면 +${2*BL_PAY[N]}칩과 판돈`}</div>`)};
           mineEl.onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.c)card=+t.dataset.c;else if(t.dataset.n)N=+t.dataset.n;draw()};
           draw();ctx.hint('카드 한 장과 말할 숫자를 고르세요. 숫자가 카드보다 크면 거짓말이에요.');
-          ctx.bar.innerHTML='<button class="btn">엎어서 내기 (참가비 1칩)</button>';ctx.bar.firstChild.onclick=()=>res({card,N});
-        });
-        mineEl.onclick=null;ctx.bar.innerHTML='';ctx.hint('');
-      }else{if(c.me)await ctx.wait(150);else await ctx.think(c.id);cl=c.me?blBotClaim(S,{...c,type:c.type||'calc'}):blBotClaim(S,c)}
+          ctx.bar.innerHTML='<button class="btn">엎어서 내기 (참가비 1칩)</button>';ctx.bar.firstChild.onclick=()=>res([card,N]);
+        }):async()=>{if(c.me)await ctx.wait(150);else await ctx.think(c.id);const o=blBotClaim(S,c.me?{...c,type:c.type||'calc'}:bt(c));return[o.card,o.N]},
+        {hide:true,ok:v=>Array.isArray(v)&&v.length===2&&c.hand.includes(v[0])&&Number.isInteger(v[1])&&v[1]>=3&&v[1]<=9});
+      if(c.me){mineEl.onclick=null;ctx.bar.innerHTML='';ctx.hint('')}
+      const N=await ctx.act(c.id,'n'+t,()=>cv[1],{ok:v=>Number.isInteger(v)&&v>=3&&v<=9&&(cv==null||v===cv[1])}),cl={card:cv?cv[0]:0,N};
       drawMine();drawClaim(c.id,q.id,cl.N);
-      await line(c.id,`${cl.N} 이상!`+(!c.me&&S.R()<.35?' '+(LINES[c.type]||['…'])[Math.floor(S.R()*2)]:''));
+      await line(c.id,`${cl.N} 이상!`+(!c.me&&!hu(c)&&S.R()<.35?' '+(LINES[c.type]||['…'])[Math.floor(S.R()*2)]:''));
       // 판정
-      let doubt;
-      if(q.me&&!ctx.auto){
-        doubt=await ctx.input(res=>{const r=BL_PAY[cl.N];
+      const doubt=await ctx.act(q.id,'d'+t,q.me&&!ctx.auto?()=>ctx.input(res=>{const r=BL_PAY[cl.N];
           ctx.hint(`믿을지 의심할지 고르세요. ${NM(c.id)}의 "${cl.N} 이상", 판돈 ${S.pot+1}칩.`);
           ctx.bar.innerHTML=`<button class="btn ghost">믿는다 (−${r}칩)</button><button class="btn">의심한다!</button>`;
-          const [a,b]=ctx.bar.children;a.onclick=()=>res(false);b.onclick=()=>res(true)});
-        ctx.bar.innerHTML='';ctx.hint('');
-      }else{if(q.me)await ctx.wait(150);else await ctx.think(q.id);doubt=q.me?blBotDoubt(S,{...q,type:q.type||'calc'},c,cl.N):blBotDoubt(S,q,c,cl.N)}
+          const [a,b]=ctx.bar.children;a.onclick=()=>res(false);b.onclick=()=>res(true)}):async()=>{if(q.me)await ctx.wait(150);else await ctx.think(q.id);return blBotDoubt(S,q.me?{...q,type:q.type||'calc'}:bt(q),c,cl.N)},
+        {ok:v=>typeof v==='boolean'});
+      if(q.me){ctx.bar.innerHTML='';ctx.hint('')}
       if(!q.me){const po=['safe','loyal','calc','coward'].includes(q.type);await line(q.id,doubt?(S.R()<.5?'의심!':po?'뒤집어 보죠.':'뒤집어 봐.'):S.R()<.5?(po?'믿을게요.':'믿을게.'):po?'믿어 보죠.':'그래, 믿어 주지.')}
+      // 의심하면 엎은 카드를 심판 값으로 공개. 이 기기가 그 손을 모르면(0뿐) 한 장을 그 카드로 바꿔 둔다(믿으면 0 한 장이 빠짐)
+      if(doubt){cl.card=await ctx.act(null,'v'+t,()=>cv[0],{ok:v=>Number.isInteger(v)&&v>=1&&v<=9&&(cv==null||v===cv[0])});if(cv==null)c.hand[0]=cl.card}
       const r=blPlay(S,cl.card,cl.N,doubt);
       drawPs(ci,qi);drawClaim(c.id,q.id,cl.N,cl.card,r);
       // 결과 한 줄(짧게): 누가 몇 칩을 받는지
@@ -212,7 +215,10 @@ LS.register({
       else await ctx.wait(Math.max(1200,900+40*msg.length));
       ctx.bar.innerHTML='';
     }
-    const order=blRank(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·들킴 순서가 맞는지 검사
+    const o0=blRank(S),cmp=(a,b)=>b.chips-a.chips||a.lies-b.lies,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['의심 승부 이김',me.won+'번'],['의심 승부 짐',me.lost+'번'],['거짓 들킴',me.lies+'번']],review:blReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });

@@ -12,9 +12,11 @@ function duNew(R,players){const bag=duBag(R);
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:DU_START,tre:0,won:0,paid:0}))}}
 function duBox(S){
   const R=S.R,B=S.bag,t=Array.from({length:4},()=>B[Math.floor(R()*B.length)]),k=1+Math.floor(R()*3);
-  const show=shuffle([0,1,2,3],R).slice(0,k).sort((a,b)=>a-b),vis=show.reduce((a,i)=>a+t[i],0),hid=4-k,ev=vis+hid*S.mean;
-  S.box={t,show,vis,hid,ev,start:Math.max(6,Math.round(ev)+2+hid*2)};return S.box;
+  return duSet(S,t,shuffle([0,1,2,3],R).slice(0,k).sort((a,b)=>a-b));
 }
+// 상자 모양: 보석 t와 보이는 칸 show → 보이는 합·숨은 수·기대값·시작 값(온라인 남의 기기는 안 보이는 칸을 열 때까지 null로 둔다)
+function duSet(S,t,show){const vis=show.reduce((a,i)=>a+t[i],0),hid=4-show.length,ev=vis+hid*S.mean;
+  S.box={t,show,vis,hid,ev,start:Math.max(6,Math.round(ev)+2+hid*2)};return S.box}
 const duValue=b=>b.t.reduce((a,x)=>a+x,0);
 // 봇이 누르는 값: (보이는 보석 + 숨은 보석 × 이번 주머니 평균) × 성격 비율. 비율은 숨은 보석 수에 따라 바뀐다. 0이면 안 누름
 const DU_HUNT={calc:.5,fox:.7,greedy:.6,bluff:.4};
@@ -41,7 +43,7 @@ function duPlay(S,presses){
 }
 const duScore=p=>p.chips+p.tre;
 function duRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>duScore(b)-duScore(a)||b.chips-a.chips).map(p=>p.id)}
-const EXPORT={DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duValue,duBotPrice,duPlay,duScore,duRank};
+const EXPORT={DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duSet,duValue,duBotPrice,duPlay,duScore,duRank};
 // CORE END
 
 const LINES={greedy:['숨은 게 많을수록 설레지.','이건 내가 먼저 누른다.'],safe:['보이는 것만 믿을게요.','싸지면 그때 볼게요.'],calc:['보이는 합에 평균을 더하면…','기댓값보다 비싸면 안 삽니다.'],
@@ -116,41 +118,50 @@ LS.register({
     await ctx.wait(1900);
     await line(null,`이번 판 주머니에는 폭탄 ${S.nb}개, 왕보석 ${S.nc}개가 섞여 있습니다.`);
     while(S.round<S.rounds){
-      const b=duBox(S),k=S.round+1;
+      // 상자는 심판 값으로: 보이는 보석만 먼저(안 보이는 칸 null), 다 열 때 전부. 그 전엔 방장 기기만 앎(시드로 만들면 친구가 계산할 수 있음)
+      const b0=duBox(S),k=S.round+1,pub=await ctx.act(null,'x'+k,()=>b0.t.map((v,i)=>b0.show.includes(i)?v:null),
+        {ok:v=>Array.isArray(v)&&v.length===4&&v.every(x=>x===null||S.bag.includes(x))&&v.includes(null)&&v.some(x=>x!==null)});
+      const b=duSet(S,pub.slice(),[0,1,2,3].filter(i=>pub[i]!==null));
       ctx.pill(`${k}/${S.rounds} 상자`);drawPs();bx.innerHTML=BOXV(b);drawPrice(b.start,b);note.textContent=`보이는 합 ${fmt(b.vis)} · 숨은 ${b.hid}개`;
       await line(null,`${k}번째 상자, 보석 ${b.show.length}개가 보입니다. ${b.start}칩부터 내려갑니다.`);
-      const talkers=shuffle(S.P.filter(p=>!p.me),S.R).slice(0,1);
+      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,1); // 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
-      const th={};for(const p of S.P)if(!p.me)th[p.id]=duBotPrice(S,p);
+      // 봇의 '이 값이면 누른다'는 값이 내려가기 전에 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때). th = 이 기기가 정한 것(판 기록)
+      const th={},pre={};for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=duBotPrice(S,p);
       const myTh=ctx.auto?duBotPrice(S,{...me,type:me.type||'calc'}):0;
-      let pressed=false,price=b.start,winner=null;
+      // 누른 때 T = 값이 내려가기 시작한 뒤 몇 칸째(한 값에 U칸 · 0.14초씩, -1 = 안 누름). 기기마다 자기 시계로 재서 공개 값 'z'로 보내고 가장 작은 T가 산다(같으면 상자마다 자리 순서를 돌려 정함).
+      //  남이 누른 값이 오면 내 시계가 그 칸을 지나는 대로 끝(모두 끝까지 기다리지 않음). 봇 값은 방장 시계가 그 칸에 닿을 때 보낸다(미리 보내면 친구가 봇 값을 미리 봄)
+      const U=5,END=b.start*U,n=S.P.length,due=[],T={},at=x=>b.start-Math.floor(x/U);let t=0,best=-1,over=false,myRes=null;
+      const plan=x=>x>=1?(b.start-x)*U+1+Math.floor(S.R()*(U-1)):-1; // 봇은 그 값이 뜨고 조금 뒤에 누름
+      const hold=x=>new Promise(r=>{if(x<0||over)r(-1);else due.push([x,r])});
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me?ctx.auto?()=>hold(plan(myTh)):()=>new Promise(r=>myRes=r):()=>{const x=p.id in pre?pre[p.id]:duBotPrice(S,p);th[p.id]=x;return hold(plan(x))},
+        {quiet:true,ok:v=>v===-1||Number.isInteger(v)&&v>=0&&v<END&&p.chips>=at(v)}).then(v=>{T[p.id]=v;if(v>=0&&(best<0||v<best))best=v}));
+      let pd=false;// 내가 누름
+      const show=()=>{const price=at(t);drawPrice(price,b);ctx.turn('me',`모두의 차례 · 지금 ${price}칩`);
+        if(!ctx.auto&&!pd){const btn=ctx.bar.firstChild;btn.disabled=me.chips<price;btn.textContent=me.chips<price?`${price}칩 · 칩이 모자라요`:`산다! ${price}칩`}};
       if(!ctx.auto){ctx.hint('원하는 값에서 「산다」를 누르세요. 값은 1칩씩 내려가요.');
         ctx.bar.innerHTML='<button class="btn">산다</button>';
-        ctx.bar.firstChild.onclick=()=>{if(!winner&&me.chips>=price)pressed=true}}
+        ctx.bar.firstChild.onclick=()=>{if(myRes&&me.chips>=at(t)){pd=true;myRes(t);myRes=null}}}
+      show(); // 단추는 값이 내려가기 전부터 눌림(첫 값) → 차례 띠도 그때부터
       await ctx.wait(ctx.auto?100:700);
-      const SL=ctx.auto?1:5;
-      for(;price>=1&&!winner;price--){
-        drawPrice(price,b);ctx.turn('me',`모두의 차례 · 지금 ${price}칩`);
-        if(!ctx.auto){const btn=ctx.bar.firstChild;btn.disabled=me.chips<price;btn.textContent=me.chips<price?`${price}칩 · 칩이 모자라요`:`산다! ${price}칩`}
-        const bots=S.P.filter(p=>!p.me&&th[p.id]>=price);
-        const bot=bots.length?bots[Math.floor(S.R()*bots.length)]:null,at=SL>1?1+Math.floor(S.R()*(SL-1)):0; // 봇은 이 값이 뜨고 조금 뒤에 누름
-        if(ctx.auto&&myTh>=price&&me.chips>=price&&(!bot||S.R()<.5))pressed=true;
-        for(let s=0;s<SL&&!winner;s++){
-          if(pressed){winner='me';break}
-          if(bot&&s===at){winner=bot.id;break}
-          await ctx.wait(140);
-          if(pressed)winner='me';
-        }
-        if(winner)break;
+      for(const DT=ctx.auto?U:1;t<END&&!(best>=0&&t>best);t+=DT){
+        if(t%U===0)show();
+        for(const d of due.slice())if(d[0]<=t){due.splice(due.indexOf(d),1);d[1](d[0])}
+        await ctx.wait(140);
       }
-      ctx.bar.innerHTML='';ctx.hint('');ctx.turn(null,winner?`${info(winner).name} 낙찰`:'안 팔림');
+      over=true;if(myRes){myRes(-1);myRes=null}for(const d of due)d[1](-1);due.length=0;
+      ctx.bar.innerHTML='';ctx.hint('');ctx.turn(null,'모두 누른 때를 맞추는 중');
+      await Promise.all(zs);
+      const w0=S.P.filter(p=>T[p.id]>=0).sort((x,y)=>T[x.id]-T[y.id]||(S.P.indexOf(x)+k)%n-(S.P.indexOf(y)+k)%n)[0],winner=w0?w0.id:null,price=w0?at(T[w0.id]):0;
+      ctx.turn(null,winner?`${info(winner).name} 낙찰`:'안 팔림');
+      b.t=await ctx.act(null,'o'+k,()=>b0.t,{ok:v=>Array.isArray(v)&&v.length===4&&v.every((x,i)=>pub[i]===null?S.bag.includes(x):x===pub[i])}); // 상자 열기
       const r=duPlay(S,winner?{[winner]:price}:{});log.push({k,r,th});
       if(r.winner){drawPrice(r.price,b,1);
         ctx.flash('낙찰',r.winner==='me'?'good':'',`${info(r.winner).name} · 칩 ${r.price}개`);await ctx.wait(1200);
         bx.innerHTML=BOXV(b,1);drawPs(r);note.textContent=`보석 합 ${fmt(r.val)}`; // 낙찰 뒤 잠깐 두고 상자를 연다(칸의 보석 점수도 그때)
         const w=info(r.winner),gain=r.val-r.price;
         await line(null,r.winner==='me'?`칩 ${r.price}개에 사셨습니다. 보석 합은 ${fmt(r.val)}입니다.`:`${jo(w.name,'이','가')} 칩 ${r.price}개에 샀습니다. 보석 합은 ${fmt(r.val)}입니다.`);
-        if(r.winner!=='me')await line(r.winner,gain>3?'싸게 잘 샀다!':gain<-2?'아… 비싸게 샀네.':'뭐, 본전은 했어.');
+        if(r.winner!=='me'){if(S.P.find(p=>p.id===r.winner).type!=='human')await line(r.winner,gain>3?'싸게 잘 샀다!':gain<-2?'아… 비싸게 샀네.':'뭐, 본전은 했어.')}
         else await line(null,gain>0?`${gain}점 이득입니다.`:gain<0?`${-gain}점 손해입니다.`:'본전입니다.');
       }else{drawPrice(0,b);bx.innerHTML=BOXV(b,1);drawPs(r);note.textContent=`보석 합 ${fmt(r.val)}`;
         ctx.flash('안 팔림','bad','아무도 사지 않았습니다');await ctx.wait(600);
@@ -159,11 +170,14 @@ LS.register({
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<S.rounds?'다음 상자':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';
     }
-    const order=duRank(S),score={};for(const p of S.P)score[p.id]=duScore(p);
+    // 끝 순위(점수·칩이 같으면 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 자리 번호 순열이고 점수·칩 순서가 맞는지 검사
+    const n=S.P.length,cmp=(x,y)=>duScore(y)-duScore(x)||y.chips-x.chips,ix=await ctx.act(null,'rk',()=>duRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=duScore(p);
     // 판 기록: 상자 속 보석(괄호 = 안 보이던 것)·낙찰, 봇마다 몰래 정해 둔 '이 값이면 누른다'(− = 안 누름)
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=log.flatMap(({k,r,th})=>[`${k}R 보석 ${r.t.map((v,i)=>r.show.includes(i)?v:`(${v})`).join(' ')} = ${fmt(r.val)} · ${r.winner?`${RN(r.winner)} ${r.price}칩`:'안 팔림'}`,
-      ...wrap('   누를 값:',S.P.filter(p=>!p.me).map(p=>`${RN(p.id)} ${th[p.id]||'−'}`))]);
+      ...(Object.keys(th).length?wrap('   누를 값:',S.P.filter(p=>p.id in th).map(p=>`${RN(p.id)} ${th[p.id]||'−'}`)):[])]); // 온라인 친구 기기는 봇 값을 모름(방장 기기만 정함)
     ctx.done({order,score,unit:'점',mine:[['남은 칩',me.chips],['보석',me.tre],['산 상자',me.won+'개'],['쓴 칩',me.paid]],review});
   }
 });

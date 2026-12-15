@@ -16,12 +16,14 @@ const jrTh=(S,q,base)=>{const n=jrIn(S).length,out=S.P.filter(x=>!x.in).map(x=>x
 const jrLock=(S,q)=>{const k=S.round+1,top=JR_BASE+JR_ADD*Math.max(0,JR_MAX-k-1);
   return S.P.every(x=>x===q||(x.in?x.chips+top:x.chips)<=q.chips+S.jar)};
 const jrMood=(t,R)=>{const T=JR_T[t]||JR_T.calc;const m=JR_K.mood;return{...T,th:T.th+Math.floor(R()*(2*m+1))-m}};
-function jrNew(R,players){return{R,round:0,rounds:JR_MIN+Math.floor(R()*(JR_MAX-JR_MIN+1)),jar:JR_BASE,hist:[],over:false,left:0,
+// DR: 라운드 수(비밀)를 정할 숨긴 무작위(혼자면 R 그대로 — 무작위 순서 같음). 온라인 친구 기기는 null → rounds도 null, 끝은 jrPlay의 last로
+function jrNew(R,players,DR=R){return{R,round:0,rounds:DR?JR_MIN+Math.floor(DR()*(JR_MAX-JR_MIN+1)):null,jar:JR_BASE,hist:[],over:false,left:0,
   P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:JR_START,in:true,took:0,outR:0,tries:0,hits:0,share:0,h:[],k:jrMood(p.type||'calc',R)}))}}
 const jrIn=S=>S.P.filter(p=>p.in);
 const jrCan=p=>p.in&&p.chips>=JR_PEN;
 // 한 라운드: picks {id:'g'(손 넣기)|'w'}. 칩이 모자라면 '기다리기'로 본다
-function jrPlay(S,picks){
+// last: 이번이 마지막 라운드인가(라운드 수를 모르는 온라인 친구 기기는 심판 값으로 받아 넘김)
+function jrPlay(S,picks,last=S.round+1>=S.rounds){
   const k=S.round+1,J=S.jar,live=jrIn(S),g=live.filter(p=>picks[p.id]==='g'&&jrCan(p));
   for(const p of live)p.h.push({J,g:g.includes(p)});
   const res={round:k,J,grab:g.map(p=>p.id),taker:null,pen:0,end:false,share:0};
@@ -30,7 +32,7 @@ function jrPlay(S,picks){
   else{for(const p of g){p.chips-=JR_PEN;p.hits++}res.pen=JR_PEN*g.length;S.jar=J+res.pen}
   S.round=k;S.hist.push(res);
   const rest=jrIn(S);
-  if(S.round>=S.rounds||!rest.length){
+  if(last||!rest.length){
     S.over=true;res.end=true;
     if(rest.length){const each=Math.floor(S.jar/rest.length);for(const p of rest){p.chips+=each;p.share=each}res.share=each;S.left=S.jar-each*rest.length}
   }else if(!res.taker)S.jar+=JR_ADD;
@@ -40,7 +42,7 @@ function jrPlay(S,picks){
 // 한마디: kind 'g'(넣겠다) 'w'(기다리겠다) 'pact'(다 같이 기다리자) 'x'(속뜻 없음)
 // 성격마다 말과 행동이 다르다: 케이·코코는 말대로, 조커는 반대로 말하기 일쑤, 루나는 '기다리자'고 해 놓고 넣는다
 function jrTalk(S){
-  const R=S.R,J=S.jar,out=[],bots=shuffle(jrIn(S).filter(p=>!p.me),R);
+  const R=S.R,J=S.jar,out=[],bots=shuffle(jrIn(S).filter(p=>!p.me&&p.type!=='human'),R); // 사람 자리(온라인)는 봇 한마디 없음
   for(const p of bots){if(out.length>=2||R()>p.k.say)continue;let kind='x';
     if(p.type==='loyal'){p.plan=jrBot(S,p,out);kind=p.plan}
     else if(p.type==='coward')kind='w';
@@ -51,7 +53,7 @@ function jrTalk(S){
     out.push({id:p.id,kind})}
   return out;
 }
-// q가 이번에 손 넣을 확률 어림: 봇(성격을 앎)은 성격 문턱으로(판마다 흔들린 몫은 모름), 나(성격을 모름)는 '항아리 몇 개부터 넣는 사람인가'를
+// q가 이번에 손 넣을 확률 어림: 봇(성격을 앎)은 성격 문턱으로(판마다 흔들린 몫은 모름), 사람(나·온라인 친구, 성격을 모름)은 '항아리 몇 개부터 넣는 사람인가'를
 // 지난 선택으로 어림(처음엔 10 근처). 한마디는 말한 사람의 성격만큼 믿는다
 const JR_TRUST={loyal:[.92,.05],coward:[.5,.03],bluff:[.3,.5],fox:[.6,.55],greedy:[.75,.3],safe:[.65,.3],calc:[.5,.3]}; // [넣겠다고 했을 때, 기다리겠다고 했을 때]
 const JR_TH=[];for(let t=3;t<=30;t++)JR_TH.push(t);
@@ -79,7 +81,7 @@ function jrGuess(S,q,said,kn){
   if(!jrCan(q))return 0;
   const J=S.jar,s=said&&said.find(x=>x.id===q.id),tr=JR_TRUST[q.type]||JR_TRUST.calc;
   let p;
-  if(kn&&!q.me)p=jrHz0(S,q,said,(JR_T[q.type]||JR_T.calc).th);
+  if(kn&&!q.me&&q.type!=='human')p=jrHz0(S,q,said,(JR_T[q.type]||JR_T.calc).th);
   else{let z=0,pg=0;
     for(const t of JR_TH)for(const[r,w]of JR_RHO){let L=w*Math.exp(-.5*((t-10)/4)**2);for(const x of q.h){const v=jrSig(x.J,t,r);L*=x.g?v:1-v}z+=L;pg+=L*jrSig(J,t,r)}
     p=z?pg/z:.1}
@@ -120,6 +122,7 @@ const SAY={
 const TAKE={greedy:'전부 내 거다!',safe:'챙겨서 나갈게요.',calc:'지금이 최적이었습니다.',bluff:'봤지? 진짜 넣었잖아.',loyal:'말한 대로 넣었어요.',fox:'먼저 실례할게.',coward:'어, 혼자였네요…'};
 const HIT={greedy:'비켜라 좀!',safe:'아, 겹쳤네요.',calc:'계산 밖이군요.',bluff:'누가 따라 했어?',loyal:'약속이 깨졌네요.',fox:'다들 욕심이네.',coward:'히익, 칩이…'};
 const WIN={greedy:'역시 내가 1등이다.',safe:'아껴서 이겼어요.',calc:'예상대로입니다.',bluff:'다 계획대로였지.',loyal:'정직하게 이겼어요.',fox:'속았지?',coward:'어, 어쩌다 이겼네요…'};
+const SK=['g','w','pact','x']; // 온라인 심판 값으로 보낼 한마디 종류 번호
 const POT=(n,cls='')=>`<div class="jar-jar ${cls}"><div class="jar-neck"></div><div class="jar-pot">${'<i></i>'.repeat(n)}</div></div>`;
 
 LS.register({
@@ -175,7 +178,8 @@ LS.register({
 .jar-solo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:110px}.jar-solo .mono{width:40px;height:40px;font-size:16px}.jar-solo small{flex-basis:100%;text-align:center;font-size:12px;color:var(--gold2);font-weight:800}
 @media (max-height:700px){.jar-pot{height:96px}.jar-num b{font-size:34px}}`,
   async play(ctx){
-    const S=jrNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=p=>p.me?'당신':nm(p),byId=id=>S.P.find(p=>p.id===id);
+    // 라운드 수(비밀)는 숨긴 무작위 ctx.hs로: 혼자면 ctx.R 그대로, 온라인은 방장 기기만 알고 친구 기기는 null
+    const S=jrNew(ctx.R,ctx.players,await ctx.hs('dl')),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=p=>p.me?'당신':nm(p),byId=id=>S.P.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="jar-ps"></div><div class="jar-stage"><div class="jar-num"><small>항아리</small><b></b><em></em></div>${POT(0)}</div><div class="jar-hist"></div>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),ps=q('.jar-ps'),num=q('.jar-num b'),plus=q('.jar-num em'),jar=q('.jar-jar'),pot=q('.jar-pot'),hist=q('.jar-hist');
@@ -201,25 +205,31 @@ LS.register({
       const k=S.round+1,J=S.jar,live=jrIn(S);
       ctx.pill(`${k}라운드`);tags={};drawPs();drawHist();ctx.picked(null);
       if(k>1)await line(null,`${k}라운드. 항아리에 칩 ${J}개.`);
-      const said=jrTalk(S);
+      // 봇 한마디는 심판 값(방장 기기만 jrTalk — 봇 속셈 plan도 방장만 앎). 한 줄 = 자리×4 + 말 종류(SK)
+      let said=null;const sv=await ctx.act(null,'s'+k,()=>(said=jrTalk(S)).map(x=>S.P.findIndex(p=>p.id===x.id)*4+SK.indexOf(x.kind)),
+        {ok:v=>Array.isArray(v)&&v.length<=2&&new Set(v.map(e=>e>>2)).size===v.length&&v.every(e=>{const p=Number.isInteger(e)&&e>=0&&S.P[e>>2];return!!p&&!p.me&&p.type!=='human'&&p.in})});
+      if(!said)said=sv.map(e=>({id:S.P[e>>2].id,kind:SK[e&3]}));
       for(const s of said){const p=byId(s.id);await line(p.id,(SAY[s.kind]||{})[p.type]||SAY.x[p.type]||'…')}
-      const picks={};
+      // 고르기: 모두 몰래 동시에(ctx.act secret, 내 것부터). 빠진 자리·칩이 모자란 자리도 '기다리기'를 내야 방장이 함께 공개함
+      const picks={},jk='j'+k,jok=p=>v=>v==='w'||v==='g'&&jrCan(p);
       if(me.in){
         if(live.length===1&&!fast){await line(null,'혼자 남았습니다. 끝까지 기다리면 항아리를 모두 가집니다. 남은 라운드는 빠르게 진행합니다.');fast=true}
         if(!jrCan(me)&&!fast){await line(null,'칩이 2개 미만이라 손을 넣을 수 없습니다. 남은 라운드는 빠르게 진행합니다.');fast=true}
-        if(fast||!jrCan(me))picks.me='w';
-        else if(ctx.auto){await ctx.wait(150);picks.me=jrBot(S,me,said)}
-        else{picks.me=await ctx.input(done=>{
+      }
+      picks[me.id]=await ctx.act(me.id,jk,!me.in||fast||!jrCan(me)?()=>'w':ctx.auto?async()=>{await ctx.wait(150);return jrBot(S,me,said)}:()=>ctx.input(done=>{
             ctx.hint(`혼자 넣으면 ${J}개를 갖고 빠져요. 여럿이면 2칩을 내요.`);
             ctx.bar.innerHTML=`<button class="btn ghost">기다리기</button><button class="btn">손 넣기 · ${J}개</button>`;
-            const[a,b]=ctx.bar.children;a.onclick=()=>done('w');b.onclick=()=>done('g')});
-          ctx.bar.innerHTML='';ctx.hint('')}
-        if(!fast)ctx.picked(me.id);
-      }
-      // 봇이 한 명씩 고름(✓만 보임) → 모두 고르면 함께 공개
-      for(const p of shuffle(live.filter(x=>!x.me),ctx.R)){if(!fast)await ctx.think(p.id,700+ctx.R()*500);picks[p.id]=jrBot(S,p,said);if(!fast)ctx.picked(p.id)}
+            const[a,b]=ctx.bar.children;a.onclick=()=>done('w');b.onclick=()=>done('g')}),{secret:true,ok:jok(me)});
+      ctx.bar.innerHTML='';ctx.hint('');
+      if(me.in&&!fast)ctx.picked(me.id);
+      // 봇이 한 명씩 고름(✓만 보임) → 모두 고르면 함께 공개. 남의 사람 자리는 그 사람 값을 기다림(시간이 지나 봇이 맡으면 그때 계산)
+      let ch=Promise.resolve();
+      await Promise.all([...shuffle(live.filter(x=>!x.me),ctx.R).map(p=>ctx.act(p.id,jk,()=>ch=ch.then(()=>{if(!fast)return ctx.think(p.id,700+ctx.R()*500)}).then(()=>jrBot(S,p,said)),{secret:true,ok:jok(p)})
+          .then(v=>{picks[p.id]=v;if(!fast)ctx.picked(p.id)})),
+        ...S.P.filter(p=>!p.me&&!live.includes(p)).map(p=>ctx.act(p.id,jk,()=>'w',{secret:true,ok:jok(p)}))]);
       for(const p of S.P)delete p.plan;
-      const r=jrPlay(S,picks);log.push({said,r});
+      // 마지막 라운드인가: 라운드 수는 방장 기기만 알아서, 모두 고른 뒤 심판 값으로(그 전엔 방 문서에 없음)
+      const r=jrPlay(S,picks,await ctx.act(null,'e'+k,()=>k>=S.rounds,{ok:v=>typeof v==='boolean'&&(v?k>=JR_MIN:k<JR_MAX)}));log.push({said,r});
       for(const p of live)tags[p.id]=r.taker===p.id?['jar-gold',`+${r.J} 나감`]:r.grab.includes(p.id)?['jar-red','쾅 −2']:['','기다림'];
       drawPs();drawHist();
       if(r.taker){const t=byId(r.taker);
@@ -239,6 +249,8 @@ LS.register({
       if(fast)await W(150);
     }
     fast=false;drawHist();
+    // 비밀이던 라운드 수 공개(판 기록용, 모두 나가서 일찍 끝났으면 실제 라운드보다 클 수 있음)
+    S.rounds=await ctx.act(null,'rn',()=>S.rounds,{ok:v=>Number.isInteger(v)&&v>=Math.max(JR_MIN,S.round)&&v<=JR_MAX&&(!jrIn(S).length||v===S.round)});
     const rest=jrIn(S),last=S.hist[S.hist.length-1];
     await line(null,`이번 게임은 ${S.round}라운드에서 끝났습니다.`);
     if(rest.length){
@@ -247,7 +259,10 @@ LS.register({
       await line(null,rest.length===1?`끝까지 남은 ${jo(who(rest[0]),'이','가')} 항아리 칩 ${last.share}개를 모두 가집니다.`
         :`끝까지 남은 ${rest.length}명이 항아리 칩을 ${last.share}개씩 나눕니다.${S.left?` 남은 ${S.left}개는 사라집니다.`:''}`);
     }
-    const order=jrRank(S),score={};for(const p of S.P)score[p.id]=p.chips;
+    // 끝 순위(같으면 제비뽑기)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 jrCmp 순서가 맞는지 검사
+    const ix=await ctx.act(null,'rk',()=>jrRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
+      {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||jrCmp(S.P[v[j-1]],S.P[i])<=0))});
+    const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     const pos=order.indexOf(me.id)+1,top=byId(order[0]),sec=byId(order[1]);
     if(top.chips===sec.chips)await line(null,jrCmp(top,sec)?'1위 칩이 같아, 손을 넣은 라운드로 순위를 가립니다.':'1위 칩과 손 넣은 라운드가 모두 같아 제비뽑기로 정합니다.');
     ctx.turn(null,`${nm(top)} 1위`);
