@@ -290,10 +290,16 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .olgm b{display:block;font-size:13px;line-height:1.3;word-break:keep-all}.olgm small{display:block;margin-top:3px;font-size:11px;line-height:1.3;color:var(--mu);word-break:keep-all}
 .olgm [aria-checked=true]{border-color:var(--gold);background:rgba(203,165,94,.16);box-shadow:inset 0 0 0 1px var(--gold)}.olgm [aria-checked=true] b{color:var(--gold2)}
 .olgm button:disabled{cursor:default}.olgm button:disabled[aria-checked=false]{opacity:.45}
+/* 게임 칸: 모드 2칸 → 단독이면 분류 탭 4개 + 그 분류만 2열 작은 칸(12-17 대표: 47개 한 줄 목록이 너무 길고 서바이벌이 묻힘) */
+.olmd{grid-template-columns:1fr 1fr}.olmd button{min-height:54px}.olmd b{font-size:14.5px}
+.oltb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:10px 0 8px}.oltb button{min-width:0;min-height:40px;padding:5px 2px;border:1px solid rgba(255,255,255,.1);border-radius:5px;background:transparent;color:var(--mu);font:inherit;font-size:12.5px;font-weight:700;line-height:1.25;word-break:keep-all;cursor:pointer;-webkit-tap-highlight-color:transparent}.oltb small{display:block;font-size:10.5px;font-weight:400}.oltb [aria-selected=true]{border-color:var(--gold);color:var(--gold2);background:rgba(203,165,94,.12)}
+@media (max-width:400px){.oltb .tw{display:none}}
+.olls{grid-template-columns:repeat(2,minmax(0,1fr))}.olls button{min-height:44px;padding:5px 6px}.olls b{font-size:12.5px}.olls small{margin-top:1px;font-size:10.5px}
+.olsel{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--tx);text-align:center;word-break:keep-all}
 @media (min-width:700px){.olseats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>`);
 $('#lobby .main-sv').insertAdjacentHTML('afterend',`<div class="sec olb"><h2>친구와 온라인<span class="olwait" id="olWait" hidden></span></h2>
-<p class="olp">마지막 의자·1:1 게임·퍼즐 겨루기를 친구와 함께.</p><p class="ollive" id="olLive" hidden></p>
+<p class="olp">서바이벌 모드(마지막 의자)와 단독 게임 ${OL_PX.length}개를 친구와 함께.</p><p class="ollive" id="olLive" hidden></p>
 <div class="olbs"><button class="btn" type="button" data-ol="make">방 만들기</button><button class="btn ghost" type="button" data-ol="auto">빈 방 바로 입장</button></div>
 <form class="olf" novalidate><input name="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="방 코드 4자" aria-label="방 코드"><button class="btn ghost" type="submit">코드로 입장</button></form>
 <div class="olh"><b>열린 방</b><button class="btn ghost olrf" type="button" data-ol="list">↻ 새로고침</button></div><div class="oll" id="olList"><p class="olnone">방 목록을 불러오는 중…</p></div><div class="olpg" id="olPg" hidden><button class="btn ghost" type="button" data-ol="pg" data-d="-1" aria-label="이전 목록">‹</button><span id="olPgN"></span><button class="btn ghost" type="button" data-ol="pg" data-d="1" aria-label="다음 목록">›</button></div>
@@ -308,12 +314,15 @@ const PXT={chair:['마지막 의자','3~8명 서바이벌'],mill:['나인 멘스
   race:['몰래 응원 경주','3~8명 숨긴 응원'],pact:['약속의 잔','4~8명 짝·몰래 고르기'],holdem:['홀덤 한 판','2~4명 카드'],targetbet:['목표 숫자 베팅','2~4명 카드 베팅']};
 // 퍼즐(cat puzzle)은 같은 문제 시간 겨루기: 사람 2~8명, 봇 없음. 연습장 게임 자리 수 = 게임 기본 인원(사람이 더 많으면 사람 수, 게임 범위 최대까지)
 const pxRc=pg=>!!(GAMES[pg]&&GAMES[pg].cat==='puzzle'),pxRg=pg=>{const g=GAMES[pg]||{},d=g.players||2;return g.range||[d,d]};
+const pxCt=pg=>(GAMES[pg]||{}).cat||'main';// 단독 게임 분류 탭(index.html CATS)
 const pxN=(pg,n=0)=>pg==='chair'||pxRc(pg)?OL_MAX:Math.min(pxRg(pg)[1],Math.max((GAMES[pg]||{}).players||2,n));
 $('#game').insertAdjacentHTML('beforebegin',`<section id="room" class="screen" hidden>
 <div class="top"><button class="ib" id="olQuit" type="button" aria-label="나가기">←</button><div class="ttl">친구와 온라인</div><span class="pill" id="olPill"></span></div>
 <div class="sec olcd frame"><div class="kick">ROOM CODE</div><div class="olcode" id="olCode"></div><div class="olcb"><button class="btn ghost" id="olCopy" type="button">링크 복사</button><button class="btn ghost" id="olCopyC" type="button">코드 복사</button></div><button class="olhid" id="olHide" type="button" aria-pressed="false">코드 가리기</button><div class="olurl" id="olUrl" role="status"></div></div>
 <div class="sec frame" id="olSet" hidden><h2>방 설정</h2><button class="olsw" id="olPub" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>방 목록에 공개</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olLk" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>비밀번호</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olWa" type="button" role="switch" aria-checked="true"><span class="olsw-t"><b>탈락 뒤 관전</b><small></small></span><span class="sw" aria-hidden="true"></span></button></div>
-<div class="sec frame"><h2>게임</h2><div class="olgm" role="radiogroup" aria-label="게임 고르기">${['chair',...OL_PX].map(id=>[id,PXT[id]]).map(([id,[t,d]])=>`<button type="button" role="radio" aria-checked="false" data-pg="${id}"><b>${t}</b><small>${d}</small></button>`).join('')}</div><p class="olnote" id="olGmN" hidden></p></div>
+<div class="sec frame"><h2>게임</h2><div class="olgm olmd" role="radiogroup" aria-label="모드 고르기"><button type="button" role="radio" aria-checked="false" data-pg="chair"><b>서바이벌 모드</b><small>마지막 의자 · 3~8명</small></button><button type="button" role="radio" aria-checked="false" data-md="px"><b>단독 게임</b><small>게임 하나 · ${OL_PX.length}개</small></button></div>
+<div id="olPxW" hidden><div class="oltb" role="tablist" aria-label="게임 분류">${CATS.map(([k,t])=>`<button type="button" role="tab" aria-selected="false" data-ct="${k}">${t}<small></small></button>`).join('')}</div>
+<div class="olgm olls" role="radiogroup" aria-label="게임 고르기">${OL_PX.map(id=>`<button type="button" role="radio" aria-checked="false" data-pg="${id}"><b>${PXT[id][0]}</b><small>${PXT[id][1].split(' ')[0]}</small></button>`).join('')}</div></div><p class="olsel" id="olSel"></p><p class="olnote" id="olGmN" hidden></p></div>
 <div class="sec frame"><h2 id="olSeatH">자리 8칸</h2><div class="olseats" id="olSeats"></div><p class="olnote" id="olNote"></p></div>
 <div class="bar"><button class="btn cta" id="olGo" type="button">시작</button></div></section>`);
 const msg=t=>{$('#olMsg').textContent=t||''};
@@ -531,7 +540,13 @@ function roomView(){
   // 방 사람 수가 게임 범위 최대보다 많은 게임은 못 고름(방장 화면에 이유 한 줄)
   const big=b=>b!=='chair'&&!pxRc(b)&&L.length>pxRg(b)[1];let nb=0;
   document.querySelectorAll('#room [data-pg]').forEach(b=>{const x=big(b.dataset.pg);nb+=x;b.setAttribute('aria-checked',b.dataset.pg===pg);b.disabled=!C.host||x&&b.dataset.pg!==pg});$('#olSeatH').textContent=`자리 ${N}칸`;
-  $('#olGmN').hidden=!C.host||!nb;$('#olGmN').textContent=`지금 ${L.length}명이라 ${L.length-1}명까지인 게임은 못 골라요.`;
+  // 모드·분류 탭: 고른 게임이 바뀌면 그 분류를 펼침, 탭 누름은 그 기기 보기만 바꿈(방 문서 g 모양 그대로)
+  if(C.pg0!==pg){C.pg0=pg;if(px)C.ct=pxCt(pg)}const ct=C.ct||'main';$('#olPxW').hidden=!px;
+  document.querySelectorAll('#room [data-md]').forEach(b=>{b.setAttribute('aria-checked',px);b.disabled=!C.host});
+  document.querySelectorAll('#room [data-ct]').forEach(b=>{b.setAttribute('aria-selected',b.dataset.ct===ct);b.querySelector('small').textContent=OL_PX.filter(i=>pxCt(i)===b.dataset.ct).length});
+  document.querySelectorAll('#room .olls [data-pg]').forEach(b=>b.hidden=pxCt(b.dataset.pg)!==ct);
+  $('#olSel').textContent=px?`고른 게임 · ${PXT[pg][0]} — ${PXT[pg][1]}`:'마지막 의자 · 바퀴마다 의자가 하나씩 사라지고 한 명씩 떨어져요. 끝까지 남는 한 명이 이겨요.';
+  $('#olGmN').hidden=!C.host||!nb||!px;$('#olGmN').textContent=`지금 ${L.length}명이라 ${L.length-1}명까지인 게임은 못 골라요.`;
   const hid=olHid();$('#olCode').textContent=hid?'••••':C.code;$('#olCode').setAttribute('aria-label',hid?'방 코드 가려짐':'방 코드 '+C.code.split('').join(' '));$('#olHide').setAttribute('aria-pressed',hid);$('#olHide').textContent=hid?'코드 보이기':'코드 가리기';$('#olPill').textContent=`${L.length}/${N}명`;
   $('#olSeats').innerHTML=Array.from({length:Math.max(N,L.length)},(x,i)=>{const p=L[i];
     if(!p)return`<div class="ols e"><span class="mono" style="--c:#5d584f">?</span><div><b>빈 자리</b><small>${race?'누구나 들어와요':'시작하면 봇'}</small></div></div>`;
@@ -761,7 +776,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='home'||(t.id==='quit'||t.id==='pquit')&&confirm(C.host?'방을 닫고 로비로 갈까요? 모두의 게임이 끝나요.':'방에서 나갈까요? 내 자리는 봇이 맡아요.'))leave();
 },true);
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-ol],[data-kick],[data-pg],#olQuit,#olCopy,#olCopyC,#olHide,#olGo,#olPub,#olLk,#olWa');if(!t)return;
+  const t=e.target.closest('[data-ol],[data-kick],[data-pg],[data-md],[data-ct],#olQuit,#olCopy,#olCopyC,#olHide,#olGo,#olPub,#olLk,#olWa');if(!t)return;
   // 방 만들기는 목록에 보이는 방으로(방장이 대기실에서 숨길 수 있음)
   if(t.dataset.ol==='make')run(()=>make(true));
   else if(t.dataset.ol==='list')run(list);
@@ -769,6 +784,9 @@ document.addEventListener('click',e=>{
   else if(t.dataset.ol==='join'){const c=t.dataset.code;if(olOkCode(c))run(()=>join(c))}
   else if(t.id==='olPub'){if(C&&C.host&&C.room&&C.room.st==='wait')hw({pub:!C.room.pub})}
   else if(t.dataset.pg){const pg=t.dataset.pg;if(C&&C.host&&C.room&&C.room.st==='wait'&&(pg==='chair'||OL_PX.includes(pg)))hw({g:pg==='chair'?'':JSON.stringify({pg})})}
+  // 단독 게임: 지금 펼친 분류에서 고를 수 있는 첫 게임을 바로 고름(방 문서는 늘 게임 하나 — 모드만 따로 두지 않음)
+  else if(t.dataset.md){if(C&&C.host&&C.room&&C.room.st==='wait'){const bs=[...document.querySelectorAll('#room .olls [data-pg]')].filter(b=>!b.disabled),b=bs.find(b=>pxCt(b.dataset.pg)===(C.ct||'main'))||bs[0];if(b&&olPg(C.room.g)==='chair')hw({g:JSON.stringify({pg:b.dataset.pg})})}}
+  else if(t.dataset.ct){if(C){C.ct=t.dataset.ct;roomView()}}
   else if(t.dataset.kick){const id=t.dataset.kick,p=C&&C.PD[id];if(p&&confirm(`${p.nm}님을 내보낼까요? 이 방에는 다시 들어올 수 없어요.`))kick(id)}
   else if(t.id==='olLk'){if(C&&C.host&&C.room&&C.room.st==='wait'){if(C.room.lk){C.pw=null;hw({lk:false})}else pwDlg(null)}}
   else if(t.id==='olWa'){if(C&&C.host){C.wa=C.wa===false;roomView()}}
