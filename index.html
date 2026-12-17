@@ -12,14 +12,14 @@
 const FB_JS=/github\.io$/.test(location.hostname)||/[?&]fb\b/.test(location.search)?['app','auth','firestore'].map(f=>`https://www.gstatic.com/firebasejs/12.6.0/firebase-${f}-compat.js`):[];
 for(const u of FB_JS)document.head.appendChild(Object.assign(document.createElement('link'),{rel:'preload',as:'script',href:u}));
 </script>
-<title>라스트 시트 LAST SEAT — 두뇌 서바이벌 심리전 웹 게임</title>
+<title>라스트 시트 LAST SEAT — 두뇌 서바이벌·심리전 온라인 보드게임</title>
 <!-- 검색·공유용(12-08 SEO): 방송 이름은 상표라 여기엔 안 쓴다. 검색어 근거는 seo/keywords.md -->
-<meta name="description" content="8명이 마지막 의자를 두고 겨루는 두뇌 서바이벌 게임. 눈치 경매·블러핑·심리전·추리·퍼즐 미니게임 40여 종을 설치 없이 브라우저에서 봇이나 친구와 무료로.">
+<meta name="description" content="8명이 마지막 의자를 두고 겨루는 두뇌 서바이벌 게임. 눈치 경매·블러핑·추리·퍼즐·전통 보드게임 46종을 설치 없이 브라우저에서 봇이나 친구와 온라인으로 무료로.">
 <link rel="canonical" href="https://lastseatgame.github.io/">
 <meta property="og:site_name" content="LAST SEAT 라스트 시트">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:title" content="라스트 시트 — 두뇌 서바이벌 심리전 게임">
-<meta property="og:description" content="8명 중 마지막 의자에 앉는 단 한 사람. 눈치 경매·블러핑·심리전 미니게임 40여 종, 설치 없이 무료.">
+<meta property="og:description" content="8명 중 마지막 의자에 앉는 단 한 사람. 심리전·추리·퍼즐·보드게임 46종을 친구와 온라인으로, 설치 없이 무료.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lastseatgame.github.io/">
 <meta property="og:image" content="https://lastseatgame.github.io/og-game.png">
@@ -28,10 +28,10 @@ for(const u of FB_JS)document.head.appendChild(Object.assign(document.createElem
 <meta property="og:image:alt" content="라스트 시트 로비와 게임 화면">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="라스트 시트 — 두뇌 서바이벌 심리전 게임">
-<meta name="twitter:description" content="8명 중 마지막 의자에 앉는 단 한 사람. 눈치 경매·블러핑·심리전 미니게임 40여 종, 설치 없이 무료.">
+<meta name="twitter:description" content="8명 중 마지막 의자에 앉는 단 한 사람. 심리전·추리·퍼즐·보드게임 46종을 친구와 온라인으로, 설치 없이 무료.">
 <meta name="twitter:image" content="https://lastseatgame.github.io/og-game.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"VideoGame","name":"라스트 시트","alternateName":"LAST SEAT","url":"https://lastseatgame.github.io/","image":"https://lastseatgame.github.io/og-game.png","description":"8명이 마지막 의자를 두고 겨루는 두뇌 서바이벌 웹 게임. 눈치 경매·블러핑·심리전·추리·퍼즐·전통 보드게임 미니게임 40여 종을 봇이나 친구와 겨뤄요.","inLanguage":"ko","genre":["두뇌 서바이벌","심리전","보드게임","퍼즐"],"applicationCategory":"GameApplication","operatingSystem":"Web","gamePlatform":["웹 브라우저","모바일 웹"],"playMode":["https://schema.org/SinglePlayer","https://schema.org/MultiPlayer"],"offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}
+{"@context":"https://schema.org","@type":"VideoGame","name":"라스트 시트","alternateName":"LAST SEAT","url":"https://lastseatgame.github.io/","image":"https://lastseatgame.github.io/og-game.png","description":"8명이 마지막 의자를 두고 겨루는 두뇌 서바이벌 웹 게임. 눈치 경매·블러핑·심리전·추리·퍼즐·전통 보드게임 미니게임 46종을 봇이나 친구와 온라인으로 겨뤄요.","inLanguage":"ko","numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":8},"genre":["두뇌 서바이벌","심리전","보드게임","퍼즐"],"applicationCategory":"GameApplication","operatingSystem":"Web","gamePlatform":["웹 브라우저","모바일 웹"],"playMode":["https://schema.org/SinglePlayer","https://schema.org/MultiPlayer"],"offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23090a0e'/%3E%3Cpath d='M7 3.5h10v8H7zM5.5 11.5h13v2.5h-13zM7 14v6.5M17 14v6.5' fill='none' stroke='%23e0c180' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1000,7 +1000,7 @@ function hideCard(){clearTimeout(cardT);$('#stc').hidden=true}
 // 첫 화면 오프닝: 탭마다 한 번, '움직임 줄이기'를 켠 기기는 건너뜀
 function opening(){
   let seen=null;try{seen=sessionStorage.getItem('ls_op');sessionStorage.setItem('ls_op','1')}catch(e){}
-  if(seen||RM||AUTO)return;
+  if(seen||RM||AUTO||PLAY)return;
   const o=$('#op'),cap=t=>$('#opCap').innerHTML=`<span class="fi">${t}</span>`;
   const ts=[setTimeout(()=>cap('여덟 명의 참가자, 여덟 개의 의자.'),2200),setTimeout(()=>cap('마지막에 앉는 사람은 단 한 명입니다.'),3600),setTimeout(end,5600)];
   function end(){ts.forEach(clearTimeout);o.hidden=true}
@@ -1063,6 +1063,7 @@ function closeIntro(go){
 const noTitle=x=>Array.isArray(x.slides)&&x.slides.length>2&&/class="tcard"/.test(x.slides[0].art||'')?{...x,slides:x.slides.slice(1)}:x;
 // ── 게임 목록·공용 판: 게임마다 games/<id>.js 파일 하나(만드는 법은 games/README.md) ──
 const AUTO=new URLSearchParams(location.search).get('auto'); // 화면 시험용: ?auto=<id> 이면 내 차례도 자동
+const PLAY=new URLSearchParams(location.search).get('play'); // 검색 소개 페이지 g/<id>.html의 '바로 하기': ?play=<id> 이면 그 게임 설명부터(로비 목록에 있는 id만)
 const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에서 사진 찍을 틈
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
@@ -1132,6 +1133,7 @@ const LS={register(g){
 }};
 // 게임 파일을 다 읽으면 풀리는 약속(서바이벌은 이걸 기다렸다 시작)
 let gReady;const GREADY=new Promise(r=>gReady=r);
+GREADY.then(()=>{const x=PLAY&&PLAN.find(p=>p.id===PLAY&&p.f&&GAMES[p.id]);if(x){TAB=x.cat;renderCat();openIntro('start',x.id)}});
 function loadGames(){
   if(AUTO==='chair')return start();
   const xs=PLAN.filter(x=>x.f||x.id===AUTO||x.id===DEV);let left=xs.length;if(!left)gReady();

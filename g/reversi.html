@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- seo/build.js가 index.html PLAN과 games/*.js에서 만든 파일. 손으로 고치지 말고 다시 돌린다 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a0e">
+<meta name="color-scheme" content="dark">
+<title>흑백 뒤집기 (리버시) 온라인 — 규칙과 하는 법, 무료로 바로 하기 | 라스트 시트</title>
+<meta name="description" content="흑백 뒤집기 (리버시) 온라인 게임. 상대 돌을 내 돌 사이에 끼워 뒤집어요. 돌이 많은 쪽 승. 목표: 끝날 때 내 돌을 더 많이. 설치 없이 브라우저에서 봇이나 친구와 무료로.">
+<link rel="canonical" href="https://lastseatgame.github.io/g/reversi.html">
+<meta property="og:site_name" content="LAST SEAT 라스트 시트">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="흑백 뒤집기 (리버시) 온라인 — 규칙과 하는 법, 무료로 바로 하기 | 라스트 시트">
+<meta property="og:description" content="흑백 뒤집기 (리버시) 온라인 게임. 상대 돌을 내 돌 사이에 끼워 뒤집어요. 돌이 많은 쪽 승. 목표: 끝날 때 내 돌을 더 많이. 설치 없이 브라우저에서 봇이나 친구와 무료로.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lastseatgame.github.io/g/reversi.html">
+<meta property="og:image" content="https://lastseatgame.github.io/og-game.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lastseatgame.github.io/og-game.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23090a0e'/%3E%3Cpath d='M7 3.5h10v8H7zM5.5 11.5h13v2.5h-13zM7 14v6.5M17 14v6.5' fill='none' stroke='%23e0c180' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"VideoGame","name":"흑백 뒤집기","alternateName":"리버시","url":"https://lastseatgame.github.io/g/reversi.html","description":"상대 돌을 내 돌 사이에 끼워 뒤집어요. 돌이 많은 쪽 승.","inLanguage":"ko","genre":"결승 보드","gamePlatform":["웹 브라우저","모바일 웹"],"playMode":["https://schema.org/SinglePlayer","https://schema.org/MultiPlayer"],"isPartOf":{"@type":"VideoGame","name":"라스트 시트","url":"https://lastseatgame.github.io/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"라스트 시트","item":"https://lastseatgame.github.io/"},{"@type":"ListItem","position":2,"name":"게임 목록","item":"https://lastseatgame.github.io/games.html"},{"@type":"ListItem","position":3,"name":"흑백 뒤집기","item":"https://lastseatgame.github.io/g/reversi.html"}]}]}</script>
+<style>:root{--gold:#c9a45c;--gold2:#ecd29a;--tx:#ece6d8;--mu:#8e8a80;--line:rgba(201,164,92,.26)}
+html{background:#090a0e}body{margin:0;color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;line-height:1.6;background:radial-gradient(130% 40% at 50% -5%,#221c13 0%,#0d0d11 55%,#090a0e 100%) no-repeat}
+main{max-width:720px;margin:0 auto;padding:16px 16px 40px}
+a{color:var(--gold2)}.home{display:inline-flex;align-items:center;min-height:44px;font-weight:800;text-decoration:none}
+h1{margin:8px 0 6px;font-size:26px;color:var(--gold2)}header p{margin:0 0 14px;color:var(--mu);font-size:14.5px}header .tv{color:var(--tx)}.tv small{font-size:12.5px;color:var(--mu)}
+.cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;font-weight:900;color:#1a140a;background:linear-gradient(180deg,#e6c47f,#b38a45);text-decoration:none}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;text-decoration:none}
+section{margin-top:28px}h2{margin:0 0 4px;font-size:19px;color:var(--gold)}h2 span{font-size:13px;color:var(--mu);font-weight:600}.ct{margin:0 0 10px;color:var(--mu);font-size:14px}
+article{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.035);padding:12px 14px;margin-top:10px}
+h3{margin:0;font-size:16.5px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}h3 small{font-size:11px;letter-spacing:.12em;color:var(--mu);font-weight:600}
+article p{margin:4px 0 0;font-size:14px}.goal{color:var(--gold2)}.goal b{margin-right:6px;font-size:12px;color:var(--gold)}
+ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;color:#c9c3b6}li+li{margin-top:2px}
+footer{margin-top:36px;text-align:center;font-size:12px;color:#6b685f}
+.crumb{margin:6px 0 0;font-size:12.5px;color:var(--mu)}h1 small{font-size:15px;color:var(--mu);font-weight:600;margin-left:6px}
+.who{margin:6px 0 14px;font-size:14px}.who b{margin-right:8px;font-size:12px;color:var(--gold)}h3 a{text-decoration:none}
+.rules ol,.rules ul{padding-left:20px;font-size:14px;color:#d6d0c3}.rules li+li{margin-top:6px}.rules p{font-size:14px}</style>
+</head>
+<body>
+<main>
+<header>
+<a class="home" href="../games.html">← 게임 47종 목록</a>
+<p class="crumb">라스트 시트 · 결승 보드</p>
+<h1>흑백 뒤집기 온라인 <small>리버시</small></h1>
+<p>상대 돌을 내 돌 사이에 끼워 뒤집어요. 돌이 많은 쪽 승.</p>
+<p class="who"><b>인원</b>1:1 — 봇이나 친구 한 명과</p>
+<a class="cta" href="../?play=reversi">흑백 뒤집기 지금 바로 하기</a>
+</header>
+<section><h2>목표</h2><p class="goal">끝날 때 내 돌을 더 많이</p><ul><li>내 돌 두 개 사이에 상대 돌을 끼우면 모두 뒤집어요.</li><li>상대 돌을 하나라도 뒤집는 칸에만 둘 수 있어요.</li><li>둘 곳이 없으면 넘기고, 둘 다 못 두면 끝나요.</li></ul></section>
+<section class="rules"><h2>흑백 뒤집기 규칙 자세히</h2><ol><li>6×6 판 가운데 네 칸에 검은 돌·흰 돌을 두 개씩 <b>엇갈려</b> 놓고 시작해요. <b>검은 돌이 먼저</b> 두고, 누가 검은 돌일지는 무작위예요.</li>
+<li>빈 칸에 내 돌을 놓아, 그 돌과 이미 있는 내 돌 사이에 <b>한 줄로 끼인 상대 돌</b>을 모두 내 색으로 뒤집어요. 가로·세로·대각선 모두 되고, 여러 줄을 한꺼번에 뒤집기도 해요.</li>
+<li>상대 돌을 <b>하나라도 뒤집는 칸</b>에만 둘 수 있어요. 둘 수 있는 칸에는 금색 점이 보여요.</li>
+<li>둘 곳이 없으면 차례를 <b>넘겨요</b>. 둘 곳이 있으면 꼭 둬야 해요.</li>
+<li>둘 다 둘 곳이 없으면(판이 다 차도) 끝나요. <b>돌이 많은 쪽</b>이 이기고, 같으면 무승부예요.</li>
+<li>상대 실력은 성격 따라 달라요. 레오·루나는 강함, 노아·코코는 약함, 나머지는 보통이에요.</li></ol></section>
+<section><h2>라스트 시트에서 하는 법</h2><p>마지막 두 사람이 겨루는 결승 보드게임이에요. 연습장에서 봇과 한 판씩 연습하고, 「친구와 온라인」 방을 만들면 친구와 같은 게임을 할 수 있어요. 설치 없이 무료예요.</p></section>
+<section><h2>결승 보드 다른 게임</h2><nav><a href="tiger.html">호랑이와 염소</a><a href="mill.html">나인 멘스 모리스</a><a href="umul.html">우물고누</a><a href="kalah.html">만칼라</a><a href="bid4.html">경매 사목</a><a href="seize.html">의자 쟁탈</a><a href="linkduel.html">선 잇기 대결</a></nav></section>
+<footer><a href="../?play=reversi">흑백 뒤집기 하러 가기</a> · <a href="../games.html">게임 목록</a><br>© 2026 LAST SEAT</footer>
+</main>
+</body>
+</html>
