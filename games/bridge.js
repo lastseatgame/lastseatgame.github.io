@@ -39,9 +39,10 @@ function brDist(S){const k=S.round+':'+S.limit,c=S.P._brd;if(c&&c.k===k)return c
   S.P._brd={k,d,own:{}};return d}
 const brEV=(S,id,w)=>{const d=brDist(S),o=brOdds(S,S.P.filter(q=>q.id!==id).map(q=>d[q.id]),w);return{ev:w*o.ok-BR_PEN*o.heavy,...o}};
 // 봇: 남들은 어림한 확률로 두고, 내 성향(큰 추를 언제 쓸지, 판 시작 때 정함)대로 값어치를 매겨 확률대로 고른다
-function brBot(S,p){const d=brDist(S),c=S.P._brd.own;
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function brBot(S,p,R=S.R){const d=brDist(S),c=S.P._brd.own;
   if(!c[p.id])c[p.id]=brPick(S,p,brU(S,p,S.P.filter(q=>q.id!==p.id).map(q=>d[q.id]),p.pl==null?1:p.pl));
-  const m=c[p.id];return p.left[pickW(p.left.map(w=>m[w]),S.R)]}
+  const m=c[p.id];return p.left[pickW(p.left.map(w=>m[w]),R)]}
 // 남은 추가 아니면 가장 작은 남은 추로
 const brFix=(p,w)=>p.left.includes(+w)?+w:p.left[0];
 function brPlay(S,ws){
@@ -150,7 +151,7 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
       // 봇 추는 내 추를 보기 전에 정한다(공개된 지난 추만 씀). 온라인: 추는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p);
+      const BR=await ctx.hs('bw'+S.round),ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p,BR); // 친구 기기(BR=null)는 봇 추를 정하지 않음
       const mine=await ctx.act(me.id,wk,ctx.auto?async()=>{await ctx.wait(100);return brBot(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
         let sel=me.left.includes(3)?3:me.left[Math.floor(me.left.length/2)];
         const draw=()=>{pick.innerHTML=BR_W.map(v=>`<button data-w="${v}" aria-pressed="${v===sel}" ${me.left.includes(v)?'':'disabled'} aria-label="추 ${v}">${WT(v)}</button>`).join('')};
@@ -162,7 +163,7 @@ LS.register({
       ws.me=mine;ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 추를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,wk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:brBot(S,p)),{secret:true,ok:wok(p)})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,wk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:brBot(S,p,BR||S.R)),{secret:true,ok:wok(p)})
         .then(v=>{ws[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=brPlay(S,ws);

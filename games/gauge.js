@@ -88,8 +88,9 @@ function gaAnchor(S,p,T){
   }
 }
 const gaZ=R=>Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R());
-function gaBot(S,p){
-  const R=S.R,k=p.k,T=gaDepth(S,p,k.d),z=gaZ(R);
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function gaBot(S,p,R=S.R){
+  const k=p.k,T=gaDepth(S,p,k.d),z=gaZ(R);
   if(R()<k.pw)return gaClamp(gaAnchor(S,p,T)+z); // 가끔 성격대로 두는 수
   return gaClamp(T+k.sd*(1+GA_K.sn*(S.P.length-3)+GA_K.sx*Math.max(0,S.P.length-4))*z); // 사람이 많을수록 넓게 흩어 같은 숫자(무효)를 피한다
 }
@@ -109,7 +110,7 @@ const r1=v=>Math.round(v*10)/10,MUL=m=>'×'+m;
 // 눈금 막대(0~100): 점 = 각자 낸 숫자(겹치면 위로 쌓음), 딜러 50, 평균, 목표
 function gaugeBar(r,info){
   let dots='',lv=0;
-  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++; // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이)at.push([v,l]);lv=Math.max(lv,l);
+  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++;at.push([v,l]);lv=Math.max(lv,l); // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이). 12-18: 이 두 명령이 주석 뒤에 붙어 안 돌아 점이 안 쌓였음
     const q=info(id);dots+=`<span class="gauge-dot${r.bust.includes(id)?' gauge-x':''}${q.id==='me'?' gauge-dme':''}" style="left:${v}%;bottom:${l*8}px;--c:${q.c}" title="${esc(q.name)} ${v}"></span>`}}
   return`<div class="gauge-dots" style="height:${r?(lv+1)*8+4:13}px">${dots}</div>
 <div class="gauge-trk">${r?`<span class="gauge-fill" style="width:${r.target}%"></span>`:''}<span class="gauge-mk gauge-house" style="left:${GA_HOUSE}%"></span>${r?`<span class="gauge-mk gauge-avg" style="left:${r.mean}%"></span><span class="gauge-mk gauge-tg" style="left:${r.target}%"></span>`:''}</div>
@@ -231,7 +232,7 @@ LS.register({
       // 봇 한마디: 사람 자리(온라인)는 뺌
       for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
       // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p);
+      const BR=await ctx.hs('gb'+k),picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p,BR); // 친구 기기(BR=null)는 봇 숫자를 정하지 않음
       const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,me)}:()=>ctx.input(res=>{ // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번)
         let v=last()?Math.round(last().target):25;
         inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효</div>`;
@@ -245,7 +246,7 @@ LS.register({
       picks.me=gaClamp(mine);ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(남의 사람 자리는 그 사람 숫자를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,gk,()=>ch=ch.then(()=>ctx.think(p.id,700+ctx.R()*500)).then(()=>p.id in pre?pre[p.id]:gaBot(S,p)),{secret:true,ok:gok})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,gk,()=>ch=ch.then(()=>ctx.think(p.id,700+ctx.R()*500)).then(()=>p.id in pre?pre[p.id]:gaBot(S,p,BR||S.R)),{secret:true,ok:gok})
         .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=gaPlay(S,picks),end=S.round>=GA_ROUNDS;

@@ -22,8 +22,9 @@ const duValue=b=>b.t.reduce((a,x)=>a+x,0);
 // 봇이 누르는 값: (보이는 보석 + 숨은 보석 × 이번 주머니 평균) × 성격 비율. 비율은 숨은 보석 수에 따라 바뀐다. 0이면 안 누름
 const DU_HUNT={calc:.5,fox:.7,greedy:.6,bluff:.4};
 const DU_F={greedy:[.95,.06],safe:[.78,-.15],calc:[.86,0],bluff:[.9,.05],loyal:[.82,0],fox:[.84,0],coward:[.7,-.18]};
-function duBotPrice(S,p){
-  const b=S.box,R=S.R,[f0,sl]=DU_F[p.type]||[.8,0];let f=f0+sl*(b.hid-2)-.02*(8-S.P.length);
+// R: 봇 값 흔들 무작위(기본 S.R). 화면 판은 방장만 아는 ctx.hs — 공개 S.R이면 친구 기기가 봇이 누를 값을 미리 계산했음(12-18 점검)
+function duBotPrice(S,p,R=S.R){
+  const b=S.box,[f0,sl]=DU_F[p.type]||[.8,0];let f=f0+sl*(b.hid-2)-.02*(8-S.P.length);
   // 노아·코코: 상자가 버려지거나 남이 기대값 80% 아래로 싸게 사 갈 때마다 6%p씩(최대 3번) 더 일찍 누른다(안 고치면 코코 3명 판에서 '70%까지 기다리기' 38%)
   if(p.type==='safe'||p.type==='coward')f+=.06*Math.min(3,S.hist.filter(h=>!h.winner||(h.winner!==p.id&&h.ev>0&&h.price<.8*h.ev)).length);
   let v=b.ev*f+(R()-.5)*3;
@@ -128,14 +129,14 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,1); // 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
       // 봇의 '이 값이면 누른다'는 값이 내려가기 전에 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때). th = 이 기기가 정한 것(판 기록)
-      const th={},pre={};for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=duBotPrice(S,p);
+      const BR=await ctx.hs('bp'+k),th={},pre={};if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=duBotPrice(S,p,BR); // 친구 기기(BR=null)는 봇 값을 정하지 않음
       const myTh=ctx.auto?duBotPrice(S,{...me,type:me.type||'calc'}):0;
       // 누른 때 T = 값이 내려가기 시작한 뒤 몇 칸째(한 값에 U칸 · 0.14초씩, -1 = 안 누름). 기기마다 자기 시계로 재서 공개 값 'z'로 보내고 가장 작은 T가 산다(같으면 상자마다 자리 순서를 돌려 정함).
       //  남이 누른 값이 오면 내 시계가 그 칸을 지나는 대로 끝(모두 끝까지 기다리지 않음). 봇 값은 방장 시계가 그 칸에 닿을 때 보낸다(미리 보내면 친구가 봇 값을 미리 봄)
       const U=5,END=b.start*U,n=S.P.length,due=[],T={},at=x=>b.start-Math.floor(x/U);let t=0,best=-1,over=false,myRes=null;
       const plan=x=>x>=1?(b.start-x)*U+1+Math.floor(S.R()*(U-1)):-1; // 봇은 그 값이 뜨고 조금 뒤에 누름
       const hold=x=>new Promise(r=>{if(x<0||over)r(-1);else due.push([x,r])});
-      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me?ctx.auto?()=>hold(plan(myTh)):()=>new Promise(r=>myRes=r):()=>{const x=p.id in pre?pre[p.id]:duBotPrice(S,p);th[p.id]=x;return hold(plan(x))},
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me?ctx.auto?()=>hold(plan(myTh)):()=>new Promise(r=>myRes=r):()=>{const x=p.id in pre?pre[p.id]:duBotPrice(S,p,BR||S.R);th[p.id]=x;return hold(plan(x))},
         {quiet:true,ok:v=>v===-1||Number.isInteger(v)&&v>=0&&v<END&&p.chips>=at(v)}).then(v=>{T[p.id]=v;if(v>=0&&(best<0||v<best))best=v}));
       let pd=false;// 내가 누름
       const show=()=>{const price=at(t);drawPrice(price,b);ctx.turn('me',`모두의 차례 · 지금 ${price}칩`);

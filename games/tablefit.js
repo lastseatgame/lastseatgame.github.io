@@ -97,7 +97,7 @@ function tfEq(S){
 }
 // 앉을 테이블의 확률(무작위 뽑기 전). ty를 주면 그 성격으로(사람 자동 진행은 calc)
 const tfDist=(S,b,ty)=>tfResp(S,b,tfEq(S),ty||b.type);
-const tfBot=(S,b)=>pickW(tfDist(S,b),S.R);
+const tfBot=(S,b,R=S.R)=>pickW(tfDist(S,b),R); // R: 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
 const tfTop=(S,R)=>{const m=Math.max(...S.T.map(t=>t.v)),ix=S.T.map((t,k)=>k).filter(k=>S.T[k].v===m);return ix[Math.floor(R()*ix.length)]};
 // 봇 말하기(라운드마다 합쳐 최대 3명): 의리=친구 따라 또는 갈 곳 그대로, 욕심=칩 큰 곳 찜, 허세=아무 데나, 여우=앉을 곳과 다른 곳,
 // 신중·겁쟁이=가끔 갈 곳 그대로, 계산=가끔 숫자 한마디. 사람은 봇들 사이 무작위 차례에 말한다(맨 뒤에 다 듣고 말하면 너무 유리했다):
@@ -300,9 +300,9 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
       sel=pick;drawG(false);setInf('다른 사람들이 고르는 중…');
       // 내가 고른 뒤 남은 봇이 한 명씩 ✓ → 모두 고르면 공개. 무작위 순서는 예전 그대로(생각 시간 모두 → 봇 고르기 모두), 사람 자리는 그 사람 값을 기다림
       ctx.picked('me');
-      const ot=S.P.filter(p=>!p.me),dur=ot.map(()=>600+R()*400),pre={},picks={[me.id]:pick};for(const p of ot)if(p.type!=='human')pre[p.id]=tfBot(S,p);
+      const BR=await ctx.hs('tb'+k),ot=S.P.filter(p=>!p.me),dur=ot.map(()=>600+R()*400),pre={},picks={[me.id]:pick};if(BR)for(const p of ot)if(p.type!=='human')pre[p.id]=tfBot(S,p,BR); // 친구 기기(BR=null)는 봇 자리를 정하지 않음
       let ch=Promise.resolve();
-      await Promise.all(ot.map((p,j)=>ctx.act(p.id,pk,()=>ch=ch.then(()=>ctx.think(p.id,dur[j])).then(()=>p.id in pre?pre[p.id]:tfBot(S,p)),{secret:true,ok:pok})
+      await Promise.all(ot.map((p,j)=>ctx.act(p.id,pk,()=>ch=ch.then(()=>ctx.think(p.id,dur[j])).then(()=>p.id in pre?pre[p.id]:tfBot(S,p,BR||S.R)),{secret:true,ok:pok})
         .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       const ann=S.ann.me,r=tfPlay(S,picks),mine=r.res[pick],g=r.gain.me;
       drawPs(r.gain);drawG(false,r);ctx.turn(null,'공개');

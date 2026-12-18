@@ -15,8 +15,8 @@ function auGuess(S,q){
 }
 // x칩을 냈을 때 값어치(남의 입찰을 40번 뽑아 평균): 내 이익 − rel×(가장 많이 얻는 남의 이익). 1등은 보물×val−x, 2등은 1등이 낸 칩×two
 // 인원이 적을수록 '남이 얻는 몫'을 더 따진다(3명이면 1등이 비싸게 사는 건 2등만 좋은 일)
-function auEV(S,p,val=1,two=1){
-  const V=auValue(S),G=S.P.filter(q=>q!==p).map(q=>auGuess(S,q)),rel=Math.min(1,3/(S.P.length+1)),R=S.R,K=40,ev=new Array(p.chips+1).fill(0);
+function auEV(S,p,val=1,two=1,R=S.R){
+  const V=auValue(S),G=S.P.filter(q=>q!==p).map(q=>auGuess(S,q)),rel=Math.min(1,3/(S.P.length+1)),K=40,ev=new Array(p.chips+1).fill(0);
   for(let k=0;k<K;k++){
     const o=G.map(g=>g[Math.floor(R()*5)]).sort((a,b)=>b-a),t=o[0],s2=o[1]??0,nt=o.filter(v=>v===t).length,n2=o.filter(v=>v===s2).length;
     for(let x=0;x<=p.chips;x++){let my=0,ot=0;
@@ -32,15 +32,16 @@ function auEV(S,p,val=1,two=1){
 const AU_HUNT={calc:.7,fox:.7,greedy:.5,bluff:.3,safe:.3,coward:.2};
 // 허세 흔들림 2→1.5, 아무 값 20→10%(2026-12-07): 조커 셋 판에서 '남의 버릇 읽기'가 52.8%(1200판)
 const AU_T={greedy:[1.3,.9,1.2],safe:[.85,1,1],calc:[1,1,.5],bluff:[1.1,1,1.5],loyal:[1,1,1],fox:[.95,1.3,.8],coward:[.7,1,1.2]};
-function auBotBid(S,p){
-  const R=S.R,[val,two,t]=AU_T[p.type]||AU_T.calc,cap=p.chips;
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function auBotBid(S,p,R=S.R){
+  const [val,two,t]=AU_T[p.type]||AU_T.calc,cap=p.chips;
   if(p.type==='bluff'&&R()<.1)return Math.min(cap,Math.round(auValue(S)*(.3+R())));
   // 버릇 맞서기: 지난 세 번 입찰 비율이 거의 같은 사람이 있으면 그 사람 예상 값 +1(2등 자리를 뺏거나 싸게 낙찰)
   if(AU_HUNT[p.type]&&R()<AU_HUNT[p.type]){const V=auValue(S);
     const xs=S.P.filter(q=>q!==p&&q.h.length>=2&&Math.max(...q.h.slice(-3))-Math.min(...q.h.slice(-3))<=.12)
       .map(q=>Math.min(q.chips,Math.round(q.h.slice(-3).reduce((a,b)=>a+b,0)/Math.min(3,q.h.length)*V))+1+Math.floor(R()*3)).filter(x=>x>1&&x<=cap&&x<V*val);
     if(xs.length)return Math.max(...xs)}
-  const ev=auEV(S,p,val,two);let b=0,bu=-1e9;
+  const ev=auEV(S,p,val,two,R);let b=0,bu=-1e9;
   for(let x=0;x<=cap;x++){const u=ev[x]-t*Math.log(-Math.log(R()||1e-9));if(u>bu){bu=u;b=x}}
   return b;
 }
@@ -160,7 +161,7 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
       // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p);
+      const BR=await ctx.hs('ap'+S.round),bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p,BR); // 친구 기기(BR=null)는 봇 입찰을 정하지 않음
       const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,me)}:()=>ctx.input(res=>{ // 복사본을 넘기면 봇이 자기 자신을 '남'으로 셈(q!==p) → 판 안의 me 그대로(관전: 그 봇 성격 — 12-18 점검 17번)
         let b=Math.min(me.chips,Math.round(V*.5));
         bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
@@ -175,7 +176,7 @@ LS.register({
       bids.me=mine;ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 입찰을 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,bk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:auBotBid(S,p)),{secret:true,ok:bok(p)})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,bk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:auBotBid(S,p,BR||S.R)),{secret:true,ok:bok(p)})
         .then(v=>{bids[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=auPlay(S,bids),last=S.round>=AU_ROUNDS;hist.push(r);

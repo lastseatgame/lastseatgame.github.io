@@ -17,8 +17,8 @@ function auGuess(S,q){
 }
 // x칩을 냈을 때 값어치(남의 입찰을 40번 뽑아 평균): 내 이익 − rel×(가장 많이 얻는 남의 이익). 1등은 보물×val−x, 2등은 1등이 낸 칩×two
 // 인원이 적을수록 '남이 얻는 몫'을 더 따진다(3명이면 1등이 비싸게 사는 건 2등만 좋은 일)
-function auEV(S,p,val=1,two=1){
-  const V=auValue(S),G=S.P.filter(q=>q!==p).map(q=>auGuess(S,q)),rel=Math.min(1,3/(S.P.length+1)),R=S.R,K=40,ev=new Array(p.chips+1).fill(0);
+function auEV(S,p,val=1,two=1,R=S.R){
+  const V=auValue(S),G=S.P.filter(q=>q!==p).map(q=>auGuess(S,q)),rel=Math.min(1,3/(S.P.length+1)),K=40,ev=new Array(p.chips+1).fill(0);
   for(let k=0;k<K;k++){
     const o=G.map(g=>g[Math.floor(R()*5)]).sort((a,b)=>b-a),t=o[0],s2=o[1]??0,nt=o.filter(v=>v===t).length,n2=o.filter(v=>v===s2).length;
     for(let x=0;x<=p.chips;x++){let my=0,ot=0;
@@ -34,15 +34,16 @@ function auEV(S,p,val=1,two=1){
 const AU_HUNT={calc:.7,fox:.7,greedy:.5,bluff:.3,safe:.3,coward:.2};
 // 허세 흔들림 2→1.5, 아무 값 20→10%(2026-12-07): 조커 셋 판에서 '남의 버릇 읽기'가 52.8%(1200판)
 const AU_T={greedy:[1.3,.9,1.2],safe:[.85,1,1],calc:[1,1,.5],bluff:[1.1,1,1.5],loyal:[1,1,1],fox:[.95,1.3,.8],coward:[.7,1,1.2]};
-function auBotBid(S,p){
-  const R=S.R,[val,two,t]=AU_T[p.type]||AU_T.calc,cap=p.chips;
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function auBotBid(S,p,R=S.R){
+  const [val,two,t]=AU_T[p.type]||AU_T.calc,cap=p.chips;
   if(p.type==='bluff'&&R()<.1)return Math.min(cap,Math.round(auValue(S)*(.3+R())));
   // 버릇 맞서기: 지난 세 번 입찰 비율이 거의 같은 사람이 있으면 그 사람 예상 값 +1(2등 자리를 뺏거나 싸게 낙찰)
   if(AU_HUNT[p.type]&&R()<AU_HUNT[p.type]){const V=auValue(S);
     const xs=S.P.filter(q=>q!==p&&q.h.length>=2&&Math.max(...q.h.slice(-3))-Math.min(...q.h.slice(-3))<=.12)
       .map(q=>Math.min(q.chips,Math.round(q.h.slice(-3).reduce((a,b)=>a+b,0)/Math.min(3,q.h.length)*V))+1+Math.floor(R()*3)).filter(x=>x>1&&x<=cap&&x<V*val);
     if(xs.length)return Math.max(...xs)}
-  const ev=auEV(S,p,val,two);let b=0,bu=-1e9;
+  const ev=auEV(S,p,val,two,R);let b=0,bu=-1e9;
   for(let x=0;x<=cap;x++){const u=ev[x]-t*Math.log(-Math.log(R()||1e-9));if(u>bu){bu=u;b=x}}
   return b;
 }
@@ -162,7 +163,7 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
       // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p);
+      const BR=await ctx.hs('ap'+S.round),bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p,BR); // 친구 기기(BR=null)는 봇 입찰을 정하지 않음
       const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,me)}:()=>ctx.input(res=>{ // 복사본을 넘기면 봇이 자기 자신을 '남'으로 셈(q!==p) → 판 안의 me 그대로(관전: 그 봇 성격 — 12-18 점검 17번)
         let b=Math.min(me.chips,Math.round(V*.5));
         bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
@@ -177,7 +178,7 @@ LS.register({
       bids.me=mine;ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 입찰을 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,bk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:auBotBid(S,p)),{secret:true,ok:bok(p)})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,bk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:auBotBid(S,p,BR||S.R)),{secret:true,ok:bok(p)})
         .then(v=>{bids[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=auPlay(S,bids),last=S.round>=AU_ROUNDS;hist.push(r);
@@ -466,8 +467,9 @@ const duValue=b=>b.t.reduce((a,x)=>a+x,0);
 // 봇이 누르는 값: (보이는 보석 + 숨은 보석 × 이번 주머니 평균) × 성격 비율. 비율은 숨은 보석 수에 따라 바뀐다. 0이면 안 누름
 const DU_HUNT={calc:.5,fox:.7,greedy:.6,bluff:.4};
 const DU_F={greedy:[.95,.06],safe:[.78,-.15],calc:[.86,0],bluff:[.9,.05],loyal:[.82,0],fox:[.84,0],coward:[.7,-.18]};
-function duBotPrice(S,p){
-  const b=S.box,R=S.R,[f0,sl]=DU_F[p.type]||[.8,0];let f=f0+sl*(b.hid-2)-.02*(8-S.P.length);
+// R: 봇 값 흔들 무작위(기본 S.R). 화면 판은 방장만 아는 ctx.hs — 공개 S.R이면 친구 기기가 봇이 누를 값을 미리 계산했음(12-18 점검)
+function duBotPrice(S,p,R=S.R){
+  const b=S.box,[f0,sl]=DU_F[p.type]||[.8,0];let f=f0+sl*(b.hid-2)-.02*(8-S.P.length);
   // 노아·코코: 상자가 버려지거나 남이 기대값 80% 아래로 싸게 사 갈 때마다 6%p씩(최대 3번) 더 일찍 누른다(안 고치면 코코 3명 판에서 '70%까지 기다리기' 38%)
   if(p.type==='safe'||p.type==='coward')f+=.06*Math.min(3,S.hist.filter(h=>!h.winner||(h.winner!==p.id&&h.ev>0&&h.price<.8*h.ev)).length);
   let v=b.ev*f+(R()-.5)*3;
@@ -572,14 +574,14 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,1); // 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
       // 봇의 '이 값이면 누른다'는 값이 내려가기 전에 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때). th = 이 기기가 정한 것(판 기록)
-      const th={},pre={};for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=duBotPrice(S,p);
+      const BR=await ctx.hs('bp'+k),th={},pre={};if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=duBotPrice(S,p,BR); // 친구 기기(BR=null)는 봇 값을 정하지 않음
       const myTh=ctx.auto?duBotPrice(S,{...me,type:me.type||'calc'}):0;
       // 누른 때 T = 값이 내려가기 시작한 뒤 몇 칸째(한 값에 U칸 · 0.14초씩, -1 = 안 누름). 기기마다 자기 시계로 재서 공개 값 'z'로 보내고 가장 작은 T가 산다(같으면 상자마다 자리 순서를 돌려 정함).
       //  남이 누른 값이 오면 내 시계가 그 칸을 지나는 대로 끝(모두 끝까지 기다리지 않음). 봇 값은 방장 시계가 그 칸에 닿을 때 보낸다(미리 보내면 친구가 봇 값을 미리 봄)
       const U=5,END=b.start*U,n=S.P.length,due=[],T={},at=x=>b.start-Math.floor(x/U);let t=0,best=-1,over=false,myRes=null;
       const plan=x=>x>=1?(b.start-x)*U+1+Math.floor(S.R()*(U-1)):-1; // 봇은 그 값이 뜨고 조금 뒤에 누름
       const hold=x=>new Promise(r=>{if(x<0||over)r(-1);else due.push([x,r])});
-      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me?ctx.auto?()=>hold(plan(myTh)):()=>new Promise(r=>myRes=r):()=>{const x=p.id in pre?pre[p.id]:duBotPrice(S,p);th[p.id]=x;return hold(plan(x))},
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me?ctx.auto?()=>hold(plan(myTh)):()=>new Promise(r=>myRes=r):()=>{const x=p.id in pre?pre[p.id]:duBotPrice(S,p,BR||S.R);th[p.id]=x;return hold(plan(x))},
         {quiet:true,ok:v=>v===-1||Number.isInteger(v)&&v>=0&&v<END&&p.chips>=at(v)}).then(v=>{T[p.id]=v;if(v>=0&&(best<0||v<best))best=v}));
       let pd=false;// 내가 누름
       const show=()=>{const price=at(t);drawPrice(price,b);ctx.turn('me',`모두의 차례 · 지금 ${price}칩`);
@@ -670,9 +672,10 @@ function brDist(S){const k=S.round+':'+S.limit,c=S.P._brd;if(c&&c.k===k)return c
   S.P._brd={k,d,own:{}};return d}
 const brEV=(S,id,w)=>{const d=brDist(S),o=brOdds(S,S.P.filter(q=>q.id!==id).map(q=>d[q.id]),w);return{ev:w*o.ok-BR_PEN*o.heavy,...o}};
 // 봇: 남들은 어림한 확률로 두고, 내 성향(큰 추를 언제 쓸지, 판 시작 때 정함)대로 값어치를 매겨 확률대로 고른다
-function brBot(S,p){const d=brDist(S),c=S.P._brd.own;
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function brBot(S,p,R=S.R){const d=brDist(S),c=S.P._brd.own;
   if(!c[p.id])c[p.id]=brPick(S,p,brU(S,p,S.P.filter(q=>q.id!==p.id).map(q=>d[q.id]),p.pl==null?1:p.pl));
-  const m=c[p.id];return p.left[pickW(p.left.map(w=>m[w]),S.R)]}
+  const m=c[p.id];return p.left[pickW(p.left.map(w=>m[w]),R)]}
 // 남은 추가 아니면 가장 작은 남은 추로
 const brFix=(p,w)=>p.left.includes(+w)?+w:p.left[0];
 function brPlay(S,ws){
@@ -781,7 +784,7 @@ LS.register({
       const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
       // 봇 추는 내 추를 보기 전에 정한다(공개된 지난 추만 씀). 온라인: 추는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p);
+      const BR=await ctx.hs('bw'+S.round),ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p,BR); // 친구 기기(BR=null)는 봇 추를 정하지 않음
       const mine=await ctx.act(me.id,wk,ctx.auto?async()=>{await ctx.wait(100);return brBot(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
         let sel=me.left.includes(3)?3:me.left[Math.floor(me.left.length/2)];
         const draw=()=>{pick.innerHTML=BR_W.map(v=>`<button data-w="${v}" aria-pressed="${v===sel}" ${me.left.includes(v)?'':'disabled'} aria-label="추 ${v}">${WT(v)}</button>`).join('')};
@@ -793,7 +796,7 @@ LS.register({
       ws.me=mine;ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(온라인 남의 사람 자리는 그 사람 추를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,wk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:brBot(S,p)),{secret:true,ok:wok(p)})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,wk,()=>ch=ch.then(()=>ctx.think(p.id,600+ctx.R()*400)).then(()=>p.id in pre?pre[p.id]:brBot(S,p,BR||S.R)),{secret:true,ok:wok(p)})
         .then(v=>{ws[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=brPlay(S,ws);
@@ -3269,7 +3272,7 @@ function tfEq(S){
 }
 // 앉을 테이블의 확률(무작위 뽑기 전). ty를 주면 그 성격으로(사람 자동 진행은 calc)
 const tfDist=(S,b,ty)=>tfResp(S,b,tfEq(S),ty||b.type);
-const tfBot=(S,b)=>pickW(tfDist(S,b),S.R);
+const tfBot=(S,b,R=S.R)=>pickW(tfDist(S,b),R); // R: 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
 const tfTop=(S,R)=>{const m=Math.max(...S.T.map(t=>t.v)),ix=S.T.map((t,k)=>k).filter(k=>S.T[k].v===m);return ix[Math.floor(R()*ix.length)]};
 // 봇 말하기(라운드마다 합쳐 최대 3명): 의리=친구 따라 또는 갈 곳 그대로, 욕심=칩 큰 곳 찜, 허세=아무 데나, 여우=앉을 곳과 다른 곳,
 // 신중·겁쟁이=가끔 갈 곳 그대로, 계산=가끔 숫자 한마디. 사람은 봇들 사이 무작위 차례에 말한다(맨 뒤에 다 듣고 말하면 너무 유리했다):
@@ -3472,9 +3475,9 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
       sel=pick;drawG(false);setInf('다른 사람들이 고르는 중…');
       // 내가 고른 뒤 남은 봇이 한 명씩 ✓ → 모두 고르면 공개. 무작위 순서는 예전 그대로(생각 시간 모두 → 봇 고르기 모두), 사람 자리는 그 사람 값을 기다림
       ctx.picked('me');
-      const ot=S.P.filter(p=>!p.me),dur=ot.map(()=>600+R()*400),pre={},picks={[me.id]:pick};for(const p of ot)if(p.type!=='human')pre[p.id]=tfBot(S,p);
+      const BR=await ctx.hs('tb'+k),ot=S.P.filter(p=>!p.me),dur=ot.map(()=>600+R()*400),pre={},picks={[me.id]:pick};if(BR)for(const p of ot)if(p.type!=='human')pre[p.id]=tfBot(S,p,BR); // 친구 기기(BR=null)는 봇 자리를 정하지 않음
       let ch=Promise.resolve();
-      await Promise.all(ot.map((p,j)=>ctx.act(p.id,pk,()=>ch=ch.then(()=>ctx.think(p.id,dur[j])).then(()=>p.id in pre?pre[p.id]:tfBot(S,p)),{secret:true,ok:pok})
+      await Promise.all(ot.map((p,j)=>ctx.act(p.id,pk,()=>ch=ch.then(()=>ctx.think(p.id,dur[j])).then(()=>p.id in pre?pre[p.id]:tfBot(S,p,BR||S.R)),{secret:true,ok:pok})
         .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       const ann=S.ann.me,r=tfPlay(S,picks),mine=r.res[pick],g=r.gain.me;
       drawPs(r.gain);drawG(false,r);ctx.turn(null,'공개');
@@ -3876,8 +3879,9 @@ function gaAnchor(S,p,T){
   }
 }
 const gaZ=R=>Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R());
-function gaBot(S,p){
-  const R=S.R,k=p.k,T=gaDepth(S,p,k.d),z=gaZ(R);
+// R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function gaBot(S,p,R=S.R){
+  const k=p.k,T=gaDepth(S,p,k.d),z=gaZ(R);
   if(R()<k.pw)return gaClamp(gaAnchor(S,p,T)+z); // 가끔 성격대로 두는 수
   return gaClamp(T+k.sd*(1+GA_K.sn*(S.P.length-3)+GA_K.sx*Math.max(0,S.P.length-4))*z); // 사람이 많을수록 넓게 흩어 같은 숫자(무효)를 피한다
 }
@@ -3897,7 +3901,7 @@ const r1=v=>Math.round(v*10)/10,MUL=m=>'×'+m;
 // 눈금 막대(0~100): 점 = 각자 낸 숫자(겹치면 위로 쌓음), 딜러 50, 평균, 목표
 function gaugeBar(r,info){
   let dots='',lv=0;
-  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++; // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이)at.push([v,l]);lv=Math.max(lv,l);
+  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++;at.push([v,l]);lv=Math.max(lv,l); // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이). 12-18: 이 두 명령이 주석 뒤에 붙어 안 돌아 점이 안 쌓였음
     const q=info(id);dots+=`<span class="gauge-dot${r.bust.includes(id)?' gauge-x':''}${q.id==='me'?' gauge-dme':''}" style="left:${v}%;bottom:${l*8}px;--c:${q.c}" title="${esc(q.name)} ${v}"></span>`}}
   return`<div class="gauge-dots" style="height:${r?(lv+1)*8+4:13}px">${dots}</div>
 <div class="gauge-trk">${r?`<span class="gauge-fill" style="width:${r.target}%"></span>`:''}<span class="gauge-mk gauge-house" style="left:${GA_HOUSE}%"></span>${r?`<span class="gauge-mk gauge-avg" style="left:${r.mean}%"></span><span class="gauge-mk gauge-tg" style="left:${r.target}%"></span>`:''}</div>
@@ -4019,7 +4023,7 @@ LS.register({
       // 봇 한마디: 사람 자리(온라인)는 뺌
       for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
       // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
-      const picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p);
+      const BR=await ctx.hs('gb'+k),picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p,BR); // 친구 기기(BR=null)는 봇 숫자를 정하지 않음
       const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,me)}:()=>ctx.input(res=>{ // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번)
         let v=last()?Math.round(last().target):25;
         inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효</div>`;
@@ -4033,7 +4037,7 @@ LS.register({
       picks.me=gaClamp(mine);ctx.picked('me');
       // 남은 봇이 한 명씩 고르는 모습 → 모두 고르면 공개(남의 사람 자리는 그 사람 숫자를 기다림. 시간이 지나 봇이 맡으면 그때 계산)
       let ch=Promise.resolve();
-      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,gk,()=>ch=ch.then(()=>ctx.think(p.id,700+ctx.R()*500)).then(()=>p.id in pre?pre[p.id]:gaBot(S,p)),{secret:true,ok:gok})
+      await Promise.all(shuffle(S.P.filter(p=>!p.me),ctx.R).map(p=>ctx.act(p.id,gk,()=>ch=ch.then(()=>ctx.think(p.id,700+ctx.R()*500)).then(()=>p.id in pre?pre[p.id]:gaBot(S,p,BR||S.R)),{secret:true,ok:gok})
         .then(v=>{picks[p.id]=v;ctx.picked(p.id)})));
       await ctx.wait(500);
       const r=gaPlay(S,picks),end=S.round>=GA_ROUNDS;
@@ -4987,8 +4991,9 @@ const bzEase=c=>(c.sol.some(x=>x.length===2)?.8:1.15)*(1+.1*(4-c.n));
 function bzPace(S){const r=S.seen.slice(-4);return r.some(v=>v>0)?Math.max(...r.map(Math.abs)):Infinity}
 // 봇이 이번 판에 누를 시각과 고를 칸. 시간 안에 못 찾으면 t=Infinity
 // 따라오기(필승법 막기): 점수가 나보다 많지 않은 봇은 내 속도 × (1:1 .92, 4명 1.05 + 성격 aim, 내가 8~10초면 +0~.1)를 노려 빨라진다. 평소보다 느려지진 않고 평소의 절반보다 빨라지지도 않음
-function bzPlan(S,p){
-  const m=BZ_BOT[p.type]||BZ_BOT.calc,R=S.R,c=S.cur,me=S.P.find(q=>q.me),pace=bzPace(S);
+// R: 기본 S.R. 화면 판의 봇 자리는 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function bzPlan(S,p,R=S.R){
+  const m=BZ_BOT[p.type]||BZ_BOT.calc,c=S.cur,me=S.P.find(q=>q.me),pace=bzPace(S);
   let sc=1;
   if(!p.me&&me&&p.score<=me.score&&pace<Infinity){const a=.92+.065*(S.P.length-2)+m.aim+.1*Math.min(1,Math.max(0,(pace-8000)/2000));sc=Math.max(.5,Math.min(1,a*pace/((m.t[0]+m.t[1])/2)))}
   const t=(m.t[0]+(m.t[1]-m.t[0])*R())*sc*bzEase(c);
@@ -5089,7 +5094,7 @@ LS.register({
       // 숫자판은 문제마다 심판 시드로(ctx.rs, 혼자면 ctx.R 그대로) — 판 시드로 미리 만들면 친구가 다음 문제를 미리 풀 수 있음
       const k=S.round+1,cur=bzStart(S,await ctx.rs('b'+k));ok=null;sel=[];
       // 봇이 누를 때·칸은 문제가 뜨면 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때)
-      const plan={};for(const p of S.P)if(p.type!=='human')plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p);
+      const BR=await ctx.hs('bp'+k),plan={};for(const p of S.P)if(p.type!=='human'&&(p.me||BR))plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p,p.me?S.R:BR); // 봇 자리는 방장만 아는 무작위로, 친구 기기(BR=null)는 봇 값을 정하지 않음
       ctx.pill(`${k}/${BZ_ROUNDS}문제`);tg.textContent=cur.t;drawG();drawPs();
       ctx.say(null,`${k}번째 문제. 목표는 ${cur.t}입니다.`);
       let t=0,fl=false;left=BZ_LIMIT;bar.style.width='100%';tmDraw();race();
@@ -5098,7 +5103,7 @@ LS.register({
       const zv={},due=[],seen=new Set(),shown=[],n=S.P.length,snap=S.P.map(p=>({...p})),sn=S.seen.length;let over=false,myRes=null;
       const cmp=(x,y)=>zv[x.id][0]-zv[y.id][0]||(S.P.indexOf(x)+k)%n-(S.P.indexOf(y)+k)%n;
       const hold=pl=>new Promise(r=>{if(!pl||!isFinite(pl.t)||over)r(-1);else{const T=Math.round(pl.t);due.push([T,r,[T,...pl.cells]])}});
-      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me&&!ctx.auto?()=>new Promise(r=>myRes=r):()=>hold(p.id in plan?plan[p.id]:bzPlan(S,p)),
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me&&!ctx.auto?()=>new Promise(r=>myRes=r):()=>hold(p.id in plan?plan[p.id]:bzPlan(S,p,BR||S.R)),
         {quiet:true,ok:v=>v===-1||Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<=BZ_LIMIT&&bzChain(v.slice(1))}).then(v=>{zv[p.id]=v}));
       // 버저 하나 적용(ui면 원래 화면대로 알림·대사)
       const apply=(p,ui)=>{
@@ -6667,16 +6672,17 @@ function fpNew(R,players){
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,wins:0,mem:new Set()}))};
 }
 // 봇이 이번 판에 기억한 칸(그 자리 사람처럼 칸마다 따로 기억하거나 놓친다)
-function fpRemember(S,p,rate){
-  const b=FP_BOT[p.type]||FP_BOT.calc,m=rate??Math.max(.25,Math.min(.9,b.mem*(.85+.3*S.R()))),s=new Set();
-  for(let i=0;i<FP_N;i++)if(S.R()<m)s.add(i);
+// R: 기본 S.R. 화면 판은 fpDeal이 받은 방장만 아는 무작위(12-18 점검: 공개 S.R이면 친구 기기가 봇이 외운 칸을 계산했음)
+function fpRemember(S,p,rate,R=S.R){
+  const b=FP_BOT[p.type]||FP_BOT.calc,m=rate??Math.max(.25,Math.min(.9,b.mem*(.85+.3*R()))),s=new Set();
+  for(let i=0;i<FP_N;i++)if(R()<m)s.add(i);
   return s;
 }
 // 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a. R: 카드 섞을 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 섞어 친구 기기가 열기 전 공용 카드를 알았음)
 function fpDeal(S,R=S.R){
   const d=shuffle(Array.from({length:52},(x,i)=>i),R),a=(S.first+S.round)%2;
   S.cur={grid:d.slice(0,FP_N),comm:d.slice(FP_N,FP_N+3),own:Array(FP_N).fill(null),k:0,seq:[a,1-a,1-a,a],hands:[[],[]]};
-  for(const p of S.P)p.mem=fpRemember(S,p);
+  for(const p of S.P)p.mem=fpRemember(S,p,undefined,R);
   return S.cur;
 }
 const fpOpen=S=>S.cur.k<2?1:3; // 열린 공용 카드 수
@@ -6757,7 +6763,7 @@ function fpReview(S,N){
   for(const r of S.hist){
     o.push(`${r.round}판 선 ${N(S.P[r.first].id)} · 공용 ${r.comm.map(tx).join(' ')} → ${r.w<0?'비김':N(S.P[r.w].id)+' 승'}`);
     o.push('  '+S.P.map((p,i)=>`${N(p.id)} ${r.hands[i].map(tx).join(' ')} ${fpName(r.v[i])}`).join(' · '));
-    S.P.forEach((p,i)=>{if(p.me)return;
+    S.P.forEach((p,i)=>{if(p.me||p.type==='human'||!r.mem)return; // 사람 자리·외운 칸을 모르는 기기(온라인 친구, r.mem=null)는 줄을 뺌
       o.push(`  ${jo(N(p.id),'이','가')} 외운 칸 *표 (${r.mem[i].length}/${FP_N})`);
       for(let y=0;y<FP_N;y+=FP_COLS)o.push('   '+r.grid.slice(y,y+FP_COLS).map((c,x)=>(tx(c)+(r.mem[i].includes(y+x)?'*':'')).padEnd(5)).join('').trimEnd())})}
   return o;
@@ -6871,7 +6877,7 @@ LS.register({
     ctx.card({kick:'CLIFF 10',big:'뒤집힌 포커',sm:`${FP_ROUNDS}판 중 ${FP_NEED}판 먼저 · 카드 12장을 8초 기억`});
     await ctx.wait(1900);
     while(!fpOver(S)){
-      const k=S.round+1;fpDeal(S,(await ctx.hs('dl'+k))||(()=>0));last=null;sel=null;fresh=-1;
+      const k=S.round+1,HR=await ctx.hs('dl'+k);fpDeal(S,HR||(()=>0));if(!HR)for(const p of S.P)p.mem=new Set();last=null;sel=null;fresh=-1; // 친구 기기는 봇이 외운 칸을 모름
       const gs=await ctx.act(null,'g'+k,()=>S.cur.grid.map(c=>String(c).padStart(2,'0')).join(''),{ok:v=>typeof v==='string'&&/^\d{24}$/.test(v)&&v.match(/../g).every(x=>+x<52)&&new Set(v.match(/../g)).size===FP_N});
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
@@ -6914,7 +6920,7 @@ LS.register({
         await ctx.wait(ctx.auto?150:1100);
       }
       // 4) 결과
-      const cur=S.cur,r=fpResolve(S);last=cur;phase='end';fresh=-1;draw();
+      const cur=S.cur,r=fpResolve(S);if(!HR)r.mem=null;last=cur;phase='end';fresh=-1;draw();
       const hn=[0,1].map(i=>fpName(r.v[i])),wm=r.w===mi,wo=r.w===oi;
       msg.textContent=r.w<0?'비김':wm?'이번 판 승리':'이번 판 패배';
       ctx.flash(r.w<0?'비김':wm?'승리':'패배',wm?'good':wo?'bad':'',`${hn[mi]} 대 ${hn[oi]}`);

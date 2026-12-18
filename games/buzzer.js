@@ -45,8 +45,9 @@ const bzEase=c=>(c.sol.some(x=>x.length===2)?.8:1.15)*(1+.1*(4-c.n));
 function bzPace(S){const r=S.seen.slice(-4);return r.some(v=>v>0)?Math.max(...r.map(Math.abs)):Infinity}
 // 봇이 이번 판에 누를 시각과 고를 칸. 시간 안에 못 찾으면 t=Infinity
 // 따라오기(필승법 막기): 점수가 나보다 많지 않은 봇은 내 속도 × (1:1 .92, 4명 1.05 + 성격 aim, 내가 8~10초면 +0~.1)를 노려 빨라진다. 평소보다 느려지진 않고 평소의 절반보다 빨라지지도 않음
-function bzPlan(S,p){
-  const m=BZ_BOT[p.type]||BZ_BOT.calc,R=S.R,c=S.cur,me=S.P.find(q=>q.me),pace=bzPace(S);
+// R: 기본 S.R. 화면 판의 봇 자리는 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
+function bzPlan(S,p,R=S.R){
+  const m=BZ_BOT[p.type]||BZ_BOT.calc,c=S.cur,me=S.P.find(q=>q.me),pace=bzPace(S);
   let sc=1;
   if(!p.me&&me&&p.score<=me.score&&pace<Infinity){const a=.92+.065*(S.P.length-2)+m.aim+.1*Math.min(1,Math.max(0,(pace-8000)/2000));sc=Math.max(.5,Math.min(1,a*pace/((m.t[0]+m.t[1])/2)))}
   const t=(m.t[0]+(m.t[1]-m.t[0])*R())*sc*bzEase(c);
@@ -147,7 +148,7 @@ LS.register({
       // 숫자판은 문제마다 심판 시드로(ctx.rs, 혼자면 ctx.R 그대로) — 판 시드로 미리 만들면 친구가 다음 문제를 미리 풀 수 있음
       const k=S.round+1,cur=bzStart(S,await ctx.rs('b'+k));ok=null;sel=[];
       // 봇이 누를 때·칸은 문제가 뜨면 정한다(사람 자리는 빼고, 시간이 지나 봇이 맡으면 그때)
-      const plan={};for(const p of S.P)if(p.type!=='human')plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p);
+      const BR=await ctx.hs('bp'+k),plan={};for(const p of S.P)if(p.type!=='human'&&(p.me||BR))plan[p.id]=bzPlan(S,p.me?{...p,type:p.type||'calc'}:p,p.me?S.R:BR); // 봇 자리는 방장만 아는 무작위로, 친구 기기(BR=null)는 봇 값을 정하지 않음
       ctx.pill(`${k}/${BZ_ROUNDS}문제`);tg.textContent=cur.t;drawG();drawPs();
       ctx.say(null,`${k}번째 문제. 목표는 ${cur.t}입니다.`);
       let t=0,fl=false;left=BZ_LIMIT;bar.style.width='100%';tmDraw();race();
@@ -156,7 +157,7 @@ LS.register({
       const zv={},due=[],seen=new Set(),shown=[],n=S.P.length,snap=S.P.map(p=>({...p})),sn=S.seen.length;let over=false,myRes=null;
       const cmp=(x,y)=>zv[x.id][0]-zv[y.id][0]||(S.P.indexOf(x)+k)%n-(S.P.indexOf(y)+k)%n;
       const hold=pl=>new Promise(r=>{if(!pl||!isFinite(pl.t)||over)r(-1);else{const T=Math.round(pl.t);due.push([T,r,[T,...pl.cells]])}});
-      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me&&!ctx.auto?()=>new Promise(r=>myRes=r):()=>hold(p.id in plan?plan[p.id]:bzPlan(S,p)),
+      const zs=S.P.map(p=>ctx.act(p.id,'z'+k,p.me&&!ctx.auto?()=>new Promise(r=>myRes=r):()=>hold(p.id in plan?plan[p.id]:bzPlan(S,p,BR||S.R)),
         {quiet:true,ok:v=>v===-1||Array.isArray(v)&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<=BZ_LIMIT&&bzChain(v.slice(1))}).then(v=>{zv[p.id]=v}));
       // 버저 하나 적용(ui면 원래 화면대로 알림·대사)
       const apply=(p,ui)=>{

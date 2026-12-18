@@ -1113,7 +1113,7 @@ function holdOn(){if(PZ.on||!CUR||CUR.dead||CUR.net)return;PZ.on=true;PZ.since=D
 function holdWait(ms){const t0=Date.now(),p0=pz();return new Promise(r=>{const f=()=>{if(PZ.on)return void setTimeout(f,150);if(pz()===p0)return r(); // 멈춘 적 없으면 타이머 한 번 그대로(시계로 다시 재면 시험의 빨라진 타이머가 5배 느려짐 — 12-18 cards3 온라인 4분 초과)
   const rem=ms-(Date.now()-t0-(pz()-p0));rem>5?setTimeout(f,rem):r()};setTimeout(f,ms)})}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261218d';
+const GVER='20261218e';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[

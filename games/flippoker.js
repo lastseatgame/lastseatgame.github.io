@@ -34,16 +34,17 @@ function fpNew(R,players){
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,wins:0,mem:new Set()}))};
 }
 // 봇이 이번 판에 기억한 칸(그 자리 사람처럼 칸마다 따로 기억하거나 놓친다)
-function fpRemember(S,p,rate){
-  const b=FP_BOT[p.type]||FP_BOT.calc,m=rate??Math.max(.25,Math.min(.9,b.mem*(.85+.3*S.R()))),s=new Set();
-  for(let i=0;i<FP_N;i++)if(S.R()<m)s.add(i);
+// R: 기본 S.R. 화면 판은 fpDeal이 받은 방장만 아는 무작위(12-18 점검: 공개 S.R이면 친구 기기가 봇이 외운 칸을 계산했음)
+function fpRemember(S,p,rate,R=S.R){
+  const b=FP_BOT[p.type]||FP_BOT.calc,m=rate??Math.max(.25,Math.min(.9,b.mem*(.85+.3*R()))),s=new Set();
+  for(let i=0;i<FP_N;i++)if(R()<m)s.add(i);
   return s;
 }
 // 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a. R: 카드 섞을 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 섞어 친구 기기가 열기 전 공용 카드를 알았음)
 function fpDeal(S,R=S.R){
   const d=shuffle(Array.from({length:52},(x,i)=>i),R),a=(S.first+S.round)%2;
   S.cur={grid:d.slice(0,FP_N),comm:d.slice(FP_N,FP_N+3),own:Array(FP_N).fill(null),k:0,seq:[a,1-a,1-a,a],hands:[[],[]]};
-  for(const p of S.P)p.mem=fpRemember(S,p);
+  for(const p of S.P)p.mem=fpRemember(S,p,undefined,R);
   return S.cur;
 }
 const fpOpen=S=>S.cur.k<2?1:3; // 열린 공용 카드 수
@@ -124,7 +125,7 @@ function fpReview(S,N){
   for(const r of S.hist){
     o.push(`${r.round}판 선 ${N(S.P[r.first].id)} · 공용 ${r.comm.map(tx).join(' ')} → ${r.w<0?'비김':N(S.P[r.w].id)+' 승'}`);
     o.push('  '+S.P.map((p,i)=>`${N(p.id)} ${r.hands[i].map(tx).join(' ')} ${fpName(r.v[i])}`).join(' · '));
-    S.P.forEach((p,i)=>{if(p.me)return;
+    S.P.forEach((p,i)=>{if(p.me||p.type==='human'||!r.mem)return; // 사람 자리·외운 칸을 모르는 기기(온라인 친구, r.mem=null)는 줄을 뺌
       o.push(`  ${jo(N(p.id),'이','가')} 외운 칸 *표 (${r.mem[i].length}/${FP_N})`);
       for(let y=0;y<FP_N;y+=FP_COLS)o.push('   '+r.grid.slice(y,y+FP_COLS).map((c,x)=>(tx(c)+(r.mem[i].includes(y+x)?'*':'')).padEnd(5)).join('').trimEnd())})}
   return o;
@@ -238,7 +239,7 @@ LS.register({
     ctx.card({kick:'CLIFF 10',big:'뒤집힌 포커',sm:`${FP_ROUNDS}판 중 ${FP_NEED}판 먼저 · 카드 12장을 8초 기억`});
     await ctx.wait(1900);
     while(!fpOver(S)){
-      const k=S.round+1;fpDeal(S,(await ctx.hs('dl'+k))||(()=>0));last=null;sel=null;fresh=-1;
+      const k=S.round+1,HR=await ctx.hs('dl'+k);fpDeal(S,HR||(()=>0));if(!HR)for(const p of S.P)p.mem=new Set();last=null;sel=null;fresh=-1; // 친구 기기는 봇이 외운 칸을 모름
       const gs=await ctx.act(null,'g'+k,()=>S.cur.grid.map(c=>String(c).padStart(2,'0')).join(''),{ok:v=>typeof v==='string'&&/^\d{24}$/.test(v)&&v.match(/../g).every(x=>+x<52)&&new Set(v.match(/../g)).size===FP_N});
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
@@ -281,7 +282,7 @@ LS.register({
         await ctx.wait(ctx.auto?150:1100);
       }
       // 4) 결과
-      const cur=S.cur,r=fpResolve(S);last=cur;phase='end';fresh=-1;draw();
+      const cur=S.cur,r=fpResolve(S);if(!HR)r.mem=null;last=cur;phase='end';fresh=-1;draw();
       const hn=[0,1].map(i=>fpName(r.v[i])),wm=r.w===mi,wo=r.w===oi;
       msg.textContent=r.w<0?'비김':wm?'이번 판 승리':'이번 판 패배';
       ctx.flash(r.w<0?'비김':wm?'승리':'패배',wm?'good':wo?'bad':'',`${hn[mi]} 대 ${hn[oi]}`);
