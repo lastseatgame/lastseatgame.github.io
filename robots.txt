@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://lastseatgame.github.io/sitemap.xml
+#DaumWebMasterTool:bed4dc5bc15508e2c6a0669afcb0043e697615d570f6d5a076a0835fa2e12d51:51hRLgTJBLVdxbR1mhmmuw==
