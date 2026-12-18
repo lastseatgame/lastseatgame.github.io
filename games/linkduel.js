@@ -270,7 +270,7 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k];
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
     // 온라인: 값은 자리 0 기준(이 기기 화면은 0=나라 fl만큼 바꿔 읽음). 판은 두 기기가 같은 공개 무작위로 만든다
@@ -365,12 +365,12 @@ LS.register({
       for(;;){
         if(ldFull(S)){ // 마지막 말을 놓지 않은 쪽의 외칠 기회
           const cw=1-lastBy;
-          if(await ctx.act((cw?op:me).id,'z'+bn,async()=>!!(cw===0?(ctx.auto?ldCall(S,'m',ctx.R):await lastAsk()):await think(()=>ldCall(S,lv,ctx.R))),{ok:v=>typeof v==='boolean'}))caller=cw;
+          if(await ctx.act((cw?op:me).id,'z'+bn,async()=>!!(cw===0?(ctx.auto?ldCall(S,mlv,ctx.R):await lastAsk()):await think(()=>ldCall(S,lv,ctx.R))),{ok:v=>typeof v==='boolean'}))caller=cw;
           break}
         // 놓을 칸 또는 -1('막혔다!' — 바로 앞에 상대가 놓았을 때만)
         const wh=ldStep(S).who,can=lastBy===1-wh;
         const mv=await ctx.act((wh?op:me).id,'m'+bn+'n'+S.cnt,async()=>{
-          const v=wh===0?(ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,'m',ctx.R)?{call:true}:{c:ldBot(S,'m',ctx.R,'calc')}):await myTurn(lastBy===1))
+          const v=wh===0?(ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,mlv,ctx.R)?{call:true}:{c:ldBot(S,mlv,ctx.R,me.type||'calc')}):await myTurn(lastBy===1))
             :await think(()=>lastBy===0&&ldCall(S,lv,ctx.R)?{call:true}:{c:ldBot(S,lv,ctx.R,op.type)});
           return v.call?-1:v.c},{ok:v=>v===-1?can:Number.isInteger(v)&&v>=0&&v<S.n*S.n&&ldLegal(S,v)});
         if(mv<0){caller=wh;break}

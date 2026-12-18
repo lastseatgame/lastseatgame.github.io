@@ -79,7 +79,7 @@ LS.register({
 <li>내 차례에 남의 금고 하나를 골라 번호를 넣어 봐요. 힌트: <b>●</b> 숫자·자리 모두 맞음, <b>○</b> 숫자만 맞고 자리가 다름.</li>
 <li>누가 어느 금고에 무엇을 넣었는지, 힌트까지 <b>모두에게 공개</b>돼요. 남의 힌트로 내가 열 수도 있어요.</li>
 <li>금고를 열면 주인에게서 <b>칩 ${VA_TAKE}개</b>를 가져와요. 열린 사람도 계속 남의 금고를 노려요.</li>
-<li>${VA_ROUNDS}바퀴가 지나거나 닫힌 금고가 하나만 남으면 끝. 끝까지 버틴 금고는 칩 <b>+${VA_KEEP}</b>(남의 금고를 <b>하나라도 연 사람만</b>). 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>${VA_ROUNDS}바퀴가 지나거나 닫힌 금고가 하나만 남으면 끝. 끝까지 버틴 금고는 칩 <b>+${VA_KEEP}</b>(남의 금고를 <b>하나라도 연 사람만</b>). 칩이 가장 많은 사람이 1위예요(같으면 남의 금고를 더 많이 연 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 07',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 07</div><div class="tt serif">비밀 금고</div><div class="ts">MAIN GAME · 참가자 4인</div><div class="ln2"></div></div>`,line:'일곱 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="vault-big">${LOCK}</div><div class="vault-dg">${digs('417')}</div></div>`,

@@ -211,14 +211,14 @@ LS.register({
     const n=S.P.length,cmp=(x,y)=>y.score-x.score||x.wrong-y.wrong,ix=await ctx.act(null,'rk',()=>bzRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.score;
-    const pos=order.indexOf(me.id)+1;
+    const pos=order.indexOf(me.id)+1,dr=n===2&&!cmp(S.P[0],S.P[1]); // 1:1 점수·틀린 수까지 같으면 무승부(12-18 점검 19번)
     await ctx.wait(1900); // 마지막 문제 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,`${info(order[0]).name} 1위`);
-    ctx.flash(S.P.length>2?`최종 ${pos}위`:pos===1?'최종 승리':'최종 패배',pos===1?'good':'bad',`내 점수 ${me.score}점`);
+    ctx.flash(S.P.length>2?`최종 ${pos}위`:dr?'무승부':pos===1?'최종 승리':'최종 패배',dr?'':pos===1?'good':'bad',`내 점수 ${me.score}점`);
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,score,unit:'점',draw:dr,mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();

@@ -277,13 +277,13 @@ LS.register({
       }while(!r.end);
     }
     // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===eqRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].greens-S.P[v].greens)<=0});
-    const order=[S.P[w0].id,S.P[1-w0].id],win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins};
-    ctx.turn(null,`${win?mi.name:ON} 승리`);
-    ctx.flash(win?'최종 승리':'최종 패배',win?'good':'bad',me.wins!==op.wins?`이긴 판 ${me.wins} 대 ${op.wins}`:`맞음 칸 합 ${me.greens} 대 ${op.greens}`);
+    const w0=await ctx.act(null,'rk',()=>{const top=eqRank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].greens-S.P[v].greens)<=0}); // 동점이면 eqRank가 부를 때마다 다시 섞여 -1이 나와 판이 멈췄음 → 한 번만 부름(12-18)
+    const order=[S.P[w0].id,S.P[1-w0].id],win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins},dr=me.wins===op.wins&&me.greens===op.greens; // 이긴 판·맞음 칸 합까지 같으면 무승부(12-18 점검 19번)
+    ctx.turn(null,dr?'무승부':`${win?mi.name:ON} 승리`);
+    ctx.flash(dr?'무승부':win?'최종 승리':'최종 패배',dr?'':win?'good':'bad',me.wins!==op.wins?`이긴 판 ${me.wins} 대 ${op.wins}`:`맞음 칸 합 ${me.greens} 대 ${op.greens}`);
     await ctx.wait(1600);
     if(!ctx.auto)await next('결과 보기');
-    ctx.done({order,score,unit:'판',mine:[['이긴 판',me.wins+'판'],['상대 이긴 판',op.wins+'판'],['맞음 칸 합',me.greens]],note:`${ON}의 정답: ${S.sets.map(x=>eqShow(x.secrets[op.id])).join(' · ')}`,review:eqReview(S,id=>id===me.id?'나':ON)});
+    ctx.done({order,score,unit:'판',draw:dr,mine:[['이긴 판',me.wins+'판'],['상대 이긴 판',op.wins+'판'],['맞음 칸 합',me.greens]],note:`${ON}의 정답: ${S.sets.map(x=>eqShow(x.secrets[op.id])).join(' · ')}`,review:eqReview(S,id=>id===me.id?'나':ON)});
   }
 });
 })();

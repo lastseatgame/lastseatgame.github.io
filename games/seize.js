@@ -208,7 +208,7 @@ LS.register({
       const left=SZ_RD-S.round;
       tipEl.innerHTML=left===1?'<b>마지막 라운드</b> · 끝날 때 가진 의자만 셉니다':`끝날 때 가진 의자만 셉니다 · 남은 라운드 <b>${left}</b>`;
       if(!tip++&&!ctx.auto)await say(null,'빛나는 칸을 눌러 갈 곳을 고르십시오. 상대도 몰래 고릅니다.');
-      const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szChoose(S,1,ctx.R,SZ_LV.m,'loyal')}return myMove()});
+      const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szBot(S,1,ctx.R,me.type||'loyal')}return myMove()}); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       ctx.hint('');
       // 상대는 내 이동을 보지 않고 고른다(몰래 동시에, 내 것부터). 둘 다 고르면 함께 움직인다
       ctx.picked(me.id);const m2=await mv(op.id,2,async()=>{await ctx.think(op.id,700+ctx.R()*900);return szBot(S,2,ctx.R,op.type)});ctx.picked(op.id);

@@ -103,7 +103,7 @@ LS.register({
 <li>물건마다 상자를 <b>하나씩</b>(안 내도 돼요) 몇 칩(1~${MK_PMAX})에 팔지 몰래 정해요. 상자 하나에 <b>원가 1칩</b>이 들어요.</li>
 <li>물건마다 <b>싼 상자부터 손님 수만큼</b> 팔려요. 팔린 상자는 값만큼 받아요.</li>
 <li>같은 값 상자가 남은 손님보다 많으면, 그 값끼리 <b>매출을 똑같이 나눠요</b>(나머지는 버림). 안 팔린 상자는 원가만 날려요.</li>
-<li>끝나면 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>끝나면 칩이 가장 많은 사람이 1위예요(같으면 상자를 더 많이 판 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 12',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 12</div><div class="tt serif">마감 장터</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열두 번째 게임을 소개하겠습니다.'},
     {art:`<div class="market-demo">${MK_NAME.map((n,i)=>`<div class="market-dg" style="animation-delay:${i*100}ms"><span>${MK_IC[i]}</span><b>${n}</b><i>손님 ${[5,2,3][i]}</i></div>`).join('')}</div>`,

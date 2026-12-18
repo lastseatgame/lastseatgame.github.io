@@ -84,9 +84,9 @@ LS.register({
     end:'상자는 모두 6개예요. 끝에 보물 점수와 남은 칩을 더해 가장 많은 사람이 이겨요.'},
   rules:`<ol><li>상자 6개가 차례로 나옵니다. 상자 숫자가 보물 점수예요.</li>
 <li>모두 칩 15개로 시작해 <b>몰래</b> 입찰해요(0칩도 됨).</li>
-<li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요.</li>
+<li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요(나머지는 버림, 0칩을 낸 2등은 못 받아요).</li>
 <li>1등이 동점이면 아무도 못 가져가고 보물은 <b>다음 상자에 더해져요</b>.</li>
-<li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요(같으면 보물이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 02',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 02</div><div class="tt serif">눈치 경매</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'두 번째 게임을 소개하겠습니다.'},
     {art:`<div class="auction-strip big">${[7,4,11,5,9,3].map((v,i)=>`<div class="auction-bx" style="animation-delay:${i*80}ms">${BOX()}<b>+${v}</b></div>`).join('')}</div>`,
@@ -163,7 +163,7 @@ LS.register({
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
       // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p);
-      const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
+      const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,me)}:()=>ctx.input(res=>{ // 복사본을 넘기면 봇이 자기 자신을 '남'으로 셈(q!==p) → 판 안의 me 그대로(관전: 그 봇 성격 — 12-18 점검 17번)
         let b=Math.min(me.chips,Math.round(V*.5));
         bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
         const draw=()=>{bidBox.querySelector('.auction-v').textContent=b;const [m,p]=bidBox.querySelectorAll('.auction-pm');m.disabled=b<=0;p.disabled=b>=me.chips};
@@ -309,7 +309,7 @@ LS.register({
 <li>내 차례: <b>참가비 1칩</b>을 판돈에 내고, 카드 한 장을 엎어 내며 "<b>N 이상</b>"(3~9)이라고 말해요. 거짓말도 돼요.</li>
 <li>왼쪽 사람이 <b>믿으면</b> 카드는 끝까지 비밀이고, 그 사람이 나에게 칩을 줘요(${PAYTXT}).</li>
 <li><b>의심하면</b> 카드를 뒤집어요. 말이 맞으면 의심한 사람이 <b>2배</b>를 주고 판돈도 내 것. 거짓이면 내가 2배를 주고 판돈은 의심한 사람 것.</li>
-<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위. 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
+<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
   intro:{kick:'GAME 03',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 03</div><div class="tt serif">허세 카드</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="bluff-hand">${[2,5,7,9].map(v=>CARD(v)).join('')}</div><div class="tlb">칩 ${BL_START}개 · 카드 ${BL_HAND}장</div></div>`,
@@ -445,7 +445,7 @@ LS.register({
 (()=>{
 // CORE START — 떨이 경매 규칙(화면과 상관없음, sim/dutch.test.js가 이 구간을 읽는다)
 // 상자 5개(6명 이상이면 7개). 상자마다 보석 4개 중 1~3개만 보인다. 값이 1칩씩 내려가고 먼저 누른 사람이 그 값에 산다.
-// 보석은 판마다 다른 주머니(0~6 하나씩 + 폭탄 −16·왕보석 +20 각 0~3개, 화면에 공개)에서 하나씩 뽑는다.
+// 보석은 판마다 다른 주머니(0~6 하나씩 + 폭탄 −16·왕보석 +20 각 0~3개, 화면에 공개)에서 뽑고 도로 넣는다(같은 보석이 또 나올 수 있음 — 규칙 글도 12-18에 맞춤).
 // 12-07: 주머니가 늘 같으면 '기대값의 70%까지 기다리기'가 사람끼리 54%(3200판) → 판마다 바꾸고 폭을 키움, 상자 6→5·칩 20→32.
 // 8명이 5상자면 '기대값의 110%까지 사기'(운 몰아 받기)가 20.3%(3000판, 기준 18.8) → 6명 이상은 7상자(17.6%)
 const DU_ROUNDS=5,DU_ROUNDS_BIG=7,DU_START=32,DU_BOMB=-16,DU_CROWN=20,DU_MAXX=3;
@@ -454,8 +454,9 @@ const duBag=R=>{const nb=Math.floor(R()*(DU_MAXX+1)),nc=Math.floor(R()*(DU_MAXX+
 function duNew(R,players){const bag=duBag(R);
   return{R,round:0,rounds:duRounds(players.length),box:null,hist:[],bag,nb:bag.filter(x=>x===DU_BOMB).length,nc:bag.filter(x=>x===DU_CROWN).length,mean:bag.reduce((a,b)=>a+b,0)/bag.length,
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:DU_START,tre:0,won:0,paid:0}))}}
-function duBox(S){
-  const R=S.R,B=S.bag,t=Array.from({length:4},()=>B[Math.floor(R()*B.length)]),k=1+Math.floor(R()*3);
+// R: 상자 만들 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 만들어 친구 기기가 숨은 보석을 계산할 수 있었음)
+function duBox(S,R=S.R){
+  const B=S.bag,t=Array.from({length:4},()=>B[Math.floor(R()*B.length)]),k=1+Math.floor(R()*3);
   return duSet(S,t,shuffle([0,1,2,3],R).slice(0,k).sort((a,b)=>a-b));
 }
 // 상자 모양: 보석 t와 보이는 칸 show → 보이는 합·숨은 수·기대값·시작 값(온라인 남의 기기는 안 보이는 칸을 열 때까지 null로 둔다)
@@ -503,11 +504,11 @@ LS.register({
   desc:'값이 1칩씩 내려가는 상자. 먼저 누르면 사지만 속은 일부만 보여요.',
   goal:"남은 칩 + 보석 점수를 가장 많이",core:["상자 값이 1칩씩 내려가요. 먼저 \"산다\"를 누른 사람이 사요.","보석 4개 중 몇 개만 보여요. 판마다 폭탄·왕보석 수가 달라요.","싸게 사려고 기다리면 남이 먼저 사 가요."],
   rules:`<ol><li>상자 ${DU_ROUNDS}개(6명 이상이면 ${DU_ROUNDS_BIG}개)가 차례로 나와요. 상자마다 보석 4개가 들어 있고, 그중 1~3개만 보여요.</li>
-<li>보석은 이번 판 <b>주머니</b>에서 하나씩 뽑아요. 주머니엔 0~6 보석이 하나씩, 폭탄(<b>−${-DU_BOMB}</b>)과 왕보석(<b>+${DU_CROWN}</b>)이 0~${DU_MAXX}개씩 들어 있어요. 판마다 달라지고 화면 위에 나와요.</li>
+<li>보석은 이번 판 <b>주머니</b>에서 뽑고 <b>도로 넣어요</b>(같은 보석이 또 나올 수 있어요). 주머니엔 0~6 보석이 하나씩, 폭탄(<b>−${-DU_BOMB}</b>)과 왕보석(<b>+${DU_CROWN}</b>)이 0~${DU_MAXX}개씩 들어 있어요. 판마다 달라지고 화면 위에 나와요.</li>
 <li>값이 <b>1칩씩 내려가요</b>. 가장 먼저 <b>산다</b>를 누른 사람이 그 값에 상자를 사요.</li>
 <li>산 사람은 칩을 내고, 상자 속 보석 4개의 <b>합</b>을 점수로 받아요(마이너스일 수도 있어요).</li>
 <li>값이 1칩이 될 때까지 아무도 안 누르면 상자는 버려져요.</li>
-<li>모두 칩 ${DU_START}개로 시작해요. 끝나면 <b>남은 칩 + 보석 점수</b>가 가장 많은 사람이 1위.</li></ol>`,
+<li>모두 칩 ${DU_START}개로 시작해요. 끝나면 <b>남은 칩 + 보석 점수</b>가 가장 많은 사람이 1위(같으면 남은 칩이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 04',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 04</div><div class="tt serif">떨이 경매</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'네 번째 게임을 소개하겠습니다.'},
     {art:BOXV({t:[20,-16,3,5],show:[0,2]}),line:'상자마다 보석이 네 개 들어 있습니다. 그중 몇 개만 보입니다.',memo:`주머니는 판마다 다릅니다. 0~6 보석에 폭탄(−${-DU_BOMB})·왕보석(+${DU_CROWN})이 0~${DU_MAXX}개씩 섞입니다.`},
@@ -562,8 +563,8 @@ LS.register({
     await ctx.wait(1900);
     await line(null,`이번 판 주머니에는 폭탄 ${S.nb}개, 왕보석 ${S.nc}개가 섞여 있습니다.`);
     while(S.round<S.rounds){
-      // 상자는 심판 값으로: 보이는 보석만 먼저(안 보이는 칸 null), 다 열 때 전부. 그 전엔 방장 기기만 앎(시드로 만들면 친구가 계산할 수 있음)
-      const b0=duBox(S),k=S.round+1,pub=await ctx.act(null,'x'+k,()=>b0.t.map((v,i)=>b0.show.includes(i)?v:null),
+      // 상자는 심판 값으로: 보이는 보석만 먼저(안 보이는 칸 null), 다 열 때 전부. 그 전엔 방장 기기만 앎(ctx.hs로 만들어서 — 친구 기기는 ()=>0 가짜 상자를 공개 값으로 바꿈)
+      const k=S.round+1,b0=duBox(S,(await ctx.hs('bx'+k))||(()=>0)),pub=await ctx.act(null,'x'+k,()=>b0.t.map((v,i)=>b0.show.includes(i)?v:null),
         {ok:v=>Array.isArray(v)&&v.length===4&&v.every(x=>x===null||S.bag.includes(x))&&v.includes(null)&&v.some(x=>x!==null)});
       const b=duSet(S,pub.slice(),[0,1,2,3].filter(i=>pub[i]!==null));
       ctx.pill(`${k}/${S.rounds} 상자`);drawPs();bx.innerHTML=BOXV(b);drawPrice(b.start,b);note.textContent=`보이는 합 ${fmt(b.vis)} · 숨은 ${b.hid}개`;
@@ -1217,7 +1218,7 @@ LS.register({
 <li>내 차례에 남의 금고 하나를 골라 번호를 넣어 봐요. 힌트: <b>●</b> 숫자·자리 모두 맞음, <b>○</b> 숫자만 맞고 자리가 다름.</li>
 <li>누가 어느 금고에 무엇을 넣었는지, 힌트까지 <b>모두에게 공개</b>돼요. 남의 힌트로 내가 열 수도 있어요.</li>
 <li>금고를 열면 주인에게서 <b>칩 ${VA_TAKE}개</b>를 가져와요. 열린 사람도 계속 남의 금고를 노려요.</li>
-<li>${VA_ROUNDS}바퀴가 지나거나 닫힌 금고가 하나만 남으면 끝. 끝까지 버틴 금고는 칩 <b>+${VA_KEEP}</b>(남의 금고를 <b>하나라도 연 사람만</b>). 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>${VA_ROUNDS}바퀴가 지나거나 닫힌 금고가 하나만 남으면 끝. 끝까지 버틴 금고는 칩 <b>+${VA_KEEP}</b>(남의 금고를 <b>하나라도 연 사람만</b>). 칩이 가장 많은 사람이 1위예요(같으면 남의 금고를 더 많이 연 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 07',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 07</div><div class="tt serif">비밀 금고</div><div class="ts">MAIN GAME · 참가자 4인</div><div class="ln2"></div></div>`,line:'일곱 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="vault-big">${LOCK}</div><div class="vault-dg">${digs('417')}</div></div>`,
@@ -1777,7 +1778,7 @@ LS.register({
         ctx.hint('선을 하나 누르세요. 칸을 닫으면 한 번 더 그어요.');
         const v=await ctx.input(res=>{open(true);bd.onclick=e=>{const t=e.target.closest('.dots-l');if(t&&mine&&!t.disabled){open(false);bd.onclick=null;res(+t.dataset.l)}}});
         ctx.hint('');return v;
-      }:async()=>{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);return dtBot(S,i===me?'calc':p.type)}, // 봇 생각 0.7~2초, 이어 줍기는 빠르게
+      }:async()=>{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);return dtBot(S,p.type)}, // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번) · 봇 생각 0.7~2초, 이어 줍기는 빠르게
       {ok:v=>Number.isInteger(v)&&v>=0&&v<S.L&&S.line[v]<0});
       const safeBefore=dtSafe(S).length,takeBefore=dtTakes(S).length,got=dtMove(S,l);
       paint(l,got);drawSc();
@@ -1911,7 +1912,7 @@ LS.register({
 <li>모두 <b>몰래</b> 찬성/반대를 골라요. 의장은 늘 찬성이에요.</li>
 <li>찬성이 <b>절반을 넘으면</b> 안대로 나눠요. 아니면 칩은 사라지고 의장이 <b>${CO_FINE}칩</b>을 잃어요.</li>
 <li>투표는 끝나고 공개돼요. 챙겨 준 사람·배신한 사람을 봇도 기억해요.</li>
-<li>모두 의장을 같은 횟수만큼 맡고 나면, 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>모두 의장을 같은 횟수만큼 맡고 나면, 칩이 가장 많은 사람이 1위예요(같으면 남의 안으로 받은 칩이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 10',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 10</div><div class="tt serif">의자 회의</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열 번째 게임을 소개하겠습니다.'},
     {art:`<div class="council-demo">${[['gold','의장',4],['salt','',3],['loyal','',3],['fox','',0]].map(([id,t,v],i)=>`<div class="council-dp${t?' council-dc':''}" style="animation-delay:${i*90}ms">${mono(BOTS.find(b=>b.id===id))}<b>${t?'몫 '+v:'+'+v}</b>${t?`<i>${t}</i>`:''}</div>`).join('')}</div>`,
@@ -2305,7 +2306,7 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
       await line(null,(r.pairs.length?`서로 찾아간 짝: ${r.pairs.map(([a,b])=>dn(a)+'·'+dn(b)).join(', ')}(칩 1개씩). `:'서로 찾아간 짝은 없습니다. ')+(r.rob?`${jo(dn(r.rob),'이','가')} 칩 1개를 도둑맞았습니다.`:'아무도 도둑맞지 않았습니다.'));
       if(me.role==='det'&&r.det)await line('me',`(탐정 수첩) ${nm(r.det.id)}: ${r.det.thief?'도둑입니다!':'손님입니다.'}`);
       else if(r.rob==='me')await line('me',came.length?`(내 메모) 나를 찾아온 사람: ${came.map(nm).join(', ')}`:'(내 메모) 아무도 안 왔는데…?');
-      if(mqVoteNow(S)&&!mqOver(S)){
+      if(mqVoteNow(S)){ // 6라운드 뒤 투표도 연다(sim과 같게 — 12-18 점검 3번: 빠져서 도둑 1위가 봇끼리 14%·화면 52%)
         await next('고발 투표로');
         ctx.pill(`${S.round}/${MQ_ROUNDS} 고발`);
         ctx.say(null,'고발 투표입니다. 절반 넘게 같은 사람을 찍어야 고발됩니다.');
@@ -2468,7 +2469,7 @@ LS.register({
 <li>물건마다 상자를 <b>하나씩</b>(안 내도 돼요) 몇 칩(1~${MK_PMAX})에 팔지 몰래 정해요. 상자 하나에 <b>원가 1칩</b>이 들어요.</li>
 <li>물건마다 <b>싼 상자부터 손님 수만큼</b> 팔려요. 팔린 상자는 값만큼 받아요.</li>
 <li>같은 값 상자가 남은 손님보다 많으면, 그 값끼리 <b>매출을 똑같이 나눠요</b>(나머지는 버림). 안 팔린 상자는 원가만 날려요.</li>
-<li>끝나면 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>끝나면 칩이 가장 많은 사람이 1위예요(같으면 상자를 더 많이 판 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 12',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 12</div><div class="tt serif">마감 장터</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열두 번째 게임을 소개하겠습니다.'},
     {art:`<div class="market-demo">${MK_NAME.map((n,i)=>`<div class="market-dg" style="animation-delay:${i*100}ms"><span>${MK_IC[i]}</span><b>${n}</b><i>손님 ${[5,2,3][i]}</i></div>`).join('')}</div>`,
@@ -2606,6 +2607,7 @@ function rcNew(R,players){
   const S={R,n:players.length,pos:Array(RC_H).fill(0),at:Array(RC_H).fill(0),tick:0,turn:0,log:[],over:false};
   S.P=players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,back:[],pl:Array(RC_H).fill(0),mi:Array(RC_H).fill(0)}));
   S.turn=Math.floor(R()*S.n);
+  S.tb=shuffle([...Array(RC_H).keys()],R); // 같은 칸·같은 차례면 이 순서로(판마다 공개 무작위 — 온라인 기기도 같음). 예전엔 번호 작은 말이 앞이라 6번 말 꼴찌 23.5%·1번 12.5%(12-18 점검 16번)
   return S;
 }
 const rcCur=S=>S.P[S.turn];
@@ -2616,8 +2618,8 @@ function rcSetBack(S,p,back){
   while(b.length<2){const h=rcHorse(S);if(!b.includes(h))b.push(h)}
   p.back=b;
 }
-// 말 등수(앞선 칸, 같은 칸이면 먼저 도착한 말이 앞)
-const rcOrder=S=>[...Array(RC_H).keys()].sort((a,b)=>S.pos[b]-S.pos[a]||S.at[a]-S.at[b]||a-b);
+// 말 등수(앞선 칸, 같은 칸이면 먼저 도착한 말이 앞, 그것도 같으면 판마다 섞은 순서 S.tb)
+const rcOrder=S=>[...Array(RC_H).keys()].sort((a,b)=>S.pos[b]-S.pos[a]||S.at[a]-S.at[b]||S.tb[a]-S.tb[b]);
 const rcScore=(S,p)=>{const o=rcOrder(S);return p.back.reduce((s,h)=>s+RC_PTS[o.indexOf(h)],0)};
 // q가 말 h를 응원한다고 보이는 정도(공개된 기록으로 어림)
 const rcGuess=(q,h)=>q.pl[h]-q.mi[h]*1.5;
@@ -2675,8 +2677,8 @@ LS.register({
 <li>시작할 때 <b>응원할 말 2마리</b>를 몰래 정해요.</li>
 <li>내 차례에 아무 말 하나를 <b>+2칸</b>, 다른 말 하나를 <b>−1칸</b> 움직여요(0칸인 말은 그대로).</li>
 <li>누가 어떤 말을 밀고 끌었는지는 모두가 봐요. 응원한 말은 끝까지 비밀이에요.</li>
-<li>한 마리가 결승선에 닿으면 끝. 응원한 말이 <b>1등 +5, 2등 +2, 꼴찌 −3</b>. 같은 칸이면 먼저 온 말이 앞이에요.</li>
-<li>두 말의 점수 합이 가장 큰 사람이 1위예요.</li></ol>`,
+<li>한 마리가 결승선에 닿으면 끝. 응원한 말이 <b>1등 +5, 2등 +2, 꼴찌 −3</b>. 같은 칸이면 먼저 온 말이 앞, 그것도 같으면 판마다 정한 무작위 순서예요.</li>
+<li>두 말의 점수 합이 가장 큰 사람이 1위예요(같으면 두 말이 더 멀리 간 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 13',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 13</div><div class="tt serif">몰래 응원 경주</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="race-mini">${[5,8,3,6,1,4].map((v,h)=>`<div class="race-ml"><i style="width:${v/RC_LEN*100}%"></i>${rcTok(h)}</div>`).join('')}</div>`,
@@ -4018,7 +4020,7 @@ LS.register({
       for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
       // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p);
-      const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,{...me,type:'calc'})}:()=>ctx.input(res=>{
+      const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,me)}:()=>ctx.input(res=>{ // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번)
         let v=last()?Math.round(last().target):25;
         inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효</div>`;
         const sl=inBox.querySelector('.gauge-sl'),draw=()=>{v=gaClamp(v);inBox.querySelector('.gauge-v').textContent=v;sl.value=v;const b=inBox.querySelectorAll('.gauge-pm');b[0].disabled=b[1].disabled=v<=0;b[2].disabled=b[3].disabled=v>=GA_MAX};
@@ -4367,13 +4369,13 @@ LS.register({
     const n=S.P.length,cmp=(x,y)=>y.chips-x.chips||y.win-x.win,ix=await ctx.act(null,'rk',()=>ckRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
-    const pos=order.indexOf(me.id)+1,top=info(order[0]);
+    const pos=order.indexOf(me.id)+1,top=info(order[0]),dr=n===2&&!cmp(S.P[0],S.P[1]); // 1:1 칩·이긴 승부까지 같으면 무승부(12-18 점검 19번)
     ctx.turn(null,`${top.name} 1위`);
-    ctx.flash(S.P.length>2?`최종 ${pos}위`:pos===1?'최종 승리':'최종 패배',pos===1?'good':'bad',`남은 칩 ${me.chips}개`);
+    ctx.flash(S.P.length>2?`최종 ${pos}위`:dr?'무승부':pos===1?'최종 승리':'최종 패배',dr?'':pos===1?'good':'bad',`남은 칩 ${me.chips}개`);
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>done()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();
@@ -4383,9 +4385,10 @@ LS.register({
 // CORE START — 숫자 결투 규칙(화면과 상관없음, sim/duel9.test.js가 이 구간을 읽는다). 전통 카드놀이 GOPS
 // 12-07 규칙 고침(대표 승인): 낸 두 카드를 매 판 공개(전엔 승패만·3판마다 1장 → '작은 상금은 버리고 나머지는 상금+2'가 버릇을 안 들켜 리그 평균 59%·최저 45%로 안 졌다)
 const D9_N=9;
-function d9New(R,players){
+// H: 상금 순서를 섞을 무작위(기본 R). 온라인은 방장만 아는 ctx.hs — 공개 시드로 섞으면 친구 기기가 앞으로 나올 상금을 다 알았음(12-18 점검)
+function d9New(R,players,H=R){
   if(players.length!==2)throw new Error('숫자 결투는 2명');
-  return{R,round:0,carry:0,lost:0,hist:[],prizes:shuffle([1,2,3,4,5,6,7,8,9],R),
+  return{R,round:0,carry:0,lost:0,hist:[],prizes:shuffle([1,2,3,4,5,6,7,8,9],H),
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,hand:[1,2,3,4,5,6,7,8,9],used:[],known:[],score:0,won:0,mood:R()}))}; // mood: 이 판의 성격 세기(봇마다 판마다 다름)
 }
 const d9Val=S=>S.prizes[S.round]+S.carry;
@@ -4528,7 +4531,7 @@ LS.register({
 .duel9-back{color:#b9a0f5!important;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px)!important}
 @media (max-width:359px){.duel9-fan{grid-template-columns:repeat(9,26px);gap:4px}}`,
   async play(ctx){
-    const S=d9New(await ctx.rs('s'),ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
+    const S=d9New(await ctx.rs('s'),ctx.players,(await ctx.hs('pz'))||(()=>0)),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 참고표 창: 아직 안 가져간 상금(지금 판 포함). 1~9 중 지난 상금을 뺀 것이라 순서 없이 숫자만 보여 준다
     ctx.live(()=>{const r=S.prizes.slice(S.round).sort((a,b)=>a-b);return r.length?`<h4>남은 상금 (지금 판 포함)</h4><p>${r.join(' · ')} → 합 ${r.reduce((a,b)=>a+b,0)}${S.carry?` + 이월 ${S.carry}`:''}</p>`:''});
     ctx.body.innerHTML=`<div class="duel9-sc"></div><div class="duel9-mid"><div class="duel9-pz"></div><div class="duel9-hs"></div></div><div class="duel9-op"><span>${esc(oi.name)}<small></small></span><div class="duel9-oc"></div></div>`;
@@ -4547,7 +4550,9 @@ LS.register({
     };
     let sel=null;
     const drawHand=(on)=>{hand.innerHTML=[1,2,3,4,5,6,7,8,9].map(v=>`<button class="duel9-c${me.hand.includes(v)?'':' duel9-used'}" data-v="${v}" aria-pressed="${sel===v}"${!on||!me.hand.includes(v)?' disabled':''} aria-label="${v} 카드">${v}</button>`).join('')};
-    drawSc();drawMid();drawHand(false);
+    // 이번 판 상금만 심판이 공개. 친구 기기는 그 값을 지금 자리로 바꿔 넣는다(남은 상금 묶음은 그대로라 봇·참고표 계산은 같음)
+    const pz=async()=>{const v=await ctx.act(null,'p'+S.round,()=>S.prizes[S.round],{ok:v=>S.prizes.slice(S.round).includes(v)}),j=S.prizes.indexOf(v,S.round);S.prizes[j]=S.prizes[S.round];S.prizes[S.round]=v};
+    await pz();drawSc();drawMid();drawHand(false);
     ctx.card({kick:'CLIFF 02',big:'숫자 결투',sm:`${D9_N}판 · 큰 수가 상금을 가져갑니다`});
     await ctx.wait(1900);
     while(S.round<D9_N){
@@ -4575,6 +4580,7 @@ LS.register({
       ctx.picked(me.id);const oc0=await ctx.act(op.id,ck,async()=>{await ctx.think(op.id,700+ctx.R()*900);return d9Bot(S,op)},{secret:true,ok:v=>op.hand.includes(v)});
       ctx.picked(op.id);ctx.bar.innerHTML='';
       const r=me===S.P[0]?d9Play(S,mine,oc0):d9Play(S,oc0,mine);
+      if(S.round<D9_N)await pz();
       sel=null;drawHand(false);drawSc();drawMid();
       await ctx.wait(300);
       ctx.flash(r.winner===me.id?'승리':r.winner?'패배':'무승부',r.winner===me.id?'good':r.winner?'bad':'',r.winner===me.id?`상금 ${r.V}점을 얻었습니다`:r.winner?`${jo(oi.name,'이','가')} 상금 ${r.V}점을 가져갑니다`:S.round<D9_N?'상금은 다음 판으로':'상금이 사라집니다');
@@ -4587,16 +4593,16 @@ LS.register({
       ctx.bar.innerHTML='';
     }
     // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게). 남이 보낸 값은 점수·이긴 판이 뒤지지 않는지 검사
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===d9Rank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].score-S.P[v].score||S.P[1-v].won-S.P[v].won)<=0});
+    const w0=await ctx.act(null,'rk',()=>{const top=d9Rank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&(S.P[1-v].score-S.P[v].score||S.P[1-v].won-S.P[v].won)<=0}); // 동점이면 d9Rank가 부를 때마다 다시 섞여 -1이 나와 판이 멈췄음 → 한 번만 부름(12-18)
     const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.score;
-    const win=order[0]===me.id;
+    const win=order[0]===me.id,dr=me.score===op.score&&me.won===op.won; // 상금·이긴 판까지 같으면 무승부(12-18 점검 19번)
     await ctx.wait(1900); // 마지막 판 알림(1.5초)과 대사를 읽은 뒤 최종 결과
-    ctx.turn(null,`${win?mi.name:oi.name} 승리`);
-    ctx.flash(win?'최종 승리':'최종 패배',win?'good':'bad',`상금 ${me.score} 대 ${op.score}`);
+    ctx.turn(null,dr?'무승부':`${win?mi.name:oi.name} 승리`);
+    ctx.flash(dr?'무승부':win?'최종 승리':'최종 패배',dr?'':win?'good':'bad',`상금 ${me.score} 대 ${op.score}`);
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',mine:[['상금',me.score],['이긴 판',me.won+'판'],['상대 상금',op.score]],note:`${oi.name}의 카드: ${op.used.join(' · ')}`,review:d9Review(S,id=>id===me.id?'나':oi.name)});
+    ctx.done({order,score,unit:'점',draw:dr,mine:[['상금',me.score],['이긴 판',me.won+'판'],['상대 상금',op.score]],note:`${oi.name}의 카드: ${op.used.join(' · ')}`,review:d9Review(S,id=>id===me.id?'나':oi.name)});
   }
 });
 })();
@@ -4927,7 +4933,8 @@ LS.register({
     const o0=hdOrder(S),cmp=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['최고 족보',me.best?hdName(me.best):'-'],['폴드',me.folds+'번']],review:hdReview(S,id=>id==='me'?'나':info(id).name)});
+    const dr=S.P.length===2&&!cmp(S.P[0],S.P[1]); // 1:1 칩·탈락 차례까지 같으면 무승부(12-18 점검 19번)
+    ctx.done({order,score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['최고 족보',me.best?hdName(me.best):'-'],['폴드',me.folds+'번']],review:hdReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });
 })();
@@ -5146,14 +5153,14 @@ LS.register({
     const n=S.P.length,cmp=(x,y)=>y.score-x.score||x.wrong-y.wrong,ix=await ctx.act(null,'rk',()=>bzRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.score;
-    const pos=order.indexOf(me.id)+1;
+    const pos=order.indexOf(me.id)+1,dr=n===2&&!cmp(S.P[0],S.P[1]); // 1:1 점수·틀린 수까지 같으면 무승부(12-18 점검 19번)
     await ctx.wait(1900); // 마지막 문제 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,`${info(order[0]).name} 1위`);
-    ctx.flash(S.P.length>2?`최종 ${pos}위`:pos===1?'최종 승리':'최종 패배',pos===1?'good':'bad',`내 점수 ${me.score}점`);
+    ctx.flash(S.P.length>2?`최종 ${pos}위`:dr?'무승부':pos===1?'최종 승리':'최종 패배',dr?'':pos===1?'good':'bad',`내 점수 ${me.score}점`);
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,score,unit:'점',draw:dr,mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();
@@ -5176,11 +5183,12 @@ function p21New(R,players){
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,wins:0,gave:[],kept:[],stopAt:[],mood:R()}))}; // mood: 이 경기의 성격 세기(봇마다 경기마다 다름)
 }
 const p21Over=S=>S.P.some(p=>p.wins>=P21_WIN)||S.hand>=P21_MAXH;
-// 새 판: 먼저 하는 사람은 판마다 번갈아
-function p21Deal(S){
+// 새 판: 먼저 하는 사람은 판마다 번갈아. R: 더미 섞을 무작위(기본 S.R). 온라인 친구 기기는 null → 더미는 모르는 카드(0)
+//  (12-18 점검: 공개 방 시드 S.R로 섞어 친구 기기도 더미 순서를 알 수 있었음 → 온라인은 방장만 아는 ctx.hs로)
+function p21Deal(S,R=S.R){
   if(p21Over(S))throw new Error('이미 끝남');
   if(S.H&&!S.H.res)throw new Error('판이 아직 안 끝남');
-  const d=[];for(let v=1;v<=P21_V;v++)for(let k=0;k<P21_CP;k++)d.push(v);shuffle(d,S.R);
+  const d=[];for(let v=1;v<=P21_V;v++)for(let k=0;k<P21_CP;k++)d.push(R?v:0);if(R)shuffle(d,R);
   const f=S.hand%2;
   S.H={deck:d,turn:f,first:f,draw:null,res:null,acts:[],h:[0,1].map(()=>({own:[d.pop()],got:[],blind:[],pass:P21_PASS,stop:false}))};
   return S.H;
@@ -5419,7 +5427,7 @@ LS.register({
       const v=await ctx.act(null,'r'+(S.hand+1),()=>enc(H),{ok:v=>Array.isArray(v)&&v.length===6&&v.every((x,j)=>typeof x==='string'&&/^[1-8]*$/.test(x)&&x.length===loc[j].length&&[...x].every((d,q)=>loc[j][q]==='0'||loc[j][q]===d))});
       H.h.forEach((x,j)=>{x.own=[...v[3*j]].map(Number);x.got=[...v[3*j+1]].map(Number);x.blind=[...v[3*j+2]].map(Number)})};
     while(!p21Over(S)){
-      const H=p21Deal(S),k=S.hand+1;open=false;seen.clear();msg='';
+      const H=p21Deal(S,await ctx.hs('dl'+(S.hand+1))),k=S.hand+1;open=false;seen.clear();msg='';
       // 처음 한 장: 그 사람(과 방장)만 안다. 모르는 기기는 0(카드 뒷면)
       for(const j of[0,1])H.h[j].own[0]=await ctx.act(null,'o'+k+'s'+j,()=>H.h[j].own[0],{hide:true,see:S.P[j].id,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0;
       ctx.pill(`${k}판 · ${me.wins}:${op.wins}`);draw();
@@ -5486,7 +5494,7 @@ LS.register({
       ctx.bar.innerHTML='';
     }
     // 순위: 같은 승수면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===p21Rank(S)[0]),{ok:v=>(v===0||v===1)&&S.P[v].wins>=S.P[1-v].wins});
+    const w0=await ctx.act(null,'rk',()=>{const top=p21Rank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&S.P[v].wins>=S.P[1-v].wins});
     const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const draw2=me.wins===op.wins,win=!draw2&&me.wins>op.wins;
     ctx.turn(null,draw2?'무승부':`${win?info(me.id).name:on.name} 승리`);
@@ -6278,7 +6286,7 @@ LS.register({
         if(talk&&(talk.n!=null||ctx.R()<.35))ctx.say(op.id,talk.t);
         const bk='b'+S.g+'t'+S.G.t,mok={secret:true,ok:v=>tgOk(ch(mi),v)};
         let x;
-        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,'calc'):0},mok);
+        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,me.type):0},mok); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{
           sel=null;const a=ch(mi);q('.tug-gd').textContent=guide();
           x=await ctx.act(me.id,bk,()=>ctx.input(res=>{
@@ -6318,7 +6326,7 @@ LS.register({
       ctx.bar.innerHTML='';
     }
     // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게). 남이 보낸 값은 이긴 판·당긴 횟수가 뒤지지 않는지 검사
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===tgRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].pulls-S.P[v].pulls)<=0});
+    const w0=await ctx.act(null,'rk',()=>{const top=tgRank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].pulls-S.P[v].pulls)<=0});
     const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const win=order[0]===me.id,bs=S.hist.map(h=>h.b[oi]).filter(v=>v>0),avg=bs.length?(bs.reduce((a,b)=>a+b,0)/bs.length).toFixed(1):'0';
     ctx.turn(null,`${win?mI.name:nm} 승리`);
@@ -6611,13 +6619,13 @@ LS.register({
       }while(!r.end);
     }
     // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===eqRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].greens-S.P[v].greens)<=0});
-    const order=[S.P[w0].id,S.P[1-w0].id],win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins};
-    ctx.turn(null,`${win?mi.name:ON} 승리`);
-    ctx.flash(win?'최종 승리':'최종 패배',win?'good':'bad',me.wins!==op.wins?`이긴 판 ${me.wins} 대 ${op.wins}`:`맞음 칸 합 ${me.greens} 대 ${op.greens}`);
+    const w0=await ctx.act(null,'rk',()=>{const top=eqRank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].greens-S.P[v].greens)<=0}); // 동점이면 eqRank가 부를 때마다 다시 섞여 -1이 나와 판이 멈췄음 → 한 번만 부름(12-18)
+    const order=[S.P[w0].id,S.P[1-w0].id],win=order[0]===me.id,score={[me.id]:me.wins,[op.id]:op.wins},dr=me.wins===op.wins&&me.greens===op.greens; // 이긴 판·맞음 칸 합까지 같으면 무승부(12-18 점검 19번)
+    ctx.turn(null,dr?'무승부':`${win?mi.name:ON} 승리`);
+    ctx.flash(dr?'무승부':win?'최종 승리':'최종 패배',dr?'':win?'good':'bad',me.wins!==op.wins?`이긴 판 ${me.wins} 대 ${op.wins}`:`맞음 칸 합 ${me.greens} 대 ${op.greens}`);
     await ctx.wait(1600);
     if(!ctx.auto)await next('결과 보기');
-    ctx.done({order,score,unit:'판',mine:[['이긴 판',me.wins+'판'],['상대 이긴 판',op.wins+'판'],['맞음 칸 합',me.greens]],note:`${ON}의 정답: ${S.sets.map(x=>eqShow(x.secrets[op.id])).join(' · ')}`,review:eqReview(S,id=>id===me.id?'나':ON)});
+    ctx.done({order,score,unit:'판',draw:dr,mine:[['이긴 판',me.wins+'판'],['상대 이긴 판',op.wins+'판'],['맞음 칸 합',me.greens]],note:`${ON}의 정답: ${S.sets.map(x=>eqShow(x.secrets[op.id])).join(' · ')}`,review:eqReview(S,id=>id===me.id?'나':ON)});
   }
 });
 })();
@@ -6664,9 +6672,9 @@ function fpRemember(S,p,rate){
   for(let i=0;i<FP_N;i++)if(S.R()<m)s.add(i);
   return s;
 }
-// 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a
-function fpDeal(S){
-  const d=shuffle(Array.from({length:52},(x,i)=>i),S.R),a=(S.first+S.round)%2;
+// 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a. R: 카드 섞을 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 섞어 친구 기기가 열기 전 공용 카드를 알았음)
+function fpDeal(S,R=S.R){
+  const d=shuffle(Array.from({length:52},(x,i)=>i),R),a=(S.first+S.round)%2;
   S.cur={grid:d.slice(0,FP_N),comm:d.slice(FP_N,FP_N+3),own:Array(FP_N).fill(null),k:0,seq:[a,1-a,1-a,a],hands:[[],[]]};
   for(const p of S.P)p.mem=fpRemember(S,p);
   return S.cur;
@@ -6839,7 +6847,7 @@ LS.register({
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
-    // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎). 8초는 기기마다 따로 센다
+    // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎 — 섞기를 ctx.hs로 해서. 친구 기기는 ()=>0로 섞은 가짜 카드를 공개 값으로 바꾼다). 8초는 기기마다 따로 센다
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
     const cOk=x=>Number.isInteger(x)&&x>=0&&x<52&&!S.cur.grid.includes(x);
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>i===mi?'당신':info(i).name;
@@ -6863,7 +6871,7 @@ LS.register({
     ctx.card({kick:'CLIFF 10',big:'뒤집힌 포커',sm:`${FP_ROUNDS}판 중 ${FP_NEED}판 먼저 · 카드 12장을 8초 기억`});
     await ctx.wait(1900);
     while(!fpOver(S)){
-      const k=S.round+1;fpDeal(S);last=null;sel=null;fresh=-1;
+      const k=S.round+1;fpDeal(S,(await ctx.hs('dl'+k))||(()=>0));last=null;sel=null;fresh=-1;
       const gs=await ctx.act(null,'g'+k,()=>S.cur.grid.map(c=>String(c).padStart(2,'0')).join(''),{ok:v=>typeof v==='string'&&/^\d{24}$/.test(v)&&v.match(/../g).every(x=>+x<52)&&new Set(v.match(/../g)).size===FP_N});
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
@@ -7797,18 +7805,18 @@ LS.register({
     await ctx.wait(1900);
     if(!hum)await say(op.id,line(0));
     for(r=0;r<HV_RN;r++){
-      g=hvDeal(ctx.R);
+      g=hvDeal((await ctx.hs('g'+r))||(()=>0)); // 보석은 방장만 아는 무작위로(공개 ctx.R로 만들면 친구 기기가 상대가 본 보석까지 계산했음, 12-18 점검). 친구 기기는 아래에서 아는 것만으로 다시 만든다
       // 본 보석 2개 [번호,번호,값,값]: 그 자리 사람(과 방장)만 안다. 상대 것을 모르는 기기는 아는 것만으로 g를 다시 만든다(판 끝 공개 때 채움)
       const sv=[];for(const s of[0,1]){const j=s^fl;sv[j]=await ctx.act(null,'k'+r+'s'+s,()=>[...g.see[j],...g.see[j].map(i=>g.v[i])],{hide:true,see:PL[s].id,ok:seeOk})}
       if(!sv[1]){g={v:Array(HV_G).fill(null),see:[sv[0].slice(0,2),[]]};g.see[0].forEach((i,q)=>g.v[i]=sv[0][2+q])}
       kn=[hvKn(g,0),hvKn(g,1)];m=0b000111;phase=d?'wait':'div';draw();
       await say(null,`${r+1}판. ${ga(d)} 나누고 ${ga(1-d)} 고릅니다.`);
       if(d===1){phase='div';draw()}
-      m=await ctx.act((d?op:me).id,'m'+r,async()=>d===0?(ctx.auto?(await ctx.wait(200),hvDivMC(kn[0],ctx.R)):await myDivide()):think(()=>ag.div(kn[1],ctx.R)),{ok:hvOk});
+      m=await ctx.act((d?op:me).id,'m'+r,async()=>d===0?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).div(kn[0],ctx.R):hvDivMC(kn[0],ctx.R)):await myDivide()):think(()=>ag.div(kn[1],ctx.R)),{ok:hvOk});
       if(d===1&&!hum&&ctx.R()<.5)await say(op.id,line(1));
       const c=hvCnt(m);phase='ch';draw();
       await say(null,`${c}개와 ${HV_G-c}개로 나눴습니다.`);
-      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),hvChInf(kn[0],m,ctx.R)):await myChoose()):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
+      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).ch(kn[0],m,ctx.R):hvChInf(kn[0],m,ctx.R)):await myChoose()):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
       if(d===0&&!hum&&ctx.R()<.5)await say(op.id,line(2));
       // 공개(심판): 보석 값 6개, 두 사람이 본 보석 번호 [자리0 2개, 자리1 2개]. 아는 값은 같은지 확인
       const vv=await ctx.act(null,'v'+r,()=>g.v,{ok:v=>Array.isArray(v)&&v.length===HV_G&&v.every((x,i)=>Number.isInteger(x)&&x>=HV_LO&&x<=HV_HI&&(g.v[i]==null||g.v[i]===x))});
@@ -7974,6 +7982,7 @@ LS.register({
       bd.classList.toggle('magic-hot',S.k+1<N&&left<=10);
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?'다음 판으로':`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,S.k+1<N?'정답입니다. 다음 판은 빈칸이 더 많습니다.':'정답입니다!');
+      if(S.k+1>=N)over=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
       await ctx.wait(1600);bd.classList.remove('magic-clear');
       if(mgNext(S)){lock=false;warned=false;sel=holes()[0];tick();draw();ctx.say(null,`${S.k+1}단계, 목표 합은 ${stg().target}입니다.`)}
       else{over=true;fin(true)}
@@ -8959,6 +8968,7 @@ LS.register({
       const names=pick.map(i=>p.names[i]).join(', ');
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?`${names} — ${word()}`:`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,`정답입니다. ${p.kind==='K'?'범인은':'거짓말쟁이는'} ${names}입니다.`);
+      if(S.k+1>=N)over=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
       await ctx.wait(1700);list.classList.remove('liar-clear');
       S.k++;pick=[];ok1=[];
       if(S.k<N){lock=false;tick();draw();stageSay()}else{over=true;fin(true)}};
@@ -9202,6 +9212,7 @@ LS.register({
       chips.classList.add('scale-clear');
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?`${scNums(picks)}이 가짜 · 다음은 조건이 바뀝니다`:`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,`정답입니다. ${scNums(picks)}이 가짜입니다.`);
+      if(S.k+1>=N)hold=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
       await ctx.wait(1700);chips.classList.remove('scale-clear');S.k++;
       if(S.k<N){pos=[];last=null;showC=false;barW();await stageOpen()}else{over=true;fin(true)}};
     chips.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)tap(+t.dataset.i)};
@@ -9686,7 +9697,7 @@ LS.register({
 <li>호랑이는 네 귀에서 시작해요. <b>염소가 먼저</b>, 한 번에 한 마리씩 빈 점에 놓아요. 20마리를 다 놓은 뒤에야 염소도 움직여요.</li>
 <li>모두 <b>선을 따라 이웃한 빈 점</b>으로 한 칸씩 움직여요. 대각선은 선이 그어진 점에서만 가요.</li>
 <li>호랑이는 이웃한 염소를 한 줄로 <b>뛰어넘어</b> 건너편 빈 점에 내려앉으며 잡아요(한 번에 한 마리).</li>
-<li>염소 <b>5마리</b>를 잡으면 호랑이 승. 호랑이가 <b>모두 못 움직이게</b> 가두면 염소 승이에요.</li>
+<li>염소 <b>5마리</b>를 잡으면 호랑이 승. 호랑이가 <b>모두 못 움직이게</b> 가두면 염소 승이에요(염소 차례에 염소가 움직일 곳이 없으면 호랑이 승).</li>
 <li>양쪽 합쳐 <b>${TG_LIMIT}수</b>가 지나거나 같은 판이 세 번 나오면 끝나요. 그때 염소가 <b>${TG_JUDGE}마리라도</b> 잡혔으면 호랑이 승, 하나도 안 잡혔으면 염소 승이에요. 무승부는 없어요.</li>
 <li>상대 실력은 성격 따라 달라요. 레오·루나는 더 멀리 읽고, 노아·코코는 가끔 실수해요.</li></ol>`,
   intro:{kick:'FINAL 01',slides:[
@@ -9776,7 +9787,7 @@ LS.register({
       if(S.turn===mine){
         // 첫 차례 한 번: 무엇을 누를지 판 옆 대화로(폰에선 아래 안내 줄이 숨겨짐)
         if(!tip++&&!ctx.auto)await say(null,mine===1?'금색 동그라미 빈 점을 눌러 염소를 놓으십시오.':'빛나는 호랑이를 누르고, 갈 곳을 누르십시오.');
-        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return tgThink(S,'m',ctx.R,1,seen)}return myMove()});
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return tgThink(S,tgLevel(me.type),ctx.R,1,seen)}return myMove()}); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         myN++;
       }else{
         ctx.hint('');can=new Set();mv=new Set();draw();
@@ -10034,7 +10045,7 @@ LS.register({
       let m;const p=S.turn;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 동그라미 빈 점을 눌러 말을 놓으십시오.'); // 첫 차례 한 번
-        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return mlThink(S,'m',ctx.R,1,seen)}return myMove()})}
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return mlThink(S,mlLevel(me.type),ctx.R,1,seen)}return myMove()})} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{
         ctx.hint('');can=new Set();mv=new Set();draw();
         m=await ask(op.id,()=>think(()=>mlThink(S,lv,ctx.R,1,seen)));
@@ -10247,7 +10258,7 @@ LS.register({
         let m;
         if(S.turn===1){
           if(!tip++&&!ctx.auto)await say(null,'빛나는 내 말을 누르면 빈 점으로 옮깁니다.'); // 첫 차례 한 번
-          m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(200);return umThink(S,'m',ctx.R)}return myMove()});myN++}
+          m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(200);return umThink(S,umLevel(me.type),ctx.R)}return myMove()});myN++} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{ctx.hint('');mv=new Set();can=-1;draw();m=await ask(op.id,()=>think(()=>umThink(S,lv,ctx.R)))}
         ctx.hint('');S=umNext(S,m);last=m;draw();await ctx.wait(250);
       }
@@ -10464,7 +10475,7 @@ button.kalah-pit:disabled{cursor:default}
       if(mine&&!ctx.auto)k=await ctx.act(me.id,key,()=>ctx.input(res=>{draw({},true);ctx.hint('뿌릴 내 구멍(왼쪽 줄)을 누르세요.');
         bd.onclick=e=>{const t=e.target.closest('button.kalah-pit');if(!t||t.disabled)return;const k=+t.dataset.c;
           if(!Number.isInteger(k)||k<0||k>5||!S.b[k])return;bd.onclick=null;ctx.hint('');res(k)}}),ok);
-      else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,'calc')},ok)}
+      else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,S.P[p].type)},ok)} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{draw();k=await ctx.act(op.id,key,()=>think(()=>kaBot(S,op.type)),ok)}
       const r=kaPlay(S,k);if(!r)continue;
       await anim(r);
@@ -10726,7 +10737,7 @@ LS.register({
         tipEl.innerHTML=`많이 건 쪽이 놓고, 그 칩은 상대에게 · 같으면 <b>★ ${esc(S.star===1?'당신':op.name)}</b>`;
         // 몰래 동시에: 내 것부터 정하고(온라인이면 방장만 모아 두었다가 둘 다 낸 뒤 공개) 상대를 기다린다
         const bk='b'+M.games+'n'+S.n;
-        const x1=await ctx.act(me.id,bk,async()=>{if(ctx.auto){await ctx.wait(150);return b4Choose(S,1,ctx.R,B4_LV.m,0)}return myBid()},{secret:true,ok:x=>b4Ok(S,1,x)});
+        const x1=await ctx.act(me.id,bk,async()=>{if(ctx.auto){await ctx.wait(150);return me.type?b4Bot(S,1,ctx.R,me.type):b4Choose(S,1,ctx.R,B4_LV.m,0)}return myBid()},{secret:true,ok:x=>b4Ok(S,1,x)});
         ctx.hint('');myBids++;
         // 상대는 내 입찰을 보지 않고 고른다. 둘 다 고르면 공개
         ctx.picked(me.id);const x2=await ctx.act(op.id,bk,async()=>{await ctx.think(op.id,700+ctx.R()*900);return b4Bot(S,2,ctx.R,op.type)},{secret:true,ok:x=>b4Ok(S,2,x)});ctx.picked(op.id);
@@ -10737,7 +10748,7 @@ LS.register({
         if(pay)await say(null,`칩 ${pay}개는 ${toWho(3-h.w)} 갑니다.${h.tie?' ★도 넘어갑니다.':''}`);
         else if(h.tie)await say(null,'★는 넘어갑니다.');
         let at;const pk='p'+M.games+'n'+S.n,pok={ok:i=>Number.isInteger(i)&&i>=0&&i<25&&!S.b[i]};
-        if(h.w===1){at=await ctx.act(me.id,pk,async()=>{if(ctx.auto){await ctx.wait(200);return b4Place1(S,1,ctx.R,'s')}return myPlace()},pok);myStones++}
+        if(h.w===1){at=await ctx.act(me.id,pk,async()=>{if(ctx.auto){await ctx.wait(200);return b4Place1(S,1,ctx.R,me.type?b4Level(me.type):'s')}return myPlace()},pok);myStones++} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{if(ctx.R()<.3)say(op.id,line(3));at=await ctx.act(op.id,pk,async()=>{const w=ctx.think(op.id);await ctx.wait(30);const m=b4Place1(S,2,ctx.R,lv);await w;return m},pok)}
         ctx.hint('');b4Place(S,h.w,at);last=at;can=false;draw(h.w);await ctx.wait(350);
       }
@@ -10971,7 +10982,7 @@ LS.register({
       const left=SZ_RD-S.round;
       tipEl.innerHTML=left===1?'<b>마지막 라운드</b> · 끝날 때 가진 의자만 셉니다':`끝날 때 가진 의자만 셉니다 · 남은 라운드 <b>${left}</b>`;
       if(!tip++&&!ctx.auto)await say(null,'빛나는 칸을 눌러 갈 곳을 고르십시오. 상대도 몰래 고릅니다.');
-      const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szChoose(S,1,ctx.R,SZ_LV.m,'loyal')}return myMove()});
+      const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szBot(S,1,ctx.R,me.type||'loyal')}return myMove()}); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       ctx.hint('');
       // 상대는 내 이동을 보지 않고 고른다(몰래 동시에, 내 것부터). 둘 다 고르면 함께 움직인다
       ctx.picked(me.id);const m2=await mv(op.id,2,async()=>{await ctx.think(op.id,700+ctx.R()*900);return szBot(S,2,ctx.R,op.type)});ctx.picked(op.id);
@@ -11278,7 +11289,7 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k];
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
     // 온라인: 값은 자리 0 기준(이 기기 화면은 0=나라 fl만큼 바꿔 읽음). 판은 두 기기가 같은 공개 무작위로 만든다
@@ -11373,12 +11384,12 @@ LS.register({
       for(;;){
         if(ldFull(S)){ // 마지막 말을 놓지 않은 쪽의 외칠 기회
           const cw=1-lastBy;
-          if(await ctx.act((cw?op:me).id,'z'+bn,async()=>!!(cw===0?(ctx.auto?ldCall(S,'m',ctx.R):await lastAsk()):await think(()=>ldCall(S,lv,ctx.R))),{ok:v=>typeof v==='boolean'}))caller=cw;
+          if(await ctx.act((cw?op:me).id,'z'+bn,async()=>!!(cw===0?(ctx.auto?ldCall(S,mlv,ctx.R):await lastAsk()):await think(()=>ldCall(S,lv,ctx.R))),{ok:v=>typeof v==='boolean'}))caller=cw;
           break}
         // 놓을 칸 또는 -1('막혔다!' — 바로 앞에 상대가 놓았을 때만)
         const wh=ldStep(S).who,can=lastBy===1-wh;
         const mv=await ctx.act((wh?op:me).id,'m'+bn+'n'+S.cnt,async()=>{
-          const v=wh===0?(ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,'m',ctx.R)?{call:true}:{c:ldBot(S,'m',ctx.R,'calc')}):await myTurn(lastBy===1))
+          const v=wh===0?(ctx.auto?(await ctx.wait(150),lastBy===1&&ldCall(S,mlv,ctx.R)?{call:true}:{c:ldBot(S,mlv,ctx.R,me.type||'calc')}):await myTurn(lastBy===1))
             :await think(()=>lastBy===0&&ldCall(S,lv,ctx.R)?{call:true}:{c:ldBot(S,lv,ctx.R,op.type)});
           return v.call?-1:v.c},{ok:v=>v===-1?can:Number.isInteger(v)&&v>=0&&v<S.n*S.n&&ldLegal(S,v)});
         if(mv<0){caller=wh;break}
@@ -11604,7 +11615,7 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
       const p=S.turn;let i;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 점이 있는 칸을 누르면 돌을 놓습니다.'); // 나중에 둘 때 첫 차례 한 번
-        if(ctx.auto){draw();i=await ask(me.id,async()=>{await ctx.wait(150);return rvThink(S,'m',ctx.R)})}else i=await ask(me.id,myMove)}
+        if(ctx.auto){draw();i=await ask(me.id,async()=>{await ctx.wait(150);return rvThink(S,rvLevel(me.type),ctx.R)})}else i=await ask(me.id,myMove)} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{ctx.hint('');draw();i=await ask(op.id,()=>think(()=>rvThink(S,lv,ctx.R)))}
       const r=rvPlay(S,i);if(!r)continue;
       if(p===mine)myFlips+=r.f.length;

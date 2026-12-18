@@ -58,13 +58,24 @@ $('#lobby .hero').insertAdjacentHTML('afterend','<div class="acct"><span id="acT
 function ui(msg){$('#acTx').textContent=msg||(uid?`${CAST[0].name!=='나'?CAST[0].name+'님':'아이디 '+me} · 기록이 계정에 저장돼요`:'손님 · 기록이 이 기기에만 저장돼요');$('#acBtn').textContent=uid?'내 계정':'로그인 · 가입';$('#acAdm').hidden=!(uid&&uid===ADMIN)}
 
 // 바뀐 기록만 계정에 쓴다(15초마다·화면을 떠날 때). 같은 글이면 안 쓴다 → 무료 한도 아낌
-function push(){
-  const d=JSON.stringify(local());
-  if(!uid||d===sent||d.length>20000)return Promise.resolve();// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
+// 올리기 전에 서버 기록을 읽어 합친다(12-18 점검: 두 기기로 로그인하면 늦게 쓴 기기가 d를 통째로 덮어 기록이 줄었음). 못 읽으면 이번엔 안 씀(이 기기 기록은 남음)
+// 진행 중 저장(lastseat_surv)은 이 기기 것 그대로(끝낸 판이 서버 옛 저장으로 되살아나지 않게), 닉네임도 이 기기 것이 새것(바꾼 이름이 되돌아가지 않게). 겹쳐 불려도 차례로
+let pq=Promise.resolve();
+function push(){return pq=pq.then(push1,push1)}
+async function push1(){
+  const d0=JSON.stringify(local());
+  if(!uid||d0===sent||d0.length>20000)return;// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
+  const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
+  if(uid!==u)return;
+  let r={};try{const o=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};if(o&&typeof o==='object'&&!Array.isArray(o))r=o}catch(e){}
+  const L=local(),m=accMerge(L,r,PLAN.map(x=>x.id));m.lastseat_surv=L.lastseat_surv;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick;
+  for(const k of ACC_KEYS)put(k,m[k]);
+  const d=JSON.stringify(local());nw=!s.exists;
+  if(d.length>20000)return;
   // id: 관리자 회원 목록에 보일 로그인 아이디(규칙이 진짜 로그인 아이디와 같은지 검사). t는 게임을 열 때마다 첫 저장이 늘 쓰여 관리자 '최근 접속'이 된다
   // c 가입 시각: 계정 문서를 처음 만들 때만(규칙도 그때만 받음). merge라 앞서 쓴 c가 지워지지 않는다
   const V=firebase.firestore.FieldValue.serverTimestamp,w={d,...(ID_RE.test(me)?{id:me}:{}),t:V(),...(nw?{c:V()}:{})};
-  sent=d;return db.doc('saves/'+uid).set(w,{merge:true}).then(()=>{nw=false},()=>{sent=''});
+  sent=d;return db.doc('saves/'+u).set(w,{merge:true}).then(()=>{nw=false},()=>{sent=''});
 }
 // 로그인되면 계정 기록을 먼저 읽어 합친 뒤에만 올린다. 못 읽으면 덮어쓰지 않게 연결하지 않는다
 async function useAcc(u){
@@ -115,7 +126,7 @@ ${up?'<small>비밀번호는 잊으면 찾을 수 없어요. 구글 Firebase가 
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('#acBtn,#acAdm,[data-ac]');if(!t)return;const a=t.dataset.ac;
-  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261218a';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
+  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261218d';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
   if(t.id==='acBtn'){if(fa)open(uid?'me':'in');return}
   if(a==='in'||a==='up'||a==='del')return open(a);
   t.disabled=true;
@@ -124,7 +135,12 @@ document.addEventListener('click',async e=>{
     await push();uid='';try{await fa.signOut()}catch(x){}
     for(const k of ACC_KEYS)put(k,null);accName();closeDlg();lobby();
   }else if(a==='del2'){
-    const u=fa.currentUser,keep=uid;uid='';
+    // 아무것도 지우기 전에 최근 로그인인지 먼저 본다(12-18 점검: 계정 지우기가 recent-login으로 막혀도 순위는 이미 지워져 있었음)
+    // Firebase 문서는 '최근'을 몇 분인지 밝히지 않음(세션 쿠키 예시가 5분) → 지우는 데 걸리는 시간까지 넉넉히 4분 안으로 본다
+    const u=fa.currentUser;let at=NaN;try{at=Date.parse((await u.getIdTokenResult()).authTime)}catch(x){}
+    if(!Number.isFinite(at))at=Date.parse(u.metadata&&u.metadata.lastSignInTime);
+    if(!(Date.now()-at<240000))return openDlg('<h3>다시 로그인한 뒤 지워 주세요</h3><p class="mu">보안을 위해 로그아웃한 뒤 다시 로그인하고, 4분 안에 지워 주세요. 아직 아무것도 지우지 않았어요.</p><button class="btn" data-close>확인</button>');
+    const keep=uid;uid='';
     try{await db.doc('ranks/'+u.uid).delete().catch(()=>{});if(window.RANK)RANK.drop();await db.doc('saves/'+u.uid).delete();await u.delete();closeDlg()}
     catch(x){uid=keep;sent='';openDlg(`<h3>지금은 못 지웠어요</h3><p class="mu">${/recent-login/.test(x&&x.code)?'보안을 위해 로그아웃한 뒤 다시 로그인하고 지워 주세요.':'인터넷 연결을 확인하고 다시 해 주세요.'}</p><button class="btn" data-close>확인</button>`)}
   }

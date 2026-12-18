@@ -82,9 +82,9 @@ LS.register({
     end:'상자는 모두 6개예요. 끝에 보물 점수와 남은 칩을 더해 가장 많은 사람이 이겨요.'},
   rules:`<ol><li>상자 6개가 차례로 나옵니다. 상자 숫자가 보물 점수예요.</li>
 <li>모두 칩 15개로 시작해 <b>몰래</b> 입찰해요(0칩도 됨).</li>
-<li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요.</li>
+<li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요(나머지는 버림, 0칩을 낸 2등은 못 받아요).</li>
 <li>1등이 동점이면 아무도 못 가져가고 보물은 <b>다음 상자에 더해져요</b>.</li>
-<li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요(같으면 보물이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 02',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 02</div><div class="tt serif">눈치 경매</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'두 번째 게임을 소개하겠습니다.'},
     {art:`<div class="auction-strip big">${[7,4,11,5,9,3].map((v,i)=>`<div class="auction-bx" style="animation-delay:${i*80}ms">${BOX()}<b>+${v}</b></div>`).join('')}</div>`,
@@ -161,7 +161,7 @@ LS.register({
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
       // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p);
-      const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
+      const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,me)}:()=>ctx.input(res=>{ // 복사본을 넘기면 봇이 자기 자신을 '남'으로 셈(q!==p) → 판 안의 me 그대로(관전: 그 봇 성격 — 12-18 점검 17번)
         let b=Math.min(me.chips,Math.round(V*.5));
         bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
         const draw=()=>{bidBox.querySelector('.auction-v').textContent=b;const [m,p]=bidBox.querySelectorAll('.auction-pm');m.disabled=b<=0;p.disabled=b>=me.chips};

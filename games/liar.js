@@ -134,6 +134,7 @@ LS.register({
       const names=pick.map(i=>p.names[i]).join(', ');
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?`${names} — ${word()}`:`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,`정답입니다. ${p.kind==='K'?'범인은':'거짓말쟁이는'} ${names}입니다.`);
+      if(S.k+1>=N)over=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
       await ctx.wait(1700);list.classList.remove('liar-clear');
       S.k++;pick=[];ok1=[];
       if(S.k<N){lock=false;tick();draw();stageSay()}else{over=true;fin(true)}};

@@ -9,6 +9,7 @@ function rcNew(R,players){
   const S={R,n:players.length,pos:Array(RC_H).fill(0),at:Array(RC_H).fill(0),tick:0,turn:0,log:[],over:false};
   S.P=players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,back:[],pl:Array(RC_H).fill(0),mi:Array(RC_H).fill(0)}));
   S.turn=Math.floor(R()*S.n);
+  S.tb=shuffle([...Array(RC_H).keys()],R); // 같은 칸·같은 차례면 이 순서로(판마다 공개 무작위 — 온라인 기기도 같음). 예전엔 번호 작은 말이 앞이라 6번 말 꼴찌 23.5%·1번 12.5%(12-18 점검 16번)
   return S;
 }
 const rcCur=S=>S.P[S.turn];
@@ -19,8 +20,8 @@ function rcSetBack(S,p,back){
   while(b.length<2){const h=rcHorse(S);if(!b.includes(h))b.push(h)}
   p.back=b;
 }
-// 말 등수(앞선 칸, 같은 칸이면 먼저 도착한 말이 앞)
-const rcOrder=S=>[...Array(RC_H).keys()].sort((a,b)=>S.pos[b]-S.pos[a]||S.at[a]-S.at[b]||a-b);
+// 말 등수(앞선 칸, 같은 칸이면 먼저 도착한 말이 앞, 그것도 같으면 판마다 섞은 순서 S.tb)
+const rcOrder=S=>[...Array(RC_H).keys()].sort((a,b)=>S.pos[b]-S.pos[a]||S.at[a]-S.at[b]||S.tb[a]-S.tb[b]);
 const rcScore=(S,p)=>{const o=rcOrder(S);return p.back.reduce((s,h)=>s+RC_PTS[o.indexOf(h)],0)};
 // q가 말 h를 응원한다고 보이는 정도(공개된 기록으로 어림)
 const rcGuess=(q,h)=>q.pl[h]-q.mi[h]*1.5;
@@ -78,8 +79,8 @@ LS.register({
 <li>시작할 때 <b>응원할 말 2마리</b>를 몰래 정해요.</li>
 <li>내 차례에 아무 말 하나를 <b>+2칸</b>, 다른 말 하나를 <b>−1칸</b> 움직여요(0칸인 말은 그대로).</li>
 <li>누가 어떤 말을 밀고 끌었는지는 모두가 봐요. 응원한 말은 끝까지 비밀이에요.</li>
-<li>한 마리가 결승선에 닿으면 끝. 응원한 말이 <b>1등 +5, 2등 +2, 꼴찌 −3</b>. 같은 칸이면 먼저 온 말이 앞이에요.</li>
-<li>두 말의 점수 합이 가장 큰 사람이 1위예요.</li></ol>`,
+<li>한 마리가 결승선에 닿으면 끝. 응원한 말이 <b>1등 +5, 2등 +2, 꼴찌 −3</b>. 같은 칸이면 먼저 온 말이 앞, 그것도 같으면 판마다 정한 무작위 순서예요.</li>
+<li>두 말의 점수 합이 가장 큰 사람이 1위예요(같으면 두 말이 더 멀리 간 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 13',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 13</div><div class="tt serif">몰래 응원 경주</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="race-mini">${[5,8,3,6,1,4].map((v,h)=>`<div class="race-ml"><i style="width:${v/RC_LEN*100}%"></i>${rcTok(h)}</div>`).join('')}</div>`,

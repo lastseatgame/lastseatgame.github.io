@@ -564,7 +564,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261218b"></script>
+<script src="survival.js?v=20261218d"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -1112,7 +1112,7 @@ function holdOn(){if(PZ.on||!CUR||CUR.dead||CUR.net)return;PZ.on=true;PZ.since=D
 function holdWait(ms){const t0=Date.now(),p0=pz();return new Promise(r=>{const f=()=>{if(PZ.on)return void setTimeout(f,150);if(pz()===p0)return r(); // 멈춘 적 없으면 타이머 한 번 그대로(시계로 다시 재면 시험의 빨라진 타이머가 5배 느려짐 — 12-18 cards3 온라인 4분 초과)
   const rem=ms-(Date.now()-t0-(pz()-p0));rem>5?setTimeout(f,rem):r()};setTimeout(f,ms)})}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261218b';
+const GVER='20261218d';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1334,7 +1334,7 @@ function gameResult(g,P,res,talk,seed){
   const ids=P.map(p=>p.id),order=(Array.isArray(res.order)?res.order:[]).filter((id,i,a)=>ids.includes(id)&&a.indexOf(id)===i);
   for(const id of ids)if(!order.includes(id))order.push(id);
   const solo=P.length===1,pos=order.indexOf('me')+1,draw=!solo&&res.draw===true,win=solo?!!res.solved:!draw&&pos===1,sc=res.score||{},unit=esc(res.unit||'점');
-  saveG(g.id,solo?(win?1:2):pos);window.SND?.play(win?'win':'lose');LASTID=g.id;LASTSEED=Number.isInteger(seed)?seed:null;
+  saveG(g.id,win?1:Math.max(2,pos));window.SND?.play(win?'win':'lose');LASTID=g.id;LASTSEED=Number.isInteger(seed)?seed:null;
   REVIEW={lines:(Array.isArray(res.review)?res.review:[]).filter(x=>typeof x==='string').slice(0,40).map(x=>x.slice(0,80)),talk:talk?[...talk.querySelectorAll('.ln')].map(n=>n.cloneNode(true)):[]};
   $('#rview').hidden=!REVIEW.lines.length&&!REVIEW.talk.length;$('#retry').hidden=!(solo&&!win&&LASTSEED!=null);$('#rvrow').hidden=$('#rview').hidden&&$('#retry').hidden;if(window.RANK)RANK.add('g',win);
   const top=P.find(p=>p.id===order[0]);
@@ -1386,9 +1386,9 @@ document.addEventListener('keydown',e=>{
 $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
-<script src="account.js?v=20261218a"></script>
-<script src="online.js?v=20261218c"></script>
-<script src="rank.js?v=20261218a"></script>
+<script src="account.js?v=20261218d"></script>
+<script src="online.js?v=20261218d"></script>
+<script src="rank.js?v=20261218d"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>
 </html>

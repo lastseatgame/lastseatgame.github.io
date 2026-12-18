@@ -171,7 +171,7 @@ LS.register({
         let m;
         if(S.turn===1){
           if(!tip++&&!ctx.auto)await say(null,'빛나는 내 말을 누르면 빈 점으로 옮깁니다.'); // 첫 차례 한 번
-          m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(200);return umThink(S,'m',ctx.R)}return myMove()});myN++}
+          m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(200);return umThink(S,umLevel(me.type),ctx.R)}return myMove()});myN++} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{ctx.hint('');mv=new Set();can=-1;draw();m=await ask(op.id,()=>think(()=>umThink(S,lv,ctx.R)))}
         ctx.hint('');S=umNext(S,m);last=m;draw();await ctx.wait(250);
       }

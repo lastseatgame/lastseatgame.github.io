@@ -1,7 +1,7 @@
 (()=>{
 // CORE START — 떨이 경매 규칙(화면과 상관없음, sim/dutch.test.js가 이 구간을 읽는다)
 // 상자 5개(6명 이상이면 7개). 상자마다 보석 4개 중 1~3개만 보인다. 값이 1칩씩 내려가고 먼저 누른 사람이 그 값에 산다.
-// 보석은 판마다 다른 주머니(0~6 하나씩 + 폭탄 −16·왕보석 +20 각 0~3개, 화면에 공개)에서 하나씩 뽑는다.
+// 보석은 판마다 다른 주머니(0~6 하나씩 + 폭탄 −16·왕보석 +20 각 0~3개, 화면에 공개)에서 뽑고 도로 넣는다(같은 보석이 또 나올 수 있음 — 규칙 글도 12-18에 맞춤).
 // 12-07: 주머니가 늘 같으면 '기대값의 70%까지 기다리기'가 사람끼리 54%(3200판) → 판마다 바꾸고 폭을 키움, 상자 6→5·칩 20→32.
 // 8명이 5상자면 '기대값의 110%까지 사기'(운 몰아 받기)가 20.3%(3000판, 기준 18.8) → 6명 이상은 7상자(17.6%)
 const DU_ROUNDS=5,DU_ROUNDS_BIG=7,DU_START=32,DU_BOMB=-16,DU_CROWN=20,DU_MAXX=3;
@@ -10,8 +10,9 @@ const duBag=R=>{const nb=Math.floor(R()*(DU_MAXX+1)),nc=Math.floor(R()*(DU_MAXX+
 function duNew(R,players){const bag=duBag(R);
   return{R,round:0,rounds:duRounds(players.length),box:null,hist:[],bag,nb:bag.filter(x=>x===DU_BOMB).length,nc:bag.filter(x=>x===DU_CROWN).length,mean:bag.reduce((a,b)=>a+b,0)/bag.length,
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:DU_START,tre:0,won:0,paid:0}))}}
-function duBox(S){
-  const R=S.R,B=S.bag,t=Array.from({length:4},()=>B[Math.floor(R()*B.length)]),k=1+Math.floor(R()*3);
+// R: 상자 만들 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 만들어 친구 기기가 숨은 보석을 계산할 수 있었음)
+function duBox(S,R=S.R){
+  const B=S.bag,t=Array.from({length:4},()=>B[Math.floor(R()*B.length)]),k=1+Math.floor(R()*3);
   return duSet(S,t,shuffle([0,1,2,3],R).slice(0,k).sort((a,b)=>a-b));
 }
 // 상자 모양: 보석 t와 보이는 칸 show → 보이는 합·숨은 수·기대값·시작 값(온라인 남의 기기는 안 보이는 칸을 열 때까지 null로 둔다)
@@ -59,11 +60,11 @@ LS.register({
   desc:'값이 1칩씩 내려가는 상자. 먼저 누르면 사지만 속은 일부만 보여요.',
   goal:"남은 칩 + 보석 점수를 가장 많이",core:["상자 값이 1칩씩 내려가요. 먼저 \"산다\"를 누른 사람이 사요.","보석 4개 중 몇 개만 보여요. 판마다 폭탄·왕보석 수가 달라요.","싸게 사려고 기다리면 남이 먼저 사 가요."],
   rules:`<ol><li>상자 ${DU_ROUNDS}개(6명 이상이면 ${DU_ROUNDS_BIG}개)가 차례로 나와요. 상자마다 보석 4개가 들어 있고, 그중 1~3개만 보여요.</li>
-<li>보석은 이번 판 <b>주머니</b>에서 하나씩 뽑아요. 주머니엔 0~6 보석이 하나씩, 폭탄(<b>−${-DU_BOMB}</b>)과 왕보석(<b>+${DU_CROWN}</b>)이 0~${DU_MAXX}개씩 들어 있어요. 판마다 달라지고 화면 위에 나와요.</li>
+<li>보석은 이번 판 <b>주머니</b>에서 뽑고 <b>도로 넣어요</b>(같은 보석이 또 나올 수 있어요). 주머니엔 0~6 보석이 하나씩, 폭탄(<b>−${-DU_BOMB}</b>)과 왕보석(<b>+${DU_CROWN}</b>)이 0~${DU_MAXX}개씩 들어 있어요. 판마다 달라지고 화면 위에 나와요.</li>
 <li>값이 <b>1칩씩 내려가요</b>. 가장 먼저 <b>산다</b>를 누른 사람이 그 값에 상자를 사요.</li>
 <li>산 사람은 칩을 내고, 상자 속 보석 4개의 <b>합</b>을 점수로 받아요(마이너스일 수도 있어요).</li>
 <li>값이 1칩이 될 때까지 아무도 안 누르면 상자는 버려져요.</li>
-<li>모두 칩 ${DU_START}개로 시작해요. 끝나면 <b>남은 칩 + 보석 점수</b>가 가장 많은 사람이 1위.</li></ol>`,
+<li>모두 칩 ${DU_START}개로 시작해요. 끝나면 <b>남은 칩 + 보석 점수</b>가 가장 많은 사람이 1위(같으면 남은 칩이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 04',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 04</div><div class="tt serif">떨이 경매</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'네 번째 게임을 소개하겠습니다.'},
     {art:BOXV({t:[20,-16,3,5],show:[0,2]}),line:'상자마다 보석이 네 개 들어 있습니다. 그중 몇 개만 보입니다.',memo:`주머니는 판마다 다릅니다. 0~6 보석에 폭탄(−${-DU_BOMB})·왕보석(+${DU_CROWN})이 0~${DU_MAXX}개씩 섞입니다.`},
@@ -118,8 +119,8 @@ LS.register({
     await ctx.wait(1900);
     await line(null,`이번 판 주머니에는 폭탄 ${S.nb}개, 왕보석 ${S.nc}개가 섞여 있습니다.`);
     while(S.round<S.rounds){
-      // 상자는 심판 값으로: 보이는 보석만 먼저(안 보이는 칸 null), 다 열 때 전부. 그 전엔 방장 기기만 앎(시드로 만들면 친구가 계산할 수 있음)
-      const b0=duBox(S),k=S.round+1,pub=await ctx.act(null,'x'+k,()=>b0.t.map((v,i)=>b0.show.includes(i)?v:null),
+      // 상자는 심판 값으로: 보이는 보석만 먼저(안 보이는 칸 null), 다 열 때 전부. 그 전엔 방장 기기만 앎(ctx.hs로 만들어서 — 친구 기기는 ()=>0 가짜 상자를 공개 값으로 바꿈)
+      const k=S.round+1,b0=duBox(S,(await ctx.hs('bx'+k))||(()=>0)),pub=await ctx.act(null,'x'+k,()=>b0.t.map((v,i)=>b0.show.includes(i)?v:null),
         {ok:v=>Array.isArray(v)&&v.length===4&&v.every(x=>x===null||S.bag.includes(x))&&v.includes(null)&&v.some(x=>x!==null)});
       const b=duSet(S,pub.slice(),[0,1,2,3].filter(i=>pub[i]!==null));
       ctx.pill(`${k}/${S.rounds} 상자`);drawPs();bx.innerHTML=BOXV(b);drawPrice(b.start,b);note.textContent=`보이는 합 ${fmt(b.vis)} · 숨은 ${b.hid}개`;

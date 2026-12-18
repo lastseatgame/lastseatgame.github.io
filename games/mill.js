@@ -217,7 +217,7 @@ LS.register({
       let m;const p=S.turn;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 동그라미 빈 점을 눌러 말을 놓으십시오.'); // 첫 차례 한 번
-        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return mlThink(S,'m',ctx.R,1,seen)}return myMove()})}
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return mlThink(S,mlLevel(me.type),ctx.R,1,seen)}return myMove()})} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{
         ctx.hint('');can=new Set();mv=new Set();draw();
         m=await ask(op.id,()=>think(()=>mlThink(S,lv,ctx.R,1,seen)));

@@ -135,6 +135,7 @@ LS.register({
       bd.classList.toggle('magic-hot',S.k+1<N&&left<=10);
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?'다음 판으로':`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,S.k+1<N?'정답입니다. 다음 판은 빈칸이 더 많습니다.':'정답입니다!');
+      if(S.k+1>=N)over=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
       await ctx.wait(1600);bd.classList.remove('magic-clear');
       if(mgNext(S)){lock=false;warned=false;sel=holes()[0];tick();draw();ctx.say(null,`${S.k+1}단계, 목표 합은 ${stg().target}입니다.`)}
       else{over=true;fin(true)}

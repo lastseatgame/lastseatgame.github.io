@@ -161,7 +161,7 @@ LS.register({
         ctx.hint('선을 하나 누르세요. 칸을 닫으면 한 번 더 그어요.');
         const v=await ctx.input(res=>{open(true);bd.onclick=e=>{const t=e.target.closest('.dots-l');if(t&&mine&&!t.disabled){open(false);bd.onclick=null;res(+t.dataset.l)}}});
         ctx.hint('');return v;
-      }:async()=>{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);return dtBot(S,i===me?'calc':p.type)}, // 봇 생각 0.7~2초, 이어 줍기는 빠르게
+      }:async()=>{if(i===me)await ctx.wait(120);else await ctx.think(p.id,streak?350:undefined);return dtBot(S,p.type)}, // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번) · 봇 생각 0.7~2초, 이어 줍기는 빠르게
       {ok:v=>Number.isInteger(v)&&v>=0&&v<S.L&&S.line[v]<0});
       const safeBefore=dtSafe(S).length,takeBefore=dtTakes(S).length,got=dtMove(S,l);
       paint(l,got);drawSc();

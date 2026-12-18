@@ -301,13 +301,13 @@ LS.register({
     const n=S.P.length,cmp=(x,y)=>y.chips-x.chips||y.win-x.win,ix=await ctx.act(null,'rk',()=>ckRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
-    const pos=order.indexOf(me.id)+1,top=info(order[0]);
+    const pos=order.indexOf(me.id)+1,top=info(order[0]),dr=n===2&&!cmp(S.P[0],S.P[1]); // 1:1 칩·이긴 승부까지 같으면 무승부(12-18 점검 19번)
     ctx.turn(null,`${top.name} 1위`);
-    ctx.flash(S.P.length>2?`최종 ${pos}위`:pos===1?'최종 승리':'최종 패배',pos===1?'good':'bad',`남은 칩 ${me.chips}개`);
+    ctx.flash(S.P.length>2?`최종 ${pos}위`:dr?'무승부':pos===1?'최종 승리':'최종 패배',dr?'':pos===1?'good':'bad',`남은 칩 ${me.chips}개`);
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>done()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();

@@ -1,7 +1,7 @@
 // 전체 순위 「시즌 1」(대표 12-07 '추천대로'): 가입한 사람(아이디·비밀번호 로그인)만. 12-07 대표 '기존 기록도 순위에' → 계정 저장본의 예전 기록을 한 번 옮김(sim/rank-import.js)
 //  서버 칸 ranks/{uid}: nm 닉네임 · sp/sw 서바이벌 판/우승(공동 우승 포함) · gp/gw 연습장 판/1등(마지막 의자·재도전 퍼즐 포함) · t 쓴 시각
 //  규칙(firestore.rules)이 한 번에 판 +1·우승 +1, 30초에 한 번만 허락 → 끝난 판은 이 기기에 쌓아 두었다가 하나씩 올린다
-//  손님 판·온라인 판·서바이벌 속 미니게임·화면 시험(?auto)은 세지 않는다. ?rkfake = 파이어베이스 없이 가짜 순위(화면 시험)
+//  손님 판·서바이벌 속 미니게임·화면 시험(?auto)은 세지 않는다. 온라인 판은 센다(12-18 대표 '온라인판도 순위에 들어가게 하자' — 마지막 의자·일곱 밤은 online.js vEnd·s7End, 단독 게임·퍼즐 겨루기는 gameResult). ?rkfake = 파이어베이스 없이 가짜 순위(화면 시험)
 // CORE START — 화면과 상관없는 계산·검사(시험 sim/rank.test.js)
 const RK_TABS=[['sw','서바이벌 우승'],['sr','서바이벌 승률'],['gr','게임 승률']],RK_MIN={sr:3,gr:10},RK_TOP=50,RK_POOL=100,RK_GAP=31000;
 const rkInt=v=>Number.isInteger(v)&&v>=0&&v<=100000;
@@ -114,19 +114,23 @@ const col=id=>{let h=0;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;return C
 const INFO={sw:'서바이벌 우승 횟수 순서예요. 같으면 판을 적게 한 사람이 위예요.',sr:`서바이벌을 ${RK_MIN.sr}판 이상 한 사람의 우승 비율이에요.`,gr:`연습장 게임을 ${RK_MIN.gr}판 이상 한 사람의 1등 비율이에요(마지막 의자·퍼즐 포함).`};
 const line=(t,r)=>t==='sw'?[`우승 ${r.sw}`,`서바이벌 ${r.sp}판`]:t==='sr'?[r.sp?rkPct(r.sw/r.sp):'–',`우승 ${r.sw} · ${r.sp}판`]:[r.gp?rkPct(r.gw/r.gp):'–',`1등 ${r.gw} · ${r.gp}판`];
 const row=(t,r,me)=>{const[v,s]=line(t,r);return`<li class="rkr${me?' me':''}"><span class="no${r.rk&&r.rk<=3?' t'+r.rk:''}">${r.rk||'–'}</span>${mono({name:r.nm,c:col(r.id)})}<span class="nm"><b>${esc(r.nm)}${me?'<em>나</em>':''}</b><small>${s}</small></span><span class="v">${v}</span></li>`};
-let tab='sw',seq=0;const cache={};
+let tab='sw',seq=0;
+// 탭별 순위를 5분 동안 이 기기에 보관(12-18 점검: 새로 고침·다시 열기마다 최대 100건을 다시 읽었음). 이 기기 저장소도 바깥 입력이라 rkRow로 다시 검사
+const CK='lastseat_rank_c_',cGet=t=>{try{const o=JSON.parse(get(CK+t)||'null'),age=o&&Date.now()-o.at;
+  if(!o||!Array.isArray(o.rows)||o.rows.length>RK_POOL||!(age>=0&&age<=300000))return null;return{rows:rkSort(o.rows.map(r=>r&&rkRow(r.id,r)).filter(Boolean),t),at:o.at}}catch(e){return null}},
+  cDrop=t=>{try{localStorage.removeItem(CK+t)}catch(e){}};
 async function load(t){
   tab=t;const my=++seq;
   for(const b of document.querySelectorAll('[data-rk]'))b.setAttribute('aria-pressed',b.dataset.rk===t);
   $('#rkInfo').textContent=INFO[t];
-  const c=cache[t],fresh=c&&Date.now()-c.at<=300000; // 5분 안에 다시 보면 서버를 안 읽음(무료 하루 읽기 5만 건 — 한 번 열 때 최대 100건)
+  const c=cGet(t),fresh=!!c; // 5분 안에 다시 보면 서버를 안 읽음(무료 하루 읽기 5만 건 — 한 번 열 때 최대 100건)
   if(!fresh){$('#rkList').innerHTML='<li class="rkbox">순위를 불러오는 중…</li>';$('#rkMe').innerHTML=''}
   let rows,mine=null;const u=SRC.uid();
   try{
     await SRC.ready();
     // shortcut: 승률은 판 많은 100명 안에서만 셈, 가입자가 수백 명 넘으면 서버 계산(유료 요금제)으로
     rows=fresh?c.rows:rkSort(await SRC.top(t==='sw'?'sw':t==='sr'?'sp':'gp',t==='sw'?RK_TOP:RK_POOL),t);
-    if(!fresh)cache[t]={rows,at:Date.now()};
+    if(!fresh)put(CK+t,JSON.stringify({at:Date.now(),rows:rows.map(({id,nm,sp,sw,gp,gw})=>({id,nm,sp,sw,gp,gw}))}));
     if(u&&!rows.some(r=>r.id===u))mine=await SRC.mine(u).catch(()=>null);
   }catch(e){if(my===seq){$('#rkList').innerHTML='<li class="rkbox">순위를 불러오지 못했어요.<button class="btn ghost" type="button" data-rk="'+t+'">다시 불러오기</button></li>';$('#rkMe').innerHTML=''}return}
   if(my!==seq)return;
@@ -148,6 +152,6 @@ document.addEventListener('click',e=>{
   else if(t.id==='rkBack')lobby();
   else if(t.id==='rkAcc'){if(!t.dataset.ac){const b=document.querySelector('#acBtn');if(b)b.click()} // 12-18: 순위 화면에 그대로 둔 채 창만(손님은 data-ac=up → account.js가 가입 창)
     const w=setInterval(()=>{if(!$('#dlg').hidden)return;clearInterval(w);if(!$('#rank').hidden)load(tab)},300)} // 창을 닫으면 '내 기록'을 새로
-  else{if(t.closest('.rkbox'))delete cache[t.dataset.rk];load(t.dataset.rk)}
+  else{if(t.closest('.rkbox'))cDrop(t.dataset.rk);load(t.dataset.rk)}
 });
 })();

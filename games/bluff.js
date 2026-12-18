@@ -99,7 +99,7 @@ LS.register({
 <li>내 차례: <b>참가비 1칩</b>을 판돈에 내고, 카드 한 장을 엎어 내며 "<b>N 이상</b>"(3~9)이라고 말해요. 거짓말도 돼요.</li>
 <li>왼쪽 사람이 <b>믿으면</b> 카드는 끝까지 비밀이고, 그 사람이 나에게 칩을 줘요(${PAYTXT}).</li>
 <li><b>의심하면</b> 카드를 뒤집어요. 말이 맞으면 의심한 사람이 <b>2배</b>를 주고 판돈도 내 것. 거짓이면 내가 2배를 주고 판돈은 의심한 사람 것.</li>
-<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위. 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
+<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
   intro:{kick:'GAME 03',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 03</div><div class="tt serif">허세 카드</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="bluff-hand">${[2,5,7,9].map(v=>CARD(v)).join('')}</div><div class="tlb">칩 ${BL_START}개 · 카드 ${BL_HAND}장</div></div>`,

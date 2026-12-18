@@ -7,9 +7,11 @@
 // CORE START — 화면과 상관없는 규칙·검사(시험 sim/online.test.js가 index.html·account.js CORE와 이어 붙여 읽는다)
 // 방 코드: 헷갈리는 글자(0 O 1 I L 2 Z 5 S 6 8 B) 뺀 24자 중 4자
 const OL_CH='ACDEFGHJKMNPQRTUVWXY3479',OL_MAX=8,OL_T=20;
-// 하트비트 5초마다 · 판 중 15초 끊기면 방장이 나간 것(대기실은 2분까지 기다림) · 빈 방 찾기는 2분, 방 목록은 1분 안에 살아 있던 방만 · 마감 뒤 1.2초 기다림 · 공개 5.5초 · 탈락 창 7초
+// 하트비트 15초마다(12-18 점검: 5초면 잊고 둔 방 하나가 하루 1만 7천 번 씀) · 판 중 45초 끊기면 방장이 나간 것(대기실은 2분까지 기다림) · 빈 방 찾기는 2분, 방 목록은 1분 안에 살아 있던 방만 · 마감 뒤 1.2초 기다림 · 공개 5.5초 · 탈락 창 7초
 // 판 중 참가자 문서가 없어져도(새로 고침·방을 나감) 20초는 그 자리를 봇으로 안 바꿈 — 다시 들어오면 이어서(12-18 점검)
-const OL_HB=5000,OL_GONE=15000,OL_LIVE=120000,OL_LIST=60000,OL_GRACE=1200,OL_SHOW=5500,OL_ELIM=7000,OL_REJ=20000;
+// 방장 혼자 대기실·결과 화면에 10분이면 방을 닫음(잊은 방 쓰기 ≈ 40번) · 방 목록 자동 새로 고침은 2분마다(온라인 칸이 화면에 보일 때만)
+const OL_IDLE=600000,OL_AR=120000;
+const OL_HB=15000,OL_GONE=45000,OL_LIVE=120000,OL_LIST=60000,OL_GRACE=1200,OL_SHOW=5500,OL_ELIM=7000,OL_REJ=20000;
 // 사람 자리 색: 금색(방장, 나와 같음) + 방 코드로 섞은 봇 색 순서. 판에는 사람 색과 겹치는 봇이 빠지고 나머지가 앉는다
 // → 8자리가 늘 서로 다른 8색, 대기실 색 = 판 색(12-07 비슷한 색 정리)
 function olCols(code){let h=0;for(const ch of String(code))h=(h*31+ch.charCodeAt(0))>>>0;return['#ecd29a',...shuffle(BOTS.map(b=>b.c),rng(h))]}
@@ -285,7 +287,13 @@ const FAKE=/[?&]olfake\b/.test(location.search),FB=/[?&]fb\b/.test(location.sear
 if(!FAKE&&!FB&&!/github\.io$/.test(location.hostname))return;
 const F=FAKE?{room:null,p:{},k:{}}:null;// 가짜 저장소(화면 시험)
 let db=null,U='',C=null,busy=false;// C = 지금 들어간 방
-const now=()=>Date.now()+(C&&C.skew||0);// 서버 시각 어림(기기 시계 차이 보정)
+const now=()=>Date.now()+(C&&C.skew||0);
+// 다시 들어오기 열쇠(방 코드별): 단독 게임 판에서 내가 낸 값 ls_pxm_{코드}_{시드} · 일곱 밤 내 열쇠 ls_s7k_{코드}
+//  12-18 점검: 탭(sessionStorage)에만 두어 카톡으로 다시 열면(새 탭) 판이 어긋나 튕기거나 숨은 방패를 못 풀었음 → 이 기기 저장소. 다른 방 것은 들어갈 때, 전부는 방을 나갈 때 지움
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+function olKeys(keep){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(/^ls_(pxm|s7k)_/.test(k)&&!(keep&&(k==='ls_s7k_'+keep||k.startsWith('ls_pxm_'+keep+'_'))))localStorage.removeItem(k)}}catch(e){}}
+// 온라인 판 기록은 한 판에 한 번(다시 그리기·새로 고침·새 탭에도): 마지막으로 센 판의 열쇠를 이 기기에 둠
+function olBook(k){if(lsGet('ls_olbk')===k)return false;lsSet('ls_olbk',k);return true}// 서버 시각 어림(기기 시계 차이 보정)
 const SV=()=>firebase.firestore.FieldValue.serverTimestamp(),ms=t=>t&&t.toMillis?t.toMillis():NaN;
 const rref=code=>db.doc('rooms/'+code),sub=(c,id)=>rref(C.code).collection(c).doc(id||U);
 const warn=e=>console.warn('online',e&&e.code||e);
@@ -456,7 +464,7 @@ function enter(code,host,ts0){
     if(host)C.un.push(r.collection('k').onSnapshot(q=>{const o={};q.forEach(x=>o[x.id]=x.data());kData(o)},warn));
     // 방장이 나를 내보내면 b/{내 uid}가 생긴다(이 방이 생긴 뒤 기록만) → 로비로
     else C.un.push(r.collection('b').doc(U).onSnapshot(s=>{if(s.exists&&!(ms(s.data({serverTimestamps:'estimate'}).t)<C.ts0))leave('방장이 이 방에서 내보냈어요.')},warn));}
-  C.iv=setInterval(tick,250);wake(true);
+  olKeys(code);C.iv=setInterval(tick,250);wake(true);
   msg('');roomView();show('room');
 }
 async function make(pub){
@@ -496,18 +504,18 @@ async function auto(){
   msg('빈 방을 찾는 중…');await conn();
   if(FAKE)return make(true);
   // 하트비트 한 칸 조건만(복합 색인 필요 없음). 대기·공개·자리는 받아서 거른다
-  const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIVE)).limit(30).get();
+  const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIVE)).orderBy('hb','desc').limit(30).get();// 12-18 점검: 정렬 없으면 오래된 30개만 왔음
   const id=olPickRoom(q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb),...roomG(d)}}),Date.now());
   return id?join(id):make(true);
 }
 // 열린 방 목록(최대 20개, 한 쪽에 5개): 방 이름은 방장 닉네임(p/{방장}에서 읽고 검사)
 let LR=[],LP=0,ON=0;const OL_PG=5,NMC={};// NMC: 방장 이름(방 코드/방장별) — 1분마다 다시 불러도 이름은 한 번만 읽는다
 async function list(quiet){
-  if(!quiet)msg('방 목록을 불러오는 중…');await conn();
+  olAt=Date.now();if(!quiet)msg('방 목록을 불러오는 중…');await conn();
   let rows;
   if(FAKE){rows=(F.list||[]).slice(0,20).map(r=>({...roomG({st:'wait',...r}),...r}));ON=olOnline(rows.map(r=>({hb:Date.now(),...r})),Date.now())}// 화면 시험이 넣은 가짜 방
   else{
-    const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIST)).limit(30).get();
+    const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIST)).orderBy('hb','desc').limit(30).get();
     const all=q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb),host:d.host,...roomG(d)}});
     rows=olOpenRooms(all,Date.now(),OL_LIST).slice(0,20);ON=olOnline(all,Date.now());
     await Promise.all(rows.map(async r=>{r.nm='';if(typeof r.host!=='string'||!OL_ID.test(r.host))return;const k=r.id+'/'+r.host;if(k in NMC)return r.nm=NMC[k];
@@ -515,9 +523,14 @@ async function list(quiet){
   }
   msg('');LR=rows;if(!quiet)LP=0;drawList();
 }
-// 살아 있는 로비: 로비를 보고 있으면 1분마다 목록·인원을 다시 부른다. 아무것도 안 누르면 10번(10분)까지만(켜 두고 떠난 화면이 계속 읽지 않게)
-let olAR=0;for(const t of['pointerdown','keydown'])addEventListener(t,()=>{olAR=0},true);
-setInterval(()=>{if(!busy&&!C&&!$('#lobby').hidden&&!document.hidden&&olAR++<10)list(true).catch(warn)},OL_LIST);
+// 살아 있는 로비: 온라인 칸이 화면에 보이면 목록·인원을 불러오고, 보이는 동안 2분마다 다시. 온라인 칸을 누르지 않으면 10번(20분)까지만
+//  (12-18 점검: 아무 데나 눌러도 10번 제한이 0으로 돌아가고, 칸이 안 보여도 1분마다 읽었음 — 서버 읽기 줄이기)
+let OLV=false,olAt=0,olAR=0;
+const olFail=e=>{warn(e);msg('');$('#olList').innerHTML='<p class="olnone">목록을 불러오지 못했어요. 새로고침을 눌러 주세요.</p>'};
+function olAuto(){if(busy||C||$('#lobby').hidden||document.hidden||!OLV||olAR>=10||Date.now()-olAt<OL_AR-1000)return;olAR++;list(true).catch(olFail)}
+for(const t of['pointerdown','keydown'])addEventListener(t,e=>{if(e.target&&e.target.closest&&e.target.closest('#lobby .olb'))olAR=0},true);
+if(window.IntersectionObserver)new IntersectionObserver(es=>{OLV=es.some(x=>x.isIntersecting);olAuto()}).observe($('#lobby .olb'));else OLV=true;
+setInterval(olAuto,15000);document.addEventListener('visibilitychange',olAuto);
 function drawList(){
   // 숫자는 온라인 방 안에 있는 사람만(로비·혼자 하는 사람은 못 셈) → 글도 그 뜻대로(12-18 대표 '온라인 인원이 정확하지 않다')
   const k=LR.length,w=$('#olWait'),l=$('#olLive');w.hidden=!k;w.textContent=k+'방 대기 중';
@@ -564,9 +577,10 @@ async function lock(pw){
 let WL=null;
 function wake(on){try{if(!on){if(WL)WL.release().catch(()=>{});WL=null;return}
   if(!WL&&navigator.wakeLock&&!document.hidden)navigator.wakeLock.request('screen').then(l=>{if(!C){l.release().catch(()=>{});return}WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})},()=>{})}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(C&&!document.hidden)wake(true)});
+// 다시 보인 시각(서버 시각 어림): 잠금 화면에서 돌아온 직후엔 새 스냅샷 전이라 C.hb가 옛 값 → 간격은 이 시각부터 잰다(12-18 점검: 20초 잠갔다 켜면 친구가 쫓겨났음)
+document.addEventListener('visibilitychange',()=>{if(C&&!document.hidden){C.vis=now();wake(true)}});
 function leave(t){netBar(false);band('olHw','');wake(false);
-  if(!C)return;const c=C;C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());bye(c);if(c.px){stopGame();try{sessionStorage.removeItem(c.px.mk)}catch(e){}}
+  if(!C)return;const c=C;C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());bye(c);if(c.px)stopGame();olKeys(null);
   if(IX)closeIntro(false);
   clearTimers();phase='idle';const a=$('#again');a.textContent='다시 하기';a.disabled=false;
   try{history.replaceState(null,'',location.pathname+(FAKE?'?olfake':FB?'?fb':''))}catch(e){}
@@ -602,10 +616,14 @@ function pData(raw){
 function kData(raw){if(!C)return;const KD={};for(const[id,d]of Object.entries(raw||{}))if(OL_ID.test(id)){const v=olK(d);if(v)KD[id]=v}C.KD=KD;if(C.px)pxFeed(C.px,KD);if(C.S7)s7Feed()}
 function tick(){
   if(!C)return;const n=now();
-  // 방장 신호가 끊김: 판 중엔 15초면 나감, 대기실은 방장이 링크 보내러 잠깐 나가도 2분까지 띠를 띄우고 기다림(12-18 점검: 15초면 쫓겨났음)
-  if(!C.host&&C.hb){const gap=n-C.hb,wt=C.room&&C.room.st==='wait';if(gap>(wt?OL_LIVE:OL_GONE))return leave('방장이 나갔어요.');
+  // 방장 신호가 끊김: 판 중엔 45초면 나감, 대기실은 방장이 링크 보내러 잠깐 나가도 2분까지 띠를 띄우고 기다림(12-18 점검: 15초면 쫓겨났음)
+  // 화면이 꺼져 있는 동안은 재지 않음(백그라운드 탭은 타이머가 1분에 한 번이라 잘못 잴 수 있음)
+  if(!C.host&&C.hb&&!document.hidden){const gap=n-Math.max(C.hb,C.vis||0),wt=C.room&&C.room.st==='wait';if(gap>(wt?OL_LIVE:OL_GONE))return leave('방장이 나갔어요.');
     band('olHw',wt&&gap>OL_GONE?'방장 연결을 기다리는 중… 방장 화면이 다시 켜지면 이어져요.':'')}
   if(C.host){
+    // 잊은 방: 다른 사람 없이 대기실·결과 화면에 OL_IDLE 넘게 있으면 닫고 로비로(하트비트 쓰기가 계속 쌓이지 않게)
+    const al=!Object.keys(C.PD).some(id=>id!==U)&&C.room&&(C.room.st!=='play'||!!C.px&&!!C.px.fin&&!C.sv7);
+    if(!al)C.al=0;else if(!C.al)C.al=Date.now();else if(Date.now()-C.al>OL_IDLE)return leave('혼자 10분 동안 아무도 없어서 방을 닫았어요.');
     if(C.H&&C.H.ph!=='end'&&olTick(C.H,n,C.PD,C.KD)){const g=olPub(C.H);if(g.length<=20000)hw(C.H.ph==='end'?{st:'end',g}:{g})}
     else if(C.px){const X=C.px;// 사람 자리가 나가고 OL_REJ 안에 안 돌아오거나(새로 고침은 그대로) OL_PT 넘게 안 정하면 그 자리는 봇이 맡는다(일곱 밤 메인 게임은 30초 — 여덟 명이 한 사람을 2분씩 기다리지 않게)
       const gone=u=>{if(C.PD[u]){delete C.gn[u];return false}return Date.now()-(C.gn[u]??(C.gn[u]=Date.now()))>OL_REJ};
@@ -727,7 +745,7 @@ function vTick(){
     if(lock)S.lock[p.id]=1;else delete S.lock[p.id];
     const thk=!lock&&!p.hu&&(b!=null&&n>=b-800||V.ln.some((l,i)=>l.id===p.id&&!C.said.has(i)&&n>=l.at-900));
     const e=$('#s-'+p.id);e.classList.toggle('done',lock);e.classList.toggle('think',thk);
-    if(C.hus.has(p.id)){if(d&&d.r===V.rk&&d.d)C.miss.delete(p.id);vSt(e,olSt(V,p,d,C.miss.has(p.id)||p.id===C.hostId&&C.hb&&n-C.hb>OL_HB*2))}
+    if(C.hus.has(p.id)){if(d&&d.r===V.rk&&d.d)C.miss.delete(p.id);vSt(e,olSt(V,p,d,C.miss.has(p.id)||p.id===C.hostId&&C.hb&&n-Math.max(C.hb,C.vis||0)>OL_HB*2))}
   }
   if(V.ph==='talk')tleft=Math.max(0,Math.min(OL_T,Math.ceil((V.dl-1000-n)/1000)));
   renderTop();
@@ -759,6 +777,8 @@ function vEnd(V){
   if(C.ended===V.rk)return;C.ended=V.rk;
   closeDlg();hideCard();clearTimers();phase='idle';S.P=V.P;$('#rvrow').hidden=true;// 판 기록 보기는 앞 판(단독 게임) 것이라 숨김
   const rk=V.rank,me=byId(S,'me'),pos=rk.indexOf('me')+1,top=byId(S,rk[0]);
+  // 12-18 대표 '온라인판도 순위에 들어가게 하자': 판에 낀 사람이면 혼자 하기 result()(index.html)와 같게 내 기록·전체 순위(친구끼리 판 수를 늘릴 수 있는 점은 대표가 받아들임)
+  if(pos&&olBook(C.code+':c'+V.rk+':'+rk.join())){const rec=loadRec();rec.plays++;if(pos===1)rec.wins++;if(!rec.best||pos<rec.best)rec.best=pos;saveRec(rec);if(window.RANK)RANK.add('g',pos===1)}
   $('#rk').innerHTML=pos===1?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">WINNER</div><div class="w serif" style="margin-top:6px">LAST SEAT</div><div class="mu" style="margin-top:8px">마지막 의자의 주인은, 당신입니다.</div>`:
     `<div class="kick">GAME OVER</div>${pos?`<div class="r serif">${pos}위</div>`:''}<div class="mu">${esc(jo(top.name,'이','가'))} 마지막 의자에 앉았습니다.</div>`;
   $('#final').innerHTML=rk.map((id,i)=>{const p=byId(S,id);return`<div class="row">${i+1}. ${mono(p)}<span class="n">${esc(p.name)}</span>${i===0?'<b style="color:var(--gold2)">우승</b>':''}</div>`}).join('');
@@ -779,8 +799,8 @@ function pxApply(X){
     // 다시 들어옴(새로 고침)은 판을 처음부터 다시 둬서 따라잡는다. 앞 기록이 잘렸으면(OL_PL개 넘게 진행) 못 함
     if(!C.host&&X.L0>0)return leave('판이 많이 진행돼서 다시 들어갈 수 없어요. 다음 판부터 함께해요.');
     noIntro();
-    // mine = 이 기기에서 정해 보낸 값(이 탭 sessionStorage): 다시 들어오면 같은 값을 다시 내서 방장 기록과 어긋나지 않게(열쇠 ky 포함)
-    const mk='ls_pxm_'+C.code+'_'+X.sd,mine=(()=>{try{const o=JSON.parse(sessionStorage.getItem(mk));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
+    // mine = 이 기기에서 정해 보낸 값(이 기기 저장소, 방 코드·시드별): 다시 들어오면 같은 값을 다시 내서 방장 기록과 어긋나지 않게(열쇠 ky 포함)
+    const mk='ls_pxm_'+C.code+'_'+X.sd,mine=(()=>{try{const o=JSON.parse(lsGet(mk));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
     const cols=olCols(C.code);C.pxq={p:[],k:[]};
     R=C.px={pg:X.pg,sd:X.sd,P:X.P,me:ref?-1:me,ref,host:C.host,got:{},w:[],cv:new Set(X.cv),L:[],hold:{},inb:{},dirty:false,mk,mine,ky:pxKyOk(mine.ky)?mine.ky:pxKey()};
     const P=X.P.map((s,i)=>{if(s.u===U||ref&&i===0)return{id:'me',name:s.nm,c:cols[i],type:null,me:true};
@@ -793,10 +813,12 @@ function pxApply(X){
   if(C.host)return;
   X.cv.forEach(i=>R.cv.add(i));
   for(const[k,i,v]of X.L){const g=R.got[k]||(R.got[k]={});
-    if(!(i in g))g[i]=v;else if(i===R.me&&JSON.stringify(g[i])!==JSON.stringify(v))return pxBad();}// 내가 낸 값과 다르면 판이 어긋난 것
+    if(!(i in g))g[i]=v;else if(i===R.me&&JSON.stringify(g[i])!==JSON.stringify(v))return R.cv.has(i)?pxRe(R):pxBad();}// 내가 낸 값과 다르면 판이 어긋난 것(내 자리가 이미 봇이면 다시 맞춤)
   pxWake(R);
 }
 const pxBad=()=>leave('게임 기록이 맞지 않아 방에서 나왔어요.');
+// 12-18 점검: 시간 초과 경합(방장이 봇으로 정한 값 ≠ 내 늦은 값)으로 일곱 밤 방 전체에서 나갔음 → 이 판만 처음부터 다시 둔다(내 자리는 cv라 모든 값이 방장 기록에서 옴)
+function pxRe(R){if(C?.px!==R)return;lsSet(R.mk,null);C.px=null;stopGame();if(C.room)roomData(C.room)}
 // 방장: 정해진 값을 공개 줄에(숨긴 값은 see가 남의 사람 자리일 때만 — 아니면 방장 기기에만 둔다). see 값은 그 사람 열쇠로 잠가서
 function pxPut(R,w,v){if(!pxShow(w.a,R.P,U))return;
   if(w.a.hide){const kp=R.kp&&R.kp[w.a.see];if(kp)kp.then(K=>{if(C?.px!==R)return;pxAdd(R,w.k,w.i,pxLock(K,w.k,v),false);R.dirty=true});return}
@@ -838,7 +860,7 @@ function pxFeed(R,D){
     for(const[k,v]of pxIn(D[s.u].m,R.sd))if(!(R.got[k]&&i in R.got[k]))q[k]=v});
   pxWake(R);
 }
-function pxSave(R,k,v){R.mine[k]=v;try{sessionStorage.setItem(R.mk,JSON.stringify(R.mine))}catch(e){}}
+function pxSave(R,k,v){R.mine[k]=v;if(C?.px===R&&!R.fin)lsSet(R.mk,JSON.stringify(R.mine))}
 // 남의 기기: 내 값 보내기. 공개 값은 p, 몰래 고른 값은 k(본인·방장만 읽음). 앞 값이 덜 읽혔을 수 있어 끝 4개까지 같이
 function pxSend(R,k,v,sec){
   const q=C.pxq[sec?'k':'p'];q.push([k,v]);if(q.length>4)q.shift();const m=pxOut(R.sd,q);
@@ -867,7 +889,7 @@ function pxEnd(R,ctx,res){
     gameResult(GAMES[R.pg],P,{order:pxRank(rs,R.sd).map(i=>P[i].id),score:Object.fromEntries(P.map((p,i)=>[p.id,rs[i][1]])),unit:'초',
       draw:!rs.some(r=>r[0]),note:'아무도 시간 안에 못 풀었어요.',mine:res.mine,review:res.review},ctx.talk,R.sd);pxAfter(R)});
 }
-function pxAfter(R){if(C?.px!==R)return;const a=$('#again');a.textContent=C.host?'한 판 더':'방장을 기다리는 중';a.disabled=!C.host}
+function pxAfter(R){if(C?.px!==R)return;R.fin=1;lsSet(R.mk,null);const a=$('#again');a.textContent=C.host?'한 판 더':'방장을 기다리는 중';a.disabled=!C.host}
 
 // ── 일곱 밤 온라인(12-18 1단계): 방장 기기가 심판(s7Run — 단계마다 g를 쓰고 사람 자리에 묻는다), 모두 g를 받아 #ol7 화면을 그린다(s7Apply) ──
 // 1단계: 밤(지목·벼랑 끝)·결승·셋 남은 나눠 앉기는 방장 기기가 봇 판단·계산으로 정하고 결과만 보여 준다(2·3단계에서 사람 손으로)
@@ -893,11 +915,11 @@ function s7Ask(c,k,w,o,sec,ms){const K=c.S7;if(!w.length)return Promise.resolve(
   return new Promise((res,rej)=>{K.qr=()=>{if(C!==c){K.qr=null;return rej(S7X)}const q=K.q;if(!q.w.every(i=>i in K.ans)&&now()<q.dl+OL_GRACE)return;K.qr=null;K.q=null;res(K.ans)};s7Feed()})}
 // 방장: 참가자 문서 m에서 이번 질문 답과 열쇠를 받는다(몰래 묻는 질문은 k 문서 답만)
 function s7Feed(){const K=C&&C.S7;if(!K)return;
-  K.S.forEach((s,i)=>{if(!s.u||s.u===U)return;for(const D of[C.PD,C.KD]){const d=D[s.u],a=d&&d.m&&olSvA(d.m);if(!a)continue;if(a.ky&&D===C.KD)K.keys[i]=a.ky;
+  K.S.forEach((s,i)=>{if(!s.u||s.u===U)return;for(const D of[C.PD,C.KD]){const d=D[s.u],a=d&&d.m&&olSvA(d.m);if(!a)continue;if(a.ky&&D===C.KD&&K.keys[i]!==a.ky){K.keys[i]=a.ky;if(K.ih&&K.st.idol&&!K.rk){K.ih=s7Ih(K,K.st.idol,K.ih.d);try{s7Send(C)}catch(e){}}}
     const q=K.q;if(q&&a.i===q.i&&q.w.includes(i)&&!(i in K.ans)&&(D===C.KD)===!!q.s&&olSvOk(q,a.v)&&!(q.k==='vote'&&a.v===i))K.ans[i]=a.v}});
   if(K.qr)K.qr()}
 // 숨은 방패 알림: 사람 자리마다 그 사람 열쇠로 1(받음)/0을 잠가서(길이가 같아 g로는 누가 받았는지 모름). 열쇠가 아직 없는 사람은 못 받음(shortcut)
-function s7Ih(K,who){const v={};K.S.forEach((s,i)=>{if(s.u&&s.u!==U&&K.keys[i])v[i]=pxLock(K.keys[i],'svi'+K.st.day,K.ids[i]===who?1:0)});return{d:K.st.day,v}}
+function s7Ih(K,who,d=K.st.day){const v={};K.S.forEach((s,i)=>{if(s.u&&s.u!==U&&K.keys[i])v[i]=pxLock(K.keys[i],'svi'+d,K.ids[i]===who?1:0)});return{d,v}}
 // 게임 고르기(혼자 하기 pool과 같은 배치표 SV_SET): 메인은 온라인 판이 되는 게임만, 밤·결승은 봇끼리 계산(sim)이 되는 게임
 // 배치표(SV_SET)에서 지금 인원에 맞고 이번 판에 아직 안 나온 게임을 섞어서(혼자 하기 pool과 같음). 메인·벼랑 끝·결승은 온라인 판이 되고 봇끼리 계산도 되는 것, 재도전은 혼자 푸는 퍼즐
 const s7Ok=(g,n,pz)=>!!GAMES[g]&&n>=pxRg(g)[0]&&n<=pxRg(g)[1]&&(pz||OL_PX.includes(g)&&!pxRc(g)&&typeof GAMES[g].sim==='function');
@@ -1048,7 +1070,7 @@ async function s7Run(c){
   svOut(st,lo);K.rk=[seat(ch),...st.outs.slice().reverse().map(seat)];K.ph='end';s7Send(c);
 }
 // 일곱 밤 안의 메인 게임 판이 끝남: 방장은 순위를 흐름으로 넘기고, 친구는 방장이 결과를 알릴 때까지 판 화면 그대로
-function s7PxEnd(R,res){if(C?.px!==R)return;const K=C.S7;if(K&&K.pxEnd){const f=K.pxEnd;K.pxEnd=null;f(res||{})}}
+function s7PxEnd(R,res){if(C?.px!==R)return;R.fin=1;lsSet(R.mk,null);const K=C.S7;if(K&&K.pxEnd){const f=K.pxEnd;K.pxEnd=null;f(res||{})}}
 
 // ── 모두: g를 받아 그리기 ──
 const s7Me=Y=>Y.S.findIndex(s=>s.u===U);
@@ -1058,7 +1080,7 @@ function s7Mine(Y){if(!Y.id)return false;if(C.host)return!!C.S7&&C.S7.st.idol===
 function s7Out(i,v,sec){if(sec){const m=JSON.stringify(['sv',i,v,C.s7k]);if(FAKE)F.nw=(F.nw||0)+1,F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn)}else my({m:JSON.stringify(['sv',i,v])})}
 function s7Apply(Y){
   C.Y=Y;C.sv7=true;const me=s7Me(Y);
-  if(!C.host&&me>=0&&!C.s7k){const kk='ls_s7k_'+C.code;try{C.s7k=sessionStorage.getItem(kk)}catch(e){}if(!pxKyOk(C.s7k)){C.s7k=pxKey();try{sessionStorage.setItem(kk,C.s7k)}catch(e){}}s7Out(0,null,1)}// 판 시작: 내 열쇠를 k로 한 번(숨은 방패 알림을 풀 때 씀)
+  if(!C.host&&me>=0&&!C.s7k){const kk='ls_s7k_'+C.code;C.s7k=lsGet(kk);if(!pxKyOk(C.s7k)){C.s7k=pxKey();lsSet(kk,C.s7k)}s7Out(0,null,1)}// 판 시작: 내 열쇠를 k로 한 번(숨은 방패 알림을 풀 때 씀)
   if(C.s7rr){if(Y.q&&Y.q.i===C.s7rr)return;C.s7rr=0;stopGame()}// 재도전 퍼즐 푸는 중: 마감 전엔 판 화면 그대로
   // 새로 고침으로 돌아왔는데 그 판 앞 기록이 잘렸으면(L0>0) 따라잡을 수 없으니 방에서 나가지 말고 그 판만 구경(내 자리는 방장 쪽에서 30초 뒤 봇)
   const inPx=!!Y.px&&Y.px.P.some(s=>s.u===U)&&(C.host||!Y.px.L0||!!C.px&&C.px.sd===Y.px.sd);
@@ -1147,10 +1169,14 @@ ${ok(r.gh)?`<div class="sv-ghost">빈 의자 표 → ${M(r.gh)}<b>${N(r.gh)}</b>
 ${g.length?`<div class="rows">${g.map((x,k)=>`<div class="row">${k+1}판<span class="n">${x?esc(s7T(x)):'동전'}</span><b class="sv-g">${ok(w[k])?N(w[k]):'비김'}</b></div>`).join('')}</div>`:`<div class="sv-cur mu">${ok(r.fav)?`<b>${N(r.fav)}</b> 님이 첫 판 보드를 고르고, 끝까지 비기면 우승합니다.`:''}</div>`}`)}
   else closeDlg();
 }
+// 혼자 하기 일곱 밤 기록(survival.js book())과 같은 칸·같은 셈: p 판 · w 우승 · c 공동 우승 · b 가장 좋은 등수(우승이면 1)
+function s7Rec(won,co,pos){let r={};try{r=JSON.parse(lsGet('lastseat_surv_rec')||'{}')||{}}catch(e){}const ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;
+  r={p:ok(r.p)?r.p:0,w:ok(r.w)?r.w:0,c:ok(r.c)?r.c:0,b:ok(r.b)&&r.b<=8?r.b:0};r.p++;if(won)co?r.c++:r.w++;const best=won?1:pos;if(!r.b||best<r.b)r.b=best;lsSet('lastseat_surv_rec',JSON.stringify(r))}
 function s7End(Y){
   const key='e'+Y.rk.join();if(C.ended===key)return;C.ended=key;
   closeDlg();hideCard();clearTimers();phase='idle';$('#rvrow').hidden=true;
-  const me=s7Me(Y),pos=Y.rk.indexOf(me)+1,win=Y.co?pos>=1&&pos<=3:pos===1,top1=Y.rk[0];
+  const me=s7Me(Y),pos=Y.rk.indexOf(me)+1,win=Y.co?pos>=1&&pos<=3:pos===1,top1=Y.rk[0];lsSet('ls_s7k_'+C.code,null);
+  if(pos&&olBook(C.code+':e'+Y.rk.join()+':'+Y.ps.map(p=>p[0]).join())){s7Rec(win,!!Y.co,pos);if(window.RANK)RANK.add('s',win)}
   $('#rk').innerHTML=win?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">${Y.co?'JOINT WINNERS':'WINNER'}</div><div class="w serif" style="margin-top:6px">LAST SEAT</div><div class="mu" style="margin-top:8px">${Y.co?'셋이 의자를 나눠 앉았습니다. 공동 우승입니다.':'일곱 밤을 버틴 단 한 사람, 당신입니다.'} 우승 상금 칩 ${Y.ps.reduce((a,p)=>a+(p[1]?0:p[0]),0)}개.</div>`:
     `<div class="kick">GAME OVER</div>${pos?`<div class="r serif">${pos}위</div>`:''}<div class="mu">${Y.co?'셋이 나눠 앉았습니다.':esc(jo(s7Nm(Y.S,top1),'이','가'))+' 마지막 의자에 앉았습니다.'}</div>`;
   const top=Y.co?3:1;
@@ -1214,6 +1240,6 @@ document.addEventListener('submit',e=>{
 // 링크(주소?room=코드)로 열면 그 방으로. 실제 사이트에선 첫 가입 창·계정 기록을 기다렸다가(account.js lsGate) 들어간다
 const q=(new URLSearchParams(location.search).get('room')||'').toUpperCase();
 if(olOkCode(q))run(async()=>{if(window.lsGate)await window.lsGate;await join(q)});
-else list(true).catch(e=>{warn(e);msg('');$('#olList').innerHTML='<p class="olnone">목록을 불러오지 못했어요. 새로고침을 눌러 주세요.</p>'});
+else if(FAKE)list(true).catch(olFail);// 가짜 목록은 서버를 안 읽어서 바로(화면 시험). 실제는 온라인 칸이 보일 때 olAuto가 부름
 if(FAKE)window.OLF={F,C:()=>C,p:()=>C&&pData(F.p),r:()=>C&&F.room&&roomData({...F.room},true),j:c=>run(()=>join(c))};// 화면 시험이 가짜 참가자를 넣는 곳
 })();

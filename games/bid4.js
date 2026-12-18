@@ -236,7 +236,7 @@ LS.register({
         tipEl.innerHTML=`많이 건 쪽이 놓고, 그 칩은 상대에게 · 같으면 <b>★ ${esc(S.star===1?'당신':op.name)}</b>`;
         // 몰래 동시에: 내 것부터 정하고(온라인이면 방장만 모아 두었다가 둘 다 낸 뒤 공개) 상대를 기다린다
         const bk='b'+M.games+'n'+S.n;
-        const x1=await ctx.act(me.id,bk,async()=>{if(ctx.auto){await ctx.wait(150);return b4Choose(S,1,ctx.R,B4_LV.m,0)}return myBid()},{secret:true,ok:x=>b4Ok(S,1,x)});
+        const x1=await ctx.act(me.id,bk,async()=>{if(ctx.auto){await ctx.wait(150);return me.type?b4Bot(S,1,ctx.R,me.type):b4Choose(S,1,ctx.R,B4_LV.m,0)}return myBid()},{secret:true,ok:x=>b4Ok(S,1,x)});
         ctx.hint('');myBids++;
         // 상대는 내 입찰을 보지 않고 고른다. 둘 다 고르면 공개
         ctx.picked(me.id);const x2=await ctx.act(op.id,bk,async()=>{await ctx.think(op.id,700+ctx.R()*900);return b4Bot(S,2,ctx.R,op.type)},{secret:true,ok:x=>b4Ok(S,2,x)});ctx.picked(op.id);
@@ -247,7 +247,7 @@ LS.register({
         if(pay)await say(null,`칩 ${pay}개는 ${toWho(3-h.w)} 갑니다.${h.tie?' ★도 넘어갑니다.':''}`);
         else if(h.tie)await say(null,'★는 넘어갑니다.');
         let at;const pk='p'+M.games+'n'+S.n,pok={ok:i=>Number.isInteger(i)&&i>=0&&i<25&&!S.b[i]};
-        if(h.w===1){at=await ctx.act(me.id,pk,async()=>{if(ctx.auto){await ctx.wait(200);return b4Place1(S,1,ctx.R,'s')}return myPlace()},pok);myStones++}
+        if(h.w===1){at=await ctx.act(me.id,pk,async()=>{if(ctx.auto){await ctx.wait(200);return b4Place1(S,1,ctx.R,me.type?b4Level(me.type):'s')}return myPlace()},pok);myStones++} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{if(ctx.R()<.3)say(op.id,line(3));at=await ctx.act(op.id,pk,async()=>{const w=ctx.think(op.id);await ctx.wait(30);const m=b4Place1(S,2,ctx.R,lv);await w;return m},pok)}
         ctx.hint('');b4Place(S,h.w,at);last=at;can=false;draw(h.w);await ctx.wait(350);
       }

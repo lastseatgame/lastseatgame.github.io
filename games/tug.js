@@ -264,7 +264,7 @@ LS.register({
         if(talk&&(talk.n!=null||ctx.R()<.35))ctx.say(op.id,talk.t);
         const bk='b'+S.g+'t'+S.G.t,mok={secret:true,ok:v=>tgOk(ch(mi),v)};
         let x;
-        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,'calc'):0},mok);
+        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,me.type):0},mok); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{
           sel=null;const a=ch(mi);q('.tug-gd').textContent=guide();
           x=await ctx.act(me.id,bk,()=>ctx.input(res=>{
@@ -304,7 +304,7 @@ LS.register({
       ctx.bar.innerHTML='';
     }
     // 순위: 동점이면 무작위라 1위 자리를 심판 값으로(두 기기가 같게). 남이 보낸 값은 이긴 판·당긴 횟수가 뒤지지 않는지 검사
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===tgRank(S)[0]),{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].pulls-S.P[v].pulls)<=0});
+    const w0=await ctx.act(null,'rk',()=>{const top=tgRank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&(S.P[1-v].wins-S.P[v].wins||S.P[1-v].pulls-S.P[v].pulls)<=0});
     const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const win=order[0]===me.id,bs=S.hist.map(h=>h.b[oi]).filter(v=>v>0),avg=bs.length?(bs.reduce((a,b)=>a+b,0)/bs.length).toFixed(1):'0';
     ctx.turn(null,`${win?mI.name:nm} 승리`);

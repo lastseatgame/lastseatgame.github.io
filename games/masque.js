@@ -268,7 +268,7 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
       await line(null,(r.pairs.length?`서로 찾아간 짝: ${r.pairs.map(([a,b])=>dn(a)+'·'+dn(b)).join(', ')}(칩 1개씩). `:'서로 찾아간 짝은 없습니다. ')+(r.rob?`${jo(dn(r.rob),'이','가')} 칩 1개를 도둑맞았습니다.`:'아무도 도둑맞지 않았습니다.'));
       if(me.role==='det'&&r.det)await line('me',`(탐정 수첩) ${nm(r.det.id)}: ${r.det.thief?'도둑입니다!':'손님입니다.'}`);
       else if(r.rob==='me')await line('me',came.length?`(내 메모) 나를 찾아온 사람: ${came.map(nm).join(', ')}`:'(내 메모) 아무도 안 왔는데…?');
-      if(mqVoteNow(S)&&!mqOver(S)){
+      if(mqVoteNow(S)){ // 6라운드 뒤 투표도 연다(sim과 같게 — 12-18 점검 3번: 빠져서 도둑 1위가 봇끼리 14%·화면 52%)
         await next('고발 투표로');
         ctx.pill(`${S.round}/${MQ_ROUNDS} 고발`);
         ctx.say(null,'고발 투표입니다. 절반 넘게 같은 사람을 찍어야 고발됩니다.');

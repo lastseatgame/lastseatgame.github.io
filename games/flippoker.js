@@ -39,9 +39,9 @@ function fpRemember(S,p,rate){
   for(let i=0;i<FP_N;i++)if(S.R()<m)s.add(i);
   return s;
 }
-// 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a
-function fpDeal(S){
-  const d=shuffle(Array.from({length:52},(x,i)=>i),S.R),a=(S.first+S.round)%2;
+// 새 판: 선(a)은 판마다 바뀐다. 고르는 차례 a,b,(공용 2장),b,a. R: 카드 섞을 무작위(기본 S.R, 온라인은 방장만 아는 ctx.hs — 12-18 점검: 공개 S.R로 섞어 친구 기기가 열기 전 공용 카드를 알았음)
+function fpDeal(S,R=S.R){
+  const d=shuffle(Array.from({length:52},(x,i)=>i),R),a=(S.first+S.round)%2;
   S.cur={grid:d.slice(0,FP_N),comm:d.slice(FP_N,FP_N+3),own:Array(FP_N).fill(null),k:0,seq:[a,1-a,1-a,a],hands:[[],[]]};
   for(const p of S.P)p.mem=fpRemember(S,p);
   return S.cur;
@@ -214,7 +214,7 @@ LS.register({
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
-    // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎). 8초는 기기마다 따로 센다
+    // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎 — 섞기를 ctx.hs로 해서. 친구 기기는 ()=>0로 섞은 가짜 카드를 공개 값으로 바꾼다). 8초는 기기마다 따로 센다
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
     const cOk=x=>Number.isInteger(x)&&x>=0&&x<52&&!S.cur.grid.includes(x);
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>i===mi?'당신':info(i).name;
@@ -238,7 +238,7 @@ LS.register({
     ctx.card({kick:'CLIFF 10',big:'뒤집힌 포커',sm:`${FP_ROUNDS}판 중 ${FP_NEED}판 먼저 · 카드 12장을 8초 기억`});
     await ctx.wait(1900);
     while(!fpOver(S)){
-      const k=S.round+1;fpDeal(S);last=null;sel=null;fresh=-1;
+      const k=S.round+1;fpDeal(S,(await ctx.hs('dl'+k))||(()=>0));last=null;sel=null;fresh=-1;
       const gs=await ctx.act(null,'g'+k,()=>S.cur.grid.map(c=>String(c).padStart(2,'0')).join(''),{ok:v=>typeof v==='string'&&/^\d{24}$/.test(v)&&v.match(/../g).every(x=>+x<52)&&new Set(v.match(/../g)).size===FP_N});
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);

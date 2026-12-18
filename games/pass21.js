@@ -15,11 +15,12 @@ function p21New(R,players){
     P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,wins:0,gave:[],kept:[],stopAt:[],mood:R()}))}; // mood: 이 경기의 성격 세기(봇마다 경기마다 다름)
 }
 const p21Over=S=>S.P.some(p=>p.wins>=P21_WIN)||S.hand>=P21_MAXH;
-// 새 판: 먼저 하는 사람은 판마다 번갈아
-function p21Deal(S){
+// 새 판: 먼저 하는 사람은 판마다 번갈아. R: 더미 섞을 무작위(기본 S.R). 온라인 친구 기기는 null → 더미는 모르는 카드(0)
+//  (12-18 점검: 공개 방 시드 S.R로 섞어 친구 기기도 더미 순서를 알 수 있었음 → 온라인은 방장만 아는 ctx.hs로)
+function p21Deal(S,R=S.R){
   if(p21Over(S))throw new Error('이미 끝남');
   if(S.H&&!S.H.res)throw new Error('판이 아직 안 끝남');
-  const d=[];for(let v=1;v<=P21_V;v++)for(let k=0;k<P21_CP;k++)d.push(v);shuffle(d,S.R);
+  const d=[];for(let v=1;v<=P21_V;v++)for(let k=0;k<P21_CP;k++)d.push(R?v:0);if(R)shuffle(d,R);
   const f=S.hand%2;
   S.H={deck:d,turn:f,first:f,draw:null,res:null,acts:[],h:[0,1].map(()=>({own:[d.pop()],got:[],blind:[],pass:P21_PASS,stop:false}))};
   return S.H;
@@ -258,7 +259,7 @@ LS.register({
       const v=await ctx.act(null,'r'+(S.hand+1),()=>enc(H),{ok:v=>Array.isArray(v)&&v.length===6&&v.every((x,j)=>typeof x==='string'&&/^[1-8]*$/.test(x)&&x.length===loc[j].length&&[...x].every((d,q)=>loc[j][q]==='0'||loc[j][q]===d))});
       H.h.forEach((x,j)=>{x.own=[...v[3*j]].map(Number);x.got=[...v[3*j+1]].map(Number);x.blind=[...v[3*j+2]].map(Number)})};
     while(!p21Over(S)){
-      const H=p21Deal(S),k=S.hand+1;open=false;seen.clear();msg='';
+      const H=p21Deal(S,await ctx.hs('dl'+(S.hand+1))),k=S.hand+1;open=false;seen.clear();msg='';
       // 처음 한 장: 그 사람(과 방장)만 안다. 모르는 기기는 0(카드 뒷면)
       for(const j of[0,1])H.h[j].own[0]=await ctx.act(null,'o'+k+'s'+j,()=>H.h[j].own[0],{hide:true,see:S.P[j].id,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0;
       ctx.pill(`${k}판 · ${me.wins}:${op.wins}`);draw();
@@ -325,7 +326,7 @@ LS.register({
       ctx.bar.innerHTML='';
     }
     // 순위: 같은 승수면 무작위라 1위 자리를 심판 값으로(두 기기가 같게)
-    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===p21Rank(S)[0]),{ok:v=>(v===0||v===1)&&S.P[v].wins>=S.P[1-v].wins});
+    const w0=await ctx.act(null,'rk',()=>{const top=p21Rank(S)[0];return S.P.findIndex(p=>p.id===top)},{ok:v=>(v===0||v===1)&&S.P[v].wins>=S.P[1-v].wins});
     const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.wins;
     const draw2=me.wins===op.wins,win=!draw2&&me.wins>op.wins;
     ctx.turn(null,draw2?'무승부':`${win?info(me.id).name:on.name} 승리`);

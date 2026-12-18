@@ -194,7 +194,7 @@ const rkTx=k=>k?`게임 ${k.gp}판 ${k.gw}승 · 서바이벌 ${k.sp}판 ${k.sw}
 const meta=()=>PLAN.filter(x=>x.id==='chair'||GAMES[x.id]).map(x=>({id:x.id,nm:x.t,cat:x.cat,n:x.id==='chair'?8:Math.max(1,Math.min(8,GAMES[x.id].players|0||8))}));
 function games(B){
   const M=meta(),G=admGames(S.rows,M),R=admRoomG(S.rooms,Date.now()),pct=v=>v==null?'—':Math.round(v*100)+'%',nm=id=>(M.find(m=>m.id===id)||{nm:id}).nm;
-  B.innerHTML=`<p class="adm-note">가입한 회원이 봇과 한 판 기준(손님·친구와 한 온라인 판은 빠짐). 불러온 회원 ${S.rows.length}명의 기기 기록을 더했어요.</p>
+  B.innerHTML=`<p class="adm-note">가입한 회원의 기기 기록 기준(봇과 한 판과 친구와 한 온라인 판 모두 — 12-18부터 온라인 판도 셈). 불러온 회원 ${S.rows.length}명의 기기 기록을 더했어요.</p>
 <div class="adm-sum">${CATS.map(([k,t])=>{const c=G.cats[k]||{p:0,w:0};return`<div><b>${c.p}</b>${esc(t.replace(/<[^>]*>/g,''))} 판 · 1등 ${pct(c.p?c.w/c.p:null)}</div>`}).join('')}<div><b>${G.sv.p}</b>서바이벌 판</div><div><b>${G.sv.w}</b>우승(공동 포함) ${pct(G.sv.r)}</div></div>
 <div class="adm-tool"><button class="btn ghost" type="button" data-adm="reload">새로 고침</button></div>
 <p class="adm-note">지금 열린 온라인 방 ${R.n}개${R.n?' · '+R.by.map(([pg,n])=>esc(nm(pg))+' '+n).join(' · '):''}</p>

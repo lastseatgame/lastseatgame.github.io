@@ -102,7 +102,7 @@ LS.register({
 <li>모두 <b>몰래</b> 찬성/반대를 골라요. 의장은 늘 찬성이에요.</li>
 <li>찬성이 <b>절반을 넘으면</b> 안대로 나눠요. 아니면 칩은 사라지고 의장이 <b>${CO_FINE}칩</b>을 잃어요.</li>
 <li>투표는 끝나고 공개돼요. 챙겨 준 사람·배신한 사람을 봇도 기억해요.</li>
-<li>모두 의장을 같은 횟수만큼 맡고 나면, 칩이 가장 많은 사람이 1위예요.</li></ol>`,
+<li>모두 의장을 같은 횟수만큼 맡고 나면, 칩이 가장 많은 사람이 1위예요(같으면 남의 안으로 받은 칩이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 10',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 10</div><div class="tt serif">의자 회의</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열 번째 게임을 소개하겠습니다.'},
     {art:`<div class="council-demo">${[['gold','의장',4],['salt','',3],['loyal','',3],['fox','',0]].map(([id,t,v],i)=>`<div class="council-dp${t?' council-dc':''}" style="animation-delay:${i*90}ms">${mono(BOTS.find(b=>b.id===id))}<b>${t?'몫 '+v:'+'+v}</b>${t?`<i>${t}</i>`:''}</div>`).join('')}</div>`,

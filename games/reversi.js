@@ -181,7 +181,7 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
       const p=S.turn;let i;
       if(p===mine){
         if(!tip++&&!ctx.auto)await say(null,'금색 점이 있는 칸을 누르면 돌을 놓습니다.'); // 나중에 둘 때 첫 차례 한 번
-        if(ctx.auto){draw();i=await ask(me.id,async()=>{await ctx.wait(150);return rvThink(S,'m',ctx.R)})}else i=await ask(me.id,myMove)}
+        if(ctx.auto){draw();i=await ask(me.id,async()=>{await ctx.wait(150);return rvThink(S,rvLevel(me.type),ctx.R)})}else i=await ask(me.id,myMove)} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{ctx.hint('');draw();i=await ask(op.id,()=>think(()=>rvThink(S,lv,ctx.R)))}
       const r=rvPlay(S,i);if(!r)continue;
       if(p===mine)myFlips+=r.f.length;

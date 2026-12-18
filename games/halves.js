@@ -213,18 +213,18 @@ LS.register({
     await ctx.wait(1900);
     if(!hum)await say(op.id,line(0));
     for(r=0;r<HV_RN;r++){
-      g=hvDeal(ctx.R);
+      g=hvDeal((await ctx.hs('g'+r))||(()=>0)); // 보석은 방장만 아는 무작위로(공개 ctx.R로 만들면 친구 기기가 상대가 본 보석까지 계산했음, 12-18 점검). 친구 기기는 아래에서 아는 것만으로 다시 만든다
       // 본 보석 2개 [번호,번호,값,값]: 그 자리 사람(과 방장)만 안다. 상대 것을 모르는 기기는 아는 것만으로 g를 다시 만든다(판 끝 공개 때 채움)
       const sv=[];for(const s of[0,1]){const j=s^fl;sv[j]=await ctx.act(null,'k'+r+'s'+s,()=>[...g.see[j],...g.see[j].map(i=>g.v[i])],{hide:true,see:PL[s].id,ok:seeOk})}
       if(!sv[1]){g={v:Array(HV_G).fill(null),see:[sv[0].slice(0,2),[]]};g.see[0].forEach((i,q)=>g.v[i]=sv[0][2+q])}
       kn=[hvKn(g,0),hvKn(g,1)];m=0b000111;phase=d?'wait':'div';draw();
       await say(null,`${r+1}판. ${ga(d)} 나누고 ${ga(1-d)} 고릅니다.`);
       if(d===1){phase='div';draw()}
-      m=await ctx.act((d?op:me).id,'m'+r,async()=>d===0?(ctx.auto?(await ctx.wait(200),hvDivMC(kn[0],ctx.R)):await myDivide()):think(()=>ag.div(kn[1],ctx.R)),{ok:hvOk});
+      m=await ctx.act((d?op:me).id,'m'+r,async()=>d===0?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).div(kn[0],ctx.R):hvDivMC(kn[0],ctx.R)):await myDivide()):think(()=>ag.div(kn[1],ctx.R)),{ok:hvOk});
       if(d===1&&!hum&&ctx.R()<.5)await say(op.id,line(1));
       const c=hvCnt(m);phase='ch';draw();
       await say(null,`${c}개와 ${HV_G-c}개로 나눴습니다.`);
-      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),hvChInf(kn[0],m,ctx.R)):await myChoose()):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
+      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).ch(kn[0],m,ctx.R):hvChInf(kn[0],m,ctx.R)):await myChoose()):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
       if(d===0&&!hum&&ctx.R()<.5)await say(op.id,line(2));
       // 공개(심판): 보석 값 6개, 두 사람이 본 보석 번호 [자리0 2개, 자리1 2개]. 아는 값은 같은지 확인
       const vv=await ctx.act(null,'v'+r,()=>g.v,{ok:v=>Array.isArray(v)&&v.length===HV_G&&v.every((x,i)=>Number.isInteger(x)&&x>=HV_LO&&x<=HV_HI&&(g.v[i]==null||g.v[i]===x))});

@@ -188,7 +188,7 @@ button.kalah-pit:disabled{cursor:default}
       if(mine&&!ctx.auto)k=await ctx.act(me.id,key,()=>ctx.input(res=>{draw({},true);ctx.hint('뿌릴 내 구멍(왼쪽 줄)을 누르세요.');
         bd.onclick=e=>{const t=e.target.closest('button.kalah-pit');if(!t||t.disabled)return;const k=+t.dataset.c;
           if(!Number.isInteger(k)||k<0||k>5||!S.b[k])return;bd.onclick=null;ctx.hint('');res(k)}}),ok);
-      else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,'calc')},ok)}
+      else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,S.P[p].type)},ok)} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       else{draw();k=await ctx.act(op.id,key,()=>think(()=>kaBot(S,op.type)),ok)}
       const r=kaPlay(S,k);if(!r)continue;
       await anim(r);

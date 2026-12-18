@@ -117,7 +117,7 @@ LS.register({
 <li>호랑이는 네 귀에서 시작해요. <b>염소가 먼저</b>, 한 번에 한 마리씩 빈 점에 놓아요. 20마리를 다 놓은 뒤에야 염소도 움직여요.</li>
 <li>모두 <b>선을 따라 이웃한 빈 점</b>으로 한 칸씩 움직여요. 대각선은 선이 그어진 점에서만 가요.</li>
 <li>호랑이는 이웃한 염소를 한 줄로 <b>뛰어넘어</b> 건너편 빈 점에 내려앉으며 잡아요(한 번에 한 마리).</li>
-<li>염소 <b>5마리</b>를 잡으면 호랑이 승. 호랑이가 <b>모두 못 움직이게</b> 가두면 염소 승이에요.</li>
+<li>염소 <b>5마리</b>를 잡으면 호랑이 승. 호랑이가 <b>모두 못 움직이게</b> 가두면 염소 승이에요(염소 차례에 염소가 움직일 곳이 없으면 호랑이 승).</li>
 <li>양쪽 합쳐 <b>${TG_LIMIT}수</b>가 지나거나 같은 판이 세 번 나오면 끝나요. 그때 염소가 <b>${TG_JUDGE}마리라도</b> 잡혔으면 호랑이 승, 하나도 안 잡혔으면 염소 승이에요. 무승부는 없어요.</li>
 <li>상대 실력은 성격 따라 달라요. 레오·루나는 더 멀리 읽고, 노아·코코는 가끔 실수해요.</li></ol>`,
   intro:{kick:'FINAL 01',slides:[
@@ -207,7 +207,7 @@ LS.register({
       if(S.turn===mine){
         // 첫 차례 한 번: 무엇을 누를지 판 옆 대화로(폰에선 아래 안내 줄이 숨겨짐)
         if(!tip++&&!ctx.auto)await say(null,mine===1?'금색 동그라미 빈 점을 눌러 염소를 놓으십시오.':'빛나는 호랑이를 누르고, 갈 곳을 누르십시오.');
-        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return tgThink(S,'m',ctx.R,1,seen)}return myMove()});
+        m=await ask(me.id,async()=>{if(ctx.auto){await ctx.wait(150);return tgThink(S,tgLevel(me.type),ctx.R,1,seen)}return myMove()}); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         myN++;
       }else{
         ctx.hint('');can=new Set();mv=new Set();draw();

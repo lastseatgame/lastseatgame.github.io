@@ -677,10 +677,12 @@ function forfeit(s){if(s.duel){svOut(s,'me');delete s.duel}
 async function left(){const R=run,{nom,t}=st.duel,w=nom==='me'?t:nom;forfeit(st);show('surv');render('cliff');
   say(null,`1:1 승부 도중 자리를 떠나 ${jo(who(w),'이','가')} 이긴 것으로 처리했습니다.`);
   const r=await cliffOut(w,'me',{});if(R.dead)return;return dayEnd(r)}
+let booting=false; // 파일을 받는 동안 「이어 하기」를 또 누르면 서바이벌이 둘 돌던 것 막기
 async function begin(resume){
-  await GREADY;
+  if(booting)return;booting=true;
+  try{await GREADY;
   // 게임 파일이 다 붙기 전에 날이 시작되면 '마지막 의자'만 남는다: 목록의 파일이 모두 등록될 때까지 기다림(최대 5초, 그 뒤엔 있는 것만)
-  for(let i=0;i<50&&PLAN.some(x=>x.f&&!GAMES[x.id]);i++)await new Promise(r=>setTimeout(r,100));
+  for(let i=0;i<50&&PLAN.some(x=>x.f&&!GAMES[x.id]);i++)await new Promise(r=>setTimeout(r,100))}finally{booting=false}
   const o=load(),s=resume?o:null;
   if(o&&!s){forfeit(o);if(over(o)){st=o;book()}} // 탈락한 채(1:1 도중 나간 판 포함) 남은 판을 두고 새로 시작해도 패배는 기록(되돌리기 막기)
   st=s||svNew();if(!s)clear();
@@ -702,8 +704,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');
   else if(k==='quit'){if(confirm(quitMsg()))lobby()}
   else if(k==='rules')rules();
 });
-// 나가기 확인 글: 1:1 판 중이면 패배, 메인 게임이 뽑힌 뒤면 그 게임 처음부터, 아니면 오늘 아침부터
+// 나가기 확인 글: 1:1 판 중이면 패배, 탈락한 뒤(재도전 퍼즐 — 관전은 따로)면 결과로, 메인 게임이 뽑힌 뒤면 그 게임 처음부터, 아니면 오늘 아침부터
 const duel=()=>!run.dead&&!!st&&!!(st.duel||st.fin&&st.fin.on);
-function quitMsg(){return duel()?'지금 나가면 이 승부는 패배예요. 나갈까요?':`서바이벌을 멈추고 로비로 갈까요? ${st&&st.phase==='day'&&st.am&&st.am.day===st.day?'오늘 메인 게임 처음부터':'오늘 아침부터'} 이어 할 수 있어요.`}
+function quitMsg(){return duel()?'지금 나가면 이 승부는 패배예요. 나갈까요?':st&&over(st)?'지금 나가면 재도전은 실패로 끝나고, 다시 들어오면 바로 최종 결과로 가요. 나갈까요?':`서바이벌을 멈추고 로비로 갈까요? ${st&&st.phase==='day'&&st.am&&st.am.day===st.day?'오늘 메인 게임 처음부터':'오늘 아침부터'} 이어 할 수 있어요.`}
 return{card,start:begin,duel,quitMsg};
 })();
