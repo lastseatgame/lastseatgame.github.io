@@ -564,7 +564,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261218a"></script>
+<script src="survival.js?v=20261218b"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -805,7 +805,7 @@ addEventListener('scroll',()=>document.body.classList.toggle('scd',scrollY>2),{p
 function loadRec(){try{const r=JSON.parse(localStorage.getItem('lastseat_rec')||'{}'),ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;
   return{plays:ok(r.plays)?r.plays:0,wins:ok(r.wins)?r.wins:0,best:ok(r.best)&&r.best<=8?r.best:0}}catch(e){return{plays:0,wins:0,best:0}}}
 function saveRec(r){try{localStorage.setItem('lastseat_rec',JSON.stringify(r))}catch(e){}}
-const NOTE={id:'1218sv7',t:'친구와 「일곱 밤」 온라인',items:['친구와 온라인에서 방을 만들 때 모드를 「일곱 밤」으로 고르면 아침 금고부터 결승까지 친구와 함께 해요. 빈 자리는 봇이 앉아요.','족보·참고표: 판 위 「족보」(홀덤·플립 포커)·「참고」 단추로 규칙 표를 바로 봐요. 창을 연 동안 판이 멈춰요.','여럿이 하는 게임은 시작 전에 몇 명이서 할지 골라요.','3명 이상 판에는 「빠르게」 단추가 있어요. 누르면 기다리는 시간이 짧아져요.','퍼즐 남은 시간이 실제 시계와 같게 줄어요.','혼자 하는 「일곱 밤」에서 1:1 승부 도중 나가면 그 승부는 패배예요.','게임을 한 번에 받아 첫 로딩이 빨라졌어요.']};
+const NOTE={id:'1218sv7',t:'친구와 「일곱 밤」 온라인',items:['친구와 온라인에서 방을 만들 때 모드를 「일곱 밤」으로 고르면 아침 금고부터 결승까지 친구와 함께 해요. 빈 자리는 봇이 앉아요.','족보·참고표: 판 위 「족보」(홀덤·플립 포커)·「참고」 단추로 규칙 표를 바로 봐요. 창을 연 동안 판이 멈춰요.','여럿이 하는 게임은 시작 전에 몇 명이서 할지 골라요.','3명 이상 판에는 「빠르게」 단추가 있어요. 누르면 기다리는 시간이 짧아져요.','퍼즐 남은 시간이 실제 시계와 같게 줄어요.','혼자 하는 「일곱 밤」에서 1:1 승부 도중 나가면 그 승부는 패배예요. 메인 게임은 나갔다 와도 금고 없이 그 게임 처음부터 이어 해요.','게임을 한 번에 받아 첫 로딩이 빨라졌어요.']};
 function noteSeen(set){try{if(set){localStorage.setItem('ls_note',NOTE.id);$('#note').hidden=true}return localStorage.getItem('ls_note')===NOTE.id}catch(e){return!!set}}
 try{if(!Object.keys(localStorage).some(k=>/^(lastseat|ls_)/.test(k)))localStorage.setItem('ls_note',NOTE.id)}catch(e){} // 12-18: 처음 온 기기(이 게임 기록 없음)엔 업데이트 공지 띠를 안 보임
 function openNote(){openDlg(`<h3>${esc(NOTE.t)}</h3><ul class="nl">${NOTE.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" data-close>알겠어요</button>`)}
@@ -1112,7 +1112,7 @@ function holdOn(){if(PZ.on||!CUR||CUR.dead||CUR.net)return;PZ.on=true;PZ.since=D
 function holdWait(ms){const t0=Date.now(),p0=pz();return new Promise(r=>{const f=()=>{if(PZ.on)return void setTimeout(f,150);if(pz()===p0)return r(); // 멈춘 적 없으면 타이머 한 번 그대로(시계로 다시 재면 시험의 빨라진 타이머가 5배 느려짐 — 12-18 cards3 온라인 4분 초과)
   const rem=ms-(Date.now()-t0-(pz()-p0));rem>5?setTimeout(f,rem):r()};setTimeout(f,ms)})}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261218a';
+const GVER='20261218b';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1357,7 +1357,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.tab){TAB=t.dataset.tab;renderCat()}
   else if((t.id==='pquit'||t.id==='quit')&&SPECT&&SPECT.quit){if(confirm('관전을 그만두고 최종 결과를 볼까요?'))SPECT.quit()}
   else if(t.id==='spskip'){if(SPECT)SPECT.skip()}
-  else if(t.id==='pquit'){if(confirm(CUR&&CUR.sv&&SURV.duel()?'지금 나가면 이 승부는 패배예요. 나갈까요?':CUR&&CUR.sv?'서바이벌을 멈추고 로비로 갈까요? 오늘 아침부터 이어 할 수 있어요.':'이번 판을 그만두고 로비로 갈까요?')){if(CUR)CUR.dead=true;lobby()}} // 서바이벌 1:1 중이면 나가는 순간 패배(대표 12-18, 이어 하기에서 처리)
+  else if(t.id==='pquit'){if(confirm(CUR&&CUR.sv?SURV.quitMsg():'이번 판을 그만두고 로비로 갈까요?')){if(CUR)CUR.dead=true;lobby()}} // 서바이벌 1:1 중이면 나가는 순간 패배(대표 12-18, 이어 하기에서 처리)
   else if(t.id==='prules'){if(CUR){gameRules(CUR.g.id);holdOn()}}
   else if(t.id==='pref'){if(CUR)openRef(CUR)}
   else if(t.id==='pfast'){FAST=!FAST;t.setAttribute('aria-pressed',FAST)}

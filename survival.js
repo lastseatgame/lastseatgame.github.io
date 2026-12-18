@@ -165,6 +165,8 @@ function load(){try{
   // 1:1 도중 표시(duel: 벼랑 끝, fin.on: 결승 판)와 결승 점수 — 틀린 값은 버림(그러면 그날 아침·결승 처음부터)
   const du=obj(o.duel),fi=obj(o.fin),al=ids.filter(live),x={};
   if(o.phase==='day'&&du.nom!==du.t&&[du.nom,du.t].includes('me')&&al.includes(du.nom)&&al.includes(du.t))x.duel={nom:du.nom,t:du.t};
+  // 아침이 끝나고 뽑힌 메인 게임(am): 메인 게임 도중 나갔다 이어 하면 금고를 건너뛰고 이 게임부터(대표 12-18 '같은 게임부터')
+  const am=obj(o.am);if(o.phase==='day'&&am.day===o.day&&(am.id===null||gid.includes(am.id))&&Array.isArray(am.puts))x.am={day:am.day,id:am.id,puts:am.puts.filter((id,i,a)=>al.includes(id)&&a.indexOf(id)===i)};
   if(o.phase==='final'&&al.length===2&&isN(fi.wa,0,1)&&isN(fi.wb,0,1)&&isN(fi.k,0,4)&&al.includes(fi.fav))x.fin={wa:fi.wa,wb:fi.wb,k:fi.k,fs:L(fi.fs),fav:fi.fav,on:fi.on===true&&live('me')};
   return{...x,v:2,day:o.day,phase:o.phase,ps,outs,retry:o.retry===true,back:o.back===true&&!ps[0].alive,rec:o.rec===true,used:{main:L(o.used&&o.used.main),cliff:L(o.used&&o.used.cliff)},seen:L(o.seen),
     ghost,idol:ids.includes(o.idol)&&live(o.idol)?o.idol:null,streak,split:o.split===true};
@@ -185,7 +187,7 @@ function card(){
 <div class="d">아침엔 공동 금고, 낮엔 메인 게임, 저녁엔 투표, 밤엔 1:1 벼랑 끝. 떠난 사람은 빈 의자 표를 남기고, 마지막 둘은 배심원 앞에서 결승을 치러요.</div>
 ${r.p?`<div class="d">내 기록 ${r.p}판 · 우승 ${r.w}번${r.c?` · 공동 우승 ${r.c}번`:''} · 최고 ${r.b}위</div>`:''}
 ${old?'<div class="d sv-old">규칙이 바뀌어 예전에 저장된 판은 이어 할 수 없어요. 새로 시작해 주세요.</div>':''}</div>
-<div class="sv-btns">${s?`<button class="btn cta" data-sv="resume">${end?'결과 보기':'이어 하기'}<small>${end?'지난 판 마무리':s.duel||s.fin&&s.fin.on?'나간 1:1은 패배':s.phase==='final'?'결승':s.day+'일째 아침'}</small></button><button class="btn ghost" data-sv="new">새로 시작</button>`:`<button class="btn cta" data-sv="new">${old?'새로 시작':'서바이벌 입장'}</button>`}</div></div>`;
+<div class="sv-btns">${s?`<button class="btn cta" data-sv="resume">${end?'결과 보기':'이어 하기'}<small>${end?'지난 판 마무리':s.duel||s.fin&&s.fin.on?'나간 1:1은 패배':s.phase==='final'?'결승':s.day+(s.am?'일째 메인 게임':'일째 아침')}</small></button><button class="btn ghost" data-sv="new">새로 시작</button>`:`<button class="btn cta" data-sv="new">${old?'새로 시작':'서바이벌 입장'}</button>`}</div></div>`;
 }
 
 // ── 화면(공용 .btn .box .stc .flash .mono .frame을 쓰고, 여기만의 모양은 sv-) ──
@@ -396,8 +398,8 @@ async function splitVote(){
   if(co){result(true);return true}
   say(null,`나눠 앉기는 무산되었습니다. 찬성 ${yes}, 반대 ${3-yes}.`);return false;
 }
-async function mainGame(){
-  const R=run,ids=alive().map(p=>p.id),n=ids.length,id=pick('main',n);render('day');
+async function mainGame(id){
+  const R=run,ids=alive().map(p=>p.id),n=ids.length;render('day');
   let order;
   if(!id){order=shuffle(ids.slice(),Math.random);say(null,'오늘은 메인 게임 대신 추첨으로 순위를 정합니다.');await wait(900)}
   else{say(null,`오늘의 메인 게임은 「${T(id)}」입니다. 1등은 오늘 밤 방패를 받습니다.`);
@@ -618,15 +620,20 @@ function result(co){
   show('result');
 }
 async function day(){
-  const R=run;comeback();st.phase='day';save();show('surv');q('.sv-bar').innerHTML='';hot=[];
-  const n=alive().length;splitting=n===3&&!st.split;render('am');
-  titleCard({kick:'DAY '+st.day,big:st.day+'일째',sm:splitting?'남은 사람 3명 · 나눠 앉기 투표가 있습니다':`남은 사람 ${n}명 · 오늘 밤 한 명이 떠납니다`});
-  say(null,`${st.day}일째 아침입니다. 남은 참가자는 ${n}명입니다.`);
+  const R=run;comeback();st.phase='day';
+  const n=alive().length,am=st.am&&st.am.day===st.day&&(!st.am.id||okGame(st.am.id,n))?st.am:null; // 메인 게임 도중 나갔다 이어 하기: 아침은 끝났으니 같은 메인 게임부터
+  if(!am)delete st.am;
+  save();show('surv');q('.sv-bar').innerHTML='';hot=[];
+  splitting=!am&&n===3&&!st.split;render(am?'day':'am');
+  titleCard({kick:'DAY '+st.day,big:st.day+'일째',sm:am?'메인 게임부터 이어 합니다':splitting?'남은 사람 3명 · 나눠 앉기 투표가 있습니다':`남은 사람 ${n}명 · 오늘 밤 한 명이 떠납니다`});
+  say(null,am?`${st.day}일째 낮, 메인 게임부터 이어 합니다. 남은 참가자는 ${n}명입니다.`:`${st.day}일째 아침입니다. 남은 참가자는 ${n}명입니다.`);
   await wait(1500);
   let puts=[];
-  if(splitting){const co=await splitVote();splitting=false;if(R.dead||co)return}
+  if(am)puts=am.puts;
+  else if(splitting){const co=await splitVote();splitting=false;if(R.dead||co)return}
   else{puts=await jackpot();if(R.dead)return}
-  const order=await mainGame();if(R.dead)return;
+  if(!am){st.am={day:st.day,id:pick('main',n),puts};save()} // 아침이 끝난 순간 저장: 메인 게임 도중 나가면 금고·게임 다시 뽑기 없이 이 게임 처음부터(대표 12-18)
+  const order=await mainGame(st.am.id);if(R.dead)return;
   const ev=await evening(order,puts);if(R.dead||!ev)return;
   const r=await night(order,ev);if(R.dead)return;
   return dayEnd(r);
@@ -692,9 +699,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');
   if(k==='new'){if(load()&&!confirm('저장된 서바이벌이 지워져요. 새로 시작할까요?'))return;begin(false)}
   else if(k==='resume')begin(true);
   else if(k==='quit'&&run&&!run.dead&&st&&!svP(st,'me').alive){if(confirm('관전을 그만두고 최종 결과를 볼까요?'))quitWatch()}
-  else if(k==='quit'){if(confirm('서바이벌을 멈추고 로비로 갈까요? 오늘 아침부터 이어 할 수 있어요.'))lobby()}
+  else if(k==='quit'){if(confirm(quitMsg()))lobby()}
   else if(k==='rules')rules();
 });
-// index.html ←(pquit) 확인 글: 지금 내 1:1 판 중인가(나가면 패배)
-return{card,start:begin,duel:()=>!run.dead&&!!st&&!!(st.duel||st.fin&&st.fin.on)};
+// 나가기 확인 글: 1:1 판 중이면 패배, 메인 게임이 뽑힌 뒤면 그 게임 처음부터, 아니면 오늘 아침부터
+const duel=()=>!run.dead&&!!st&&!!(st.duel||st.fin&&st.fin.on);
+function quitMsg(){return duel()?'지금 나가면 이 승부는 패배예요. 나갈까요?':`서바이벌을 멈추고 로비로 갈까요? ${st&&st.phase==='day'&&st.am&&st.am.day===st.day?'오늘 메인 게임 처음부터':'오늘 아침부터'} 이어 할 수 있어요.`}
+return{card,start:begin,duel,quitMsg};
 })();
