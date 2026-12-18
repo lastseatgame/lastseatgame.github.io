@@ -157,7 +157,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;sel=open[0];draw();ctx.say(null,'칸을 누르고 아래 숫자를 누르십시오. 바깥 숫자는 보이는 빌딩 수입니다.');
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.wait(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
         if(left===10){bd.classList.add('skyline-hot');ctx.say(null,'10초 남았습니다.')} // 마지막 10초는 판이 빨갛게 깜빡임
         if(left<=0){over=true;lock=true;res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 첫 칸에 틀린 숫자를 넣었다 고치고, 힌트를 쓰고, 나머지를 채운다

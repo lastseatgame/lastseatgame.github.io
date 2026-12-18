@@ -186,7 +186,7 @@ LS.register({
     draw();say(`'${S.name}' 그림자입니다. 조각을 끌어 그림자 위에 놓으십시오.`);
     ctx.card({kick:'PUZZLE 05',big:'칠교 실루엣',sm:`그림자: ${S.name} · 제한 시간 4분`});
     await ctx.wait(1900);
-    const t0=Date.now(),left=()=>Math.max(0,Math.ceil(TG_T-(Date.now()-t0)/1000));
+    const t0=ctx.now(),left=()=>Math.max(0,Math.ceil(TG_T-(ctx.now()-t0)/1000));
     ctx.bar.innerHTML='<button class="btn" data-rot="0">↻ 돌리기</button><button class="btn" data-rot="1">⇋ 뒤집기</button><button class="btn ghost">힌트 1번</button>';
     const [bRot,bFlip,bHint]=ctx.bar.querySelectorAll('button');
     bRot.onclick=()=>turn(false);bFlip.onclick=()=>turn(true);bHint.onclick=()=>{hint();bHint.disabled=true};

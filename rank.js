@@ -130,9 +130,9 @@ async function load(t){
     if(u&&!rows.some(r=>r.id===u))mine=await SRC.mine(u).catch(()=>null);
   }catch(e){if(my===seq){$('#rkList').innerHTML='<li class="rkbox">순위를 불러오지 못했어요.<button class="btn ghost" type="button" data-rk="'+t+'">다시 불러오기</button></li>';$('#rkMe').innerHTML=''}return}
   if(my!==seq)return;
-  $('#rkList').innerHTML=rows.length?rows.map(r=>row(t,r,r.id===u)).join(''):`<li class="rkbox">${t==='sw'?'아직 우승한 사람이 없어요. 첫 우승자가 되어 보세요.':`아직 ${t==='sr'?'서바이벌을 '+RK_MIN.sr:'연습장 게임을 '+RK_MIN.gr}판 넘게 한 사람이 없어요.`}</li>`;
+  $('#rkList').innerHTML=rows.length?rows.map(r=>row(t,r,r.id===u)).join(''):`<li class="rkbox">${t==='sw'?'아직 우승한 사람이 없어요. 첫 우승자가 되어 보세요.':`아직 ${t==='sr'?'서바이벌을 '+RK_MIN.sr:'연습장 게임을 '+RK_MIN.gr}판 이상 한 사람이 없어요.`}</li>`;
   let me='';
-  if(!u)me=`<div class="rkbox">가입하면 내 기록이 순위에 올라가요.<br>손님 기록은 이 기기에만 남아요.<button class="btn" type="button" id="rkAcc">로그인 · 가입</button></div>`;
+  if(!u)me=`<div class="rkbox">가입하면 내 기록이 순위에 올라가요.<br>손님 기록은 이 기기에만 남아요.<button class="btn" type="button" id="rkAcc" data-ac="up">로그인 · 가입</button></div>`;
   else if(!nick())me=`<div class="rkbox">닉네임을 정하면 순위에 올라가요.<button class="btn" type="button" id="rkAcc">닉네임 정하기</button></div>`;
   else if(rows.some(r=>r.id===u))me=`<p class="rkh">내 순위</p><ol class="rkl">${row(t,rows.find(r=>r.id===u),1)}</ol>`;
   else{
@@ -146,7 +146,8 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('#rkGo,#rkBack,#rkAcc,[data-rk]');if(!t)return;
   if(t.id==='rkGo'){show('rank');load(tab);RANK.flush()}
   else if(t.id==='rkBack')lobby();
-  else if(t.id==='rkAcc'){lobby();const b=document.querySelector('#acBtn');if(b)b.click()}
+  else if(t.id==='rkAcc'){if(!t.dataset.ac){const b=document.querySelector('#acBtn');if(b)b.click()} // 12-18: 순위 화면에 그대로 둔 채 창만(손님은 data-ac=up → account.js가 가입 창)
+    const w=setInterval(()=>{if(!$('#dlg').hidden)return;clearInterval(w);if(!$('#rank').hidden)load(tab)},300)} // 창을 닫으면 '내 기록'을 새로
   else{if(t.closest('.rkbox'))delete cache[t.dataset.rk];load(t.dataset.rk)}
 });
 })();

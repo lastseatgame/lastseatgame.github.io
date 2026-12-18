@@ -145,6 +145,13 @@ LS.register({
   id:'flippoker',title:'뒤집힌 포커',cat:'cliff',players:2,range:[2,2],sim:fpSim,
   desc:'8초 동안 본 카드 12장을 외워, 번갈아 한 칸씩 가져가 포커 족보를 겨루는 1:1 기억전.',
   goal:"외운 카드로 더 센 패 만들기",core:["카드 12장을 8초 보여 준 뒤 덮어요. 자리를 외워 두세요.","공용 카드가 열리면 둘이 번갈아 칸을 하나씩 가져가요.","공용 3장 + 내 2장의 포커 족보가 센 쪽이 판을 이겨요."],
+  // 족보·참고표 창(index.html이 띄움). 예시 5장은 fpHv로 족보를 확인함(12-18)
+  ref:`<h4>족보 (위가 높아요)</h4><table>${RANKS.map(([a,b],i)=>`<tr><td><b>${a}</b><br><span class="mu">${b}</span></td><td>${['9♠8♠7♠6♠5♠','7♠7♥7♦7♣ K♠','Q♠Q♥Q♦ 5♣5♠','A♥J♥8♥4♥2♥','10♠9♥8♦7♣6♠','8♠8♥8♦ K♣3♠','J♠J♥ 4♦4♣ A♠','10♠10♥ A♦7♣3♠','A♠J♥8♦6♣2♠'][i]}</td></tr>`).join('')}</table>
+<h4>같은 족보끼리</h4><ul><li>족보를 만든 숫자가 높은 쪽이 이겨요. A가 가장 높고 2가 가장 낮아요.</li>
+<li>투페어는 높은 페어 → 낮은 페어, 풀하우스는 3장 쪽 → 2장 쪽 순서로 봐요.</li>
+<li>그래도 같으면 남은 카드를 큰 것부터 하나씩 비교해요. 플러시·하이카드는 5장 모두 큰 것부터예요.</li>
+<li>5-4-3-2-A도 스트레이트예요(A를 1로 쳐서 가장 낮은 스트레이트). A♠K♠Q♠J♠10♠는 로열 플러시예요.</li>
+<li>공용 3장 + 내 2장, 딱 5장으로 겨뤄요. 무늬에는 높낮이가 없고, 5장 숫자가 똑같으면 그 판은 비겨요.</li></ul>`,refT:'족보',
   rules:`<ol><li>카드 52장 중 <b>12장</b>을 4×3으로 깔아 <b>8초</b> 보여 주고 모두 덮어요.</li>
 <li>공용 카드 1장이 열리면 <b>선</b>이 칸 하나를 골라요. 고른 카드는 바로 열리고 그 사람 것이 돼요. 이어서 후가 남은 칸 중 하나를 골라요.</li>
 <li>공용 카드 2장이 더 열리면 이번엔 <b>후가 먼저</b>, 그다음 선이 한 칸씩 골라요. 남이 가져간 칸은 못 골라요.</li>
@@ -239,7 +246,7 @@ LS.register({
       phase='show';draw();msg.textContent='외우세요';
       let t=`${k}판, 선은 ${nm(A)}입니다. 카드 열두 장을 8초 동안 보여 드립니다.`;ctx.say(null,t);ctx.turn(null,'모두 외우는 중');
       tm.className='';void tm.offsetWidth;tm.style.animationDuration=FP_SHOW+'ms';tm.className='flippoker-run';
-      for(let s=FP_SHOW/1000;s>0;s--){msg.textContent=`외우세요 · ${s}초`;await ctx.wait(1000)}
+      for(let s=FP_SHOW/1000;s>0;s--){msg.textContent=`외우세요 · ${s}초`;await ctx.clock(1000)}
       S.cur.comm[0]=await ctx.act(null,'c'+k,()=>S.cur.comm[0],{ok:cOk});
       tm.className='';phase='hide';draw();msg.textContent='카드를 덮었어요';ctx.turn(null,'공용 카드 공개');
       // 2) 공용 1장 → 선·후 한 칸씩, 3) 공용 2장 더 → 후·선 한 칸씩

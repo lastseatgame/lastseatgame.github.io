@@ -169,19 +169,19 @@ LS.register({
       if(second)ctx.bar.firstChild.onclick=()=>{pass=true};
       g.onclick=e=>{const b=e.target.closest('button[data-i]');if(!b||b.disabled||done)return;const i=+b.dataset.i;if(!(i>=0&&i<MC_N))return;
         const at=sel.indexOf(i);if(at>=0)sel.splice(at,1);else sel.push(i);drawG();if(sel.length===2)done=true};
-      for(let t=0;!done&&!pass&&t<MC_ANS;t+=TICK){setBar(1-t/MC_ANS,`두 칸 고르기 · ${Math.ceil((MC_ANS-t)/1000)}초`,MC_ANS-t<=2000);await ctx.wait(TICK)}
+      for(let t=0;!done&&!pass&&t<MC_ANS;t+=TICK){setBar(1-t/MC_ANS,`두 칸 고르기 · ${Math.ceil((MC_ANS-t)/1000)}초`,MC_ANS-t<=2000);await ctx.clock(TICK)}
       g.onclick=null;can=false;ctx.hint('');ctx.bar.innerHTML='';
       const pr=done?sel.slice(0,2):null;sel=[];drawG();setBar(0,'');return pr;
     };
     // 고른 두 칸을 둘 다에게 2초 보여 주고 다시 덮음
     const reveal=async(pr,ok)=>{if(!pr)return;for(const i of pr){open.add(i);cls[i]=ok?'memcalc-ok':'memcalc-bad'}drawG();
-      setBar(1,'두 칸 공개 · 2초');await ctx.wait(MC_PEEK);open.clear();cls={};drawG();setBar(0,'')};
+      setBar(1,'두 칸 공개 · 2초');await ctx.clock(MC_PEEK);open.clear();cls={};drawG();setBar(0,'')};
     drawSc();drawG();
     ctx.card({kick:'CLIFF 11',big:'기억 계산 버저',sm:`숫자판 4초 기억 · ${MC_GOAL}점 먼저`});
     await ctx.wait(1900);
     showAll=true;drawG();tgs.textContent='외우기';
     ctx.say(null,'숫자판을 4초 동안 보여 드립니다. 잘 외우십시오.');ctx.turn(null,'모두 외우는 중');
-    for(let t=0;t<MC_SHOW;t+=TICK){setBar(1-t/MC_SHOW,`외우십시오 · ${Math.ceil((MC_SHOW-t)/1000)}초`);await ctx.wait(TICK)}
+    for(let t=0;t<MC_SHOW;t+=TICK){setBar(1-t/MC_SHOW,`외우십시오 · ${Math.ceil((MC_SHOW-t)/1000)}초`);await ctx.clock(TICK)}
     showAll=false;drawG();setBar(0,'');
     ctx.say(null,'판을 덮었습니다. 문제를 내겠습니다.');await ctx.wait(1300);
     while(!mcOver(S)){
@@ -202,7 +202,7 @@ LS.register({
       zt[mi]=await ctx.act(me.id,'z'+k,async()=>{
         while(t<MC_BUZZ){
           setBar(1-t/MC_BUZZ,`버저 · ${Math.ceil((MC_BUZZ-t)/1000)}초`,MC_BUZZ-t<=3000);
-          await ctx.wait(TICK);t+=TICK;
+          await ctx.clock(TICK);t+=TICK;
           if(press)return t;
           if(pl[mi]&&pl[mi].t<=t)return plT(mi); // 자동 시험
           if(zt[oi]!=null&&zt[oi]>=0&&zt[oi]<=t)return -1; // 상대가 먼저 누름

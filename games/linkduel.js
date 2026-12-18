@@ -216,6 +216,11 @@ LS.register({
     return{order:[w.id,l.id],score:{[w.id]:r.score[r.w],[l.id]:r.score[1-r.w]}}},
   goal:"상대를 막히게 몰아 2판 먼저 이기기",
   core:["정해진 숫자 말을 번갈아 놓아요. 같은 숫자는 바로 옆 금지.","못 잇는 판이면 '막혔다!'. 놓은 쪽이 60초 안에 증명해요.","외침 없이 10개가 다 놓이면 마지막에 놓은 쪽이 1점."],
+  ref:`<h4>놓는 순서</h4><table>${['선공','후공'].map((t,r)=>`<tr><th>${t}</th><td>${LD_SEQ.filter(q=>q[0]===r).map(q=>q[1]).join(' → ')}</td></tr>`).join('')}</table>
+<p class="mu">선공·후공이 번갈아 하나씩. 같은 숫자 두 말은 바로 옆(가로·세로)에 못 둬요.</p>
+<h4>잇기</h4><p>1 □ □ 1 → 1 ━ ━ 1</p><ul><li>같은 숫자끼리 가로·세로 길로 이어요. 길끼리 겹치거나 막힌 칸·다른 말을 지날 수 없어요.</li><li>빈칸은 남아도 돼요. 짝이 없는 숫자는 빈칸에 짝을 그려 넣고 이어요.</li></ul>
+<h4>점수</h4><table><tr><td>'막혔다!' → ${LD_T}초 안에 증명</td><td>놓은 사람 1점</td></tr><tr><td>증명 못 함</td><td>외친 사람 1점</td></tr><tr><td>외침 없이 10개 다 놓임</td><td>마지막에 놓은 사람(후공) 1점</td></tr></table>
+<p class="mu">${LD_WIN}판 먼저 이기면 승리. 다음 판은 진 사람이 선공이에요.</p>`,
   rules:`<ol><li>막힌 칸이 ${LD_BLK[0]}~${LD_BLK[1]}개 있는 6×6 판에 숫자 말 1~5를 두 개씩, 모두 10개를 <b>번갈아 하나씩</b> 놓아요.</li>
 <li>놓을 말은 정해져 있어요. <b>선공</b>은 1을 연 뒤 먼저 열린 숫자의 짝을, <b>후공</b>은 2·3·4·5를 차례로 열고 마지막에 5의 짝을 놓아요. 같은 숫자 두 말은 <b>바로 옆(가로·세로)</b>에 둘 수 없어요.</li>
 <li>말을 놓는 것은 '모든 숫자를 아직 이을 수 있다'는 뜻이에요. 같은 숫자끼리 가로·세로 길로 잇고, 길끼리 겹치거나 막힌 칸·다른 말을 지날 수 없어요. 빈칸은 남아도 돼요. 짝이 없는 숫자는 빈칸에 짝을 그려 넣고 그것까지 이어요.</li>
@@ -331,7 +336,7 @@ LS.register({
             const t=tail(act),dx=c%n-t%n,dy=Math.floor(c/n)-Math.floor(t/n),a=dx?t+Math.sign(dx):-1,b=dy?t+n*Math.sign(dy):-1,fs=Math.abs(dx)>=Math.abs(dy)?[a,b]:[b,a];
             if(!fs.some(x=>x>=0&&step(x)))break}
           check()}};
-      const t0=Date.now(),left=()=>Math.max(0,Math.ceil(LD_T-(Date.now()-t0)/1000));
+      const t0=ctx.now(),left=()=>Math.max(0,Math.ceil(LD_T-(ctx.now()-t0)/1000));
       const ok=await ctx.input(res=>{
         win=v=>{if(fin)return;fin=true;res(v)};
         ctx.bar.innerHTML='<button class="btn ghost">지우기</button><button class="btn ghost">포기</button>';

@@ -148,24 +148,30 @@ const q=s=>el.querySelector(s);
 const ms=n=>AUTO?(SLOW?250:20):n*PACE;// PACE=게임 진행 빠르기 배율(index.html)
 const one=a=>a[Math.floor(Math.random()*a.length)];
 
-// ── 저장(하루 아침과 결승 시작 때). 읽을 때는 늘 검사 ──
+// ── 저장(하루 아침·결승 시작, 그리고 내 탈락·재도전 성공·결승 승부가 정해지는 순간). 읽을 때는 늘 검사 ──
 function raw(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
 function load(){try{
   const o=raw(),ids=svIds(),gid=PLAN.map(x=>x.id),isN=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b,obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   if(!o||o.v!==2||!isN(o.day,1,30)||!['day','final'].includes(o.phase)||!Array.isArray(o.ps)||o.ps.length!==ids.length)return null;
   const ps=o.ps.map((p,i)=>p&&p.id===ids[i]&&isN(p.chips,0,999)&&typeof p.alive==='boolean'&&isN(p.out,0,30)&&isN(p.firsts,0,30)&&isN(p.buys,0,30)&&isN(p.lastBuy,0,30)
     ?{id:p.id,chips:p.chips,alive:p.alive,out:p.out,shield:false,firsts:p.firsts,buys:p.buys,lastBuy:p.lastBuy}:null);
-  if(ps.includes(null)||!ps[0].alive||ps.filter(p=>p.alive).length<2)return null;
+  if(ps.includes(null)||!ps.some(p=>p.alive))return null; // 내가 탈락한 판·결승이 끝난 판도 받음(begin이 결과로 마무리)
   const live=id=>ps.find(p=>p.id===id).alive;
   const outs=(Array.isArray(o.outs)?o.outs:[]).filter((id,i,a)=>ids.includes(id)&&a.indexOf(id)===i&&!live(id));
   if(outs.length!==ps.filter(p=>!p.alive).length)return null;
   const L=a=>(Array.isArray(a)?a:[]).filter(id=>gid.includes(id)).slice(-30),ghost={},streak={};
   for(const[k,v]of Object.entries(obj(o.ghost)))if(ids.includes(k)&&ids.includes(v)&&k!==v&&!live(k))ghost[k]=v;
   for(const[k,v]of Object.entries(obj(o.streak)))if(ids.includes(k)&&isN(v,0,30))streak[k]=v;
-  return{v:2,day:o.day,phase:o.phase,ps,outs,retry:o.retry===true,back:false,used:{main:L(o.used&&o.used.main),cliff:L(o.used&&o.used.cliff)},seen:L(o.seen),
+  // 1:1 도중 표시(duel: 벼랑 끝, fin.on: 결승 판)와 결승 점수 — 틀린 값은 버림(그러면 그날 아침·결승 처음부터)
+  const du=obj(o.duel),fi=obj(o.fin),al=ids.filter(live),x={};
+  if(o.phase==='day'&&du.nom!==du.t&&[du.nom,du.t].includes('me')&&al.includes(du.nom)&&al.includes(du.t))x.duel={nom:du.nom,t:du.t};
+  if(o.phase==='final'&&al.length===2&&isN(fi.wa,0,1)&&isN(fi.wb,0,1)&&isN(fi.k,0,4)&&al.includes(fi.fav))x.fin={wa:fi.wa,wb:fi.wb,k:fi.k,fs:L(fi.fs),fav:fi.fav,on:fi.on===true&&live('me')};
+  return{...x,v:2,day:o.day,phase:o.phase,ps,outs,retry:o.retry===true,back:o.back===true&&!ps[0].alive,rec:o.rec===true,used:{main:L(o.used&&o.used.main),cliff:L(o.used&&o.used.cliff)},seen:L(o.seen),
     ghost,idol:ids.includes(o.idol)&&live(o.idol)?o.idol:null,streak,split:o.split===true};
 }catch(e){return null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+function save(o=st){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+// 이어 할 수 없는 판(내가 탈락했고 재도전 성공도 아님, 또는 결승까지 끝남) → 남은 승부를 봇끼리 계산해 결과로
+const over=s=>!svP(s,'me').alive&&!s.back||svAlive(s).length<2;
 function clear(){try{localStorage.removeItem(KEY)}catch(e){}}
 function rec(){try{const r=JSON.parse(localStorage.getItem(RKEY)||'{}'),ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;
   return{p:ok(r.p)?r.p:0,w:ok(r.w)?r.w:0,c:ok(r.c)?r.c:0,b:ok(r.b)&&r.b<=8?r.b:0}}catch(e){return{p:0,w:0,c:0,b:0}}}
@@ -174,12 +180,12 @@ function rec(){try{const r=JSON.parse(localStorage.getItem(RKEY)||'{}'),ok=v=>Nu
 function card(){
   run.dead=true;
   const box=document.getElementById('svcard');if(!box)return;css();
-  const s=load(),r=rec(),old=!s&&!!raw();
+  const s=load(),r=rec(),old=!s&&!!raw(),end=s&&over(s);
   box.innerHTML=`<div class="gm feat"><div class="t"><span class="no">SURVIVAL</span><b>일곱 밤의 서바이벌</b>
 <div class="d">아침엔 공동 금고, 낮엔 메인 게임, 저녁엔 투표, 밤엔 1:1 벼랑 끝. 떠난 사람은 빈 의자 표를 남기고, 마지막 둘은 배심원 앞에서 결승을 치러요.</div>
 ${r.p?`<div class="d">내 기록 ${r.p}판 · 우승 ${r.w}번${r.c?` · 공동 우승 ${r.c}번`:''} · 최고 ${r.b}위</div>`:''}
 ${old?'<div class="d sv-old">규칙이 바뀌어 예전에 저장된 판은 이어 할 수 없어요. 새로 시작해 주세요.</div>':''}</div>
-<div class="sv-btns">${s?`<button class="btn cta" data-sv="resume">이어 하기<small>${s.phase==='final'?'결승':s.day+'일째 아침'}</small></button><button class="btn ghost" data-sv="new">새로 시작</button>`:`<button class="btn cta" data-sv="new">${old?'새로 시작':'서바이벌 입장'}</button>`}</div></div>`;
+<div class="sv-btns">${s?`<button class="btn cta" data-sv="resume">${end?'결과 보기':'이어 하기'}<small>${end?'지난 판 마무리':s.duel||s.fin&&s.fin.on?'나간 1:1은 패배':s.phase==='final'?'결승':s.day+'일째 아침'}</small></button><button class="btn ghost" data-sv="new">새로 시작</button>`:`<button class="btn cta" data-sv="new">${old?'새로 시작':'서바이벌 입장'}</button>`}</div></div>`;
 }
 
 // ── 화면(공용 .btn .box .stc .flash .mono .frame을 쓰고, 여기만의 모양은 sv-) ──
@@ -251,17 +257,20 @@ function render(step){
     SUB={am:splitting?'나눠 앉기':'금고',day:'메인 게임',pm:n>=5?'투표':'방패',night:'지목',cliff:'1:1'};
   q('.sv-pill').textContent=fin?'결승':`DAY ${st.day} · ${n}명`;
   q('.sv-pot b').textContent=svPot(st);
-  q('.sv-now').textContent=st.idol==='me'?'숨은 방패 · 내 손에':st.idol?'숨은 방패 · 누군가의 손에':'';
+  const idol=!fin&&st.idol; // 결승에선 숨은 방패를 못 쓰니 안 보임
+  q('.sv-now').textContent=idol==='me'?'숨은 방패 · 내 손에':idol?'숨은 방패 · 누군가의 손에':'';
   const tl=q('.sv-tl');tl.classList.toggle('fin',fin);
   tl.innerHTML=fin?'<div class="sv-st on"><small>FINAL</small>결승 · 세 판 중 두 판</div>':STEPS.map(([k,a],i)=>`<div class="sv-st${i===cur?' on':i<cur?' done':''}"><small>${SUB[k]}</small>${a}</div>`).join('');
   const gh={};for(const[o,t]of Object.entries(st.ghost))if(!svP(st,o).alive)gh[t]=(gh[t]||0)+1;
   q('.sv-grid').innerHTML=st.ps.map(p=>{const c=info(p.id),me=p.id==='me',g=p.alive?Math.min(gh[p.id]||0,SV_GHOST):0;
     return`<div class="sv-p${p.alive?'':' out'}${me?' me frame':''}${hot.includes(p.id)?' hot':''}">${mono(c)}<b>${esc(c.name)}</b><span>${p.alive?p.chips+'칩':'OUT · '+p.out+'일'}</span>`+
       (g?`<em class="sv-gd" title="빈 의자 표 ${g}장">${'<i></i>'.repeat(g)}</em>`:'')+
-      (p.alive&&p.shield?'<i class="sv-sh" title="방패">🛡</i>':me&&st.idol==='me'?'<i class="sv-sh sv-hid" title="숨은 방패">🛡</i>':'')+'</div>'}).join('');
+      (p.alive&&p.shield?'<i class="sv-sh" title="방패">🛡</i>':me&&idol==='me'?'<i class="sv-sh sv-hid" title="숨은 방패">🛡</i>':'')+'</div>'}).join('');
 }
 function say(id,t){if(!run.dead)sayTo(q('.sv-talk'),st.ps.map(p=>PL(p.id)),id,t)}
-function wait(n){const R=run;return new Promise(r=>setTimeout(()=>{if(!R.dead)r()},ms(n)))}
+// 연출 기다림. 화면을 탭하면(hurry) 지금 기다림 하나만 바로 끝남 — 순서·결과는 그대로
+let hurry=null;
+function wait(n){const R=run;return new Promise(r=>{const go=()=>{clearTimeout(h);if(hurry===go)hurry=null;if(!R.dead)r()},h=setTimeout(go,ms(n));hurry=go})}
 function flash(t,kind,sub){if(run.dead||AUTO)return;const f=document.createElement('div');f.className='flash'+(kind?' '+kind:'');f.innerHTML=`<b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:''}`;document.body.appendChild(f);setTimeout(()=>f.remove(),1500)}
 // 아래 단추 하나 누를 때까지(자동 시험은 알아서 누름)
 function next(label,hint){const R=run;return new Promise(res=>{if(R.dead)return;
@@ -310,7 +319,8 @@ function play(id,ids,cam){const R=run;return new Promise(res=>{let fin=false;
       if(cam)spectOn({name:seat.name,skip:()=>{if(fin)return;stopGame();end(simRes(id,ids))},quit:svP(st,'me').alive?null:quitWatch},id==='chair'?'game':'play');
       if(id==='chair')start({ids:cam?ids.map(x=>x===cam?'me':x):ids,then,spect:seat});
       else startGame(id,{players:cam?[{...seat,id:'me',me:true},...ids.filter(x=>x!==cam).map(PL)]:['me',...ids.filter(x=>x!=='me')].map(PL),then,spect:!!cam})};
-  if(AUTO||st.seen.includes(id)||!INTRO[id])go();else{st.seen.push(id);openIntro('start',id,go)}})}
+  // 요약까지 본 게임(index.html markSum·sumSeen)은 판이 바뀌어도 설명 생략
+  if(AUTO||st.seen.includes(id)||sumSeen()[id]||!INTRO[id])go();else{st.seen.push(id);openIntro('start',id,go)}})}
 // 마지막 의자 한 바퀴를 봇끼리(index.html CORE 함수)
 function simChair(ids){const S=newGame(Math.random,null,ids);for(let r=0;r<ROUNDS;r++){startRound(S);playRound(S)}
   return shuffle(S.P.slice(),Math.random).sort((a,b)=>b.stage-a.stage).map(p=>p.id)}
@@ -347,7 +357,7 @@ const SPLIT_LINE={greedy:'나눠? 난 혼자 다 가져.',safe:'셋이 나누면
 function comeback(){if(!st.back)return;const m=svP(st,'me');m.alive=true;m.out=0;st.outs=st.outs.filter(id=>id!=='me');delete st.ghost.me;st.back=false;
   say(null,'재도전에 성공한 당신의 의자가 다시 놓였습니다. 남긴 빈 의자 표는 거둬들입니다.')}
 async function jackpot(){
-  const R=run,al=alive(),n=al.length,need=svNeed(n),me=svP(st,'me');render('am');
+  const R=run,al=alive(),n=al.length,need=svNeed(n),me=svP(st,'me'),poor=me.alive&&me.chips<SV_JP;render('am');
   say(null,`공동 금고입니다. ${need}명 이상이 칩 ${SV_JP}개씩 넣으면 열립니다. 넣은 사람은 ${SV_JP+1}개를 돌려받고, 모두 보너스를 받습니다.`);
   const plan={};for(const p of al)if(p.id!=='me')plan[p.id]=svJpBot(st,p.id,Math.random);
   for(const p of shuffle(al.filter(p=>p.id!=='me'),Math.random).slice(0,3)){await wait(700);say(p.id,JP_LINE[svType(p.id)](plan[p.id]))}
@@ -359,7 +369,7 @@ async function jackpot(){
   const puts=al.map(p=>p.id).filter(id=>id==='me'?mine:plan[id]),jp=svJackpot(st,puts),idol=svIdolDraw(st,puts,jp.ok,Math.random);render('am');
   const liars=al.filter(p=>p.id!=='me'&&['fox','bluff'].includes(svType(p.id))&&!plan[p.id]).map(p=>p.id);
   await ask(`<div class="kick">MORNING · RESULT</div><h3>${jp.ok?'금고가 열렸습니다':'금고가 안 열렸습니다'}</h3>
-<div class="mu">넣은 사람 ${puts.length}명 / 필요 ${need}명</div>${ms1(puts)}
+${poor?'<div class="mu sv-red">칩이 모자라 넣지 못했어요.</div>':''}<div class="mu">넣은 사람 ${puts.length}명 / 필요 ${need}명</div>${ms1(puts)}
 <div class="sv-big${jp.ok?'':' sm'}">${jp.ok?`넣은 사람 +${jp.each+1} · 안 넣은 사람 +${jp.each}`:'넣은 칩은 사라졌습니다'}</div>
 ${idol?`<div class="sv-idol">${idol==='me'?'금고에서 <b>숨은 방패</b>가 나왔습니다. <b>당신이</b> 받았습니다. 다른 사람은 모릅니다.':'넣은 사람 가운데 누군가 <b>숨은 방패</b>를 받았습니다.'}</div>`:''}
 ${liars.length?`<div class="mu" style="font-size:12.5px">넣겠다던 ${esc(liars.map(nm).join(', '))}의 칩은 금고에 없었습니다.</div>`:''}`,ok1('낮으로'),1);
@@ -482,6 +492,7 @@ async function night(order,ev){
   let w;
   if(nom==='me'||t==='me'){const opp=nom==='me'?t:nom;
     await next('벼랑 끝 승부 시작',`나 vs ${nm(opp)}${gid?' · '+T(gid):''}`);if(R.dead)return;
+    st.duel={nom,t};save(); // 판이 시작되는 순간 저장: 이 1:1 도중 ←·새로 고침·탭 닫기는 진 것(대표 12-18, begin→left)
     if(gid){const r=await play(gid,['me',opp]);if(R.dead)return;w=norm(r.order,['me',opp])[0]}else w=coin('me',opp);
     show('surv');render('cliff');
   }else{
@@ -493,8 +504,16 @@ async function night(order,ev){
     else{if(R.dead)return;say(null,'라운지에서 승부를 지켜봅니다.');await wait(1600);w=gid?simGame(gid,[nom,t])[0]:coin(nom,t)}
     if(bet){const hit=bet===w;me.chips+=hit?SV_BET:-SV_BET;render();say('me',hit?`맞혔다! 칩 ${SV_BET}개 더.`:`틀렸네… 칩 ${SV_BET}개 잃었다.`)}
   }
-  const lo=w===nom?t:nom;svOut(st,lo);hot=[];window.SND?.play(lo==='me'?'out':svP(st,'me').alive?'survive':'');
-  let g=null;if(lo!=='me'){g=svGhostBot(st,lo,w,ev.votes,Math.random);svGhostSet(st,lo,g)}
+  const lo=w===nom?t:nom,mine=!!st.duel;delete st.duel;svOut(st,lo);
+  return cliffOut(w,lo,ev.votes,mine);
+}
+// 벼랑 끝에서 진 사람이 떠남(빈 의자 표·재도전 방). mine=내가 낀 1:1. 'over'면 내 서바이벌이 끝남
+async function cliffOut(w,lo,votes,mine){
+  const R=run;hot=[];window.SND?.play(lo==='me'?'out':svP(st,'me').alive?'survive':'');
+  // 내 탈락은 그 자리에서 저장(새로 고침·←으로 그날 아침에 못 돌아감, 다음은 늘 다음 날). 재도전을 이미 썼으면 패배도 지금 기록
+  if(lo==='me'){if(st.retry)book();save({...st,day:st.day+1})}
+  let g=null;if(lo!=='me'){g=svGhostBot(st,lo,w,votes,Math.random);svGhostSet(st,lo,g)}
+  if(mine&&lo!=='me')save({...st,day:st.day+1,phase:alive().length<=2?'final':'day'}); // 내가 이긴 1:1도 바로 저장(1:1 표시가 남아 패배로 치지 않게, 다음은 다음 날)
   render('cliff');
   const c2=info(lo);
   await ask(`<div class="kick">ELIMINATED</div><div class="elav" style="--c:${c2.c}">${face(c2)}</div>
@@ -507,7 +526,7 @@ ${g?`<div class="sv-ghost">빈 의자 표 → ${mono(info(g),1)}<b>${esc(who(g))
   if(lo==='me'){
     const al=alive().map(p=>p.id);
     const gt=await ask(`<div class="kick">EMPTY CHAIR</div><h3>빈 의자 표를 남기십시오</h3><p class="mu">고른 사람은 앞으로 매일 저녁 투표에서 1표를 더 받습니다(한 사람에게 빈 의자 표는 2장까지). 결승에서 당신은 이 사람에게 배심원 표를 주지 않습니다.</p>`,
-      al.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),svGhostBot(st,'me',w,ev.votes,Math.random));
+      al.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),svGhostBot(st,'me',w,votes,Math.random));
     if(R.dead)return;svGhostSet(st,'me',gt);render();say(null,`당신의 빈 의자 표는 ${who(gt)}에게 남았습니다.`);
     if(!(await retryRoom()))return'over';
   }
@@ -520,7 +539,7 @@ async function retryRoom(){
     [{t:'도전하기',v:1},{t:'포기하기',v:0,ghost:1}],1);
   if(R.dead||!go)return false;st.retry=true;
   const r=await play(id,['me']);if(R.dead)return false;show('surv');render();
-  if(r.solved){st.back=true;window.SND?.play('survive');await ask(`<div class="kick">CLEAR</div><h3>재도전 성공</h3><p class="mu">다음 날 아침, 당신의 의자가 다시 놓입니다. 남긴 빈 의자 표는 거둬들입니다.</p>`,ok1('다음 날로'),1);return!R.dead}
+  if(r.solved){st.back=true;save({...st,day:st.day+1});window.SND?.play('survive');await ask(`<div class="kick">CLEAR</div><h3>재도전 성공</h3><p class="mu">다음 날 아침, 당신의 의자가 다시 놓입니다. 남긴 빈 의자 표는 거둬들입니다.</p>`,ok1('다음 날로'),1);return!R.dead}
   await ask(`<div class="kick">FAILED</div><h3>재도전 실패</h3><p class="mu">당신의 의자는 돌아오지 않습니다.</p>`,ok1('계속'),1);
   return false;
 }
@@ -529,6 +548,7 @@ function finishRest(){
   const mainFn=ids=>{const id=pick('main',ids.length);return id?simGame(id,ids):shuffle(ids.slice(),Math.random)},
     duelFn=(a,b)=>{const id=pick('cliff',2);return id?simGame(id,[a,b])[0]:coin(a,b)};
   while(alive().length>2)if(svSimDay(st,Math.random,mainFn,duelFn).co)return result(true);
+  if(alive().length<2)return result(); // 결승이 이미 끝난 채 저장된 판
   const[a,b]=alive().map(p=>p.id),j=svJury(st,a,b,Math.random),fs=finals(),
     ch=svFinal(st,a,b,k=>{if(!fs.length)return coin(a,b);const r=simRes(fs[k%fs.length],[a,b]);return r.draw?null:r.order[0]},j.fav);
   svOut(st,ch===a?b:a);result();
@@ -544,39 +564,52 @@ async function jury(a,b,j){const R=run;
   box.querySelector('.sv-cur').innerHTML=`<span><b>${esc(jo(who(j.fav),'이','가'))}</b> 첫 판 보드를 고르고, 비기면 우승합니다.${cnt[a]===cnt[b]?'<br>표가 같아 칩이 많은 쪽으로 정했습니다.':''}</span>`;
   await wait(1300);if(R.dead)return;await btn('계속');
 }
+// 결승 우승자(아직이면 null): wa·wb=a·b의 승수, k=방금 끝난 판 번호(0부터, 다섯째 판이면 끝). 비기면 배심원 표를 더 받은 fav
+const finCh=(wa,wb,k,a,b,fav)=>wa>=2||wb>=2||k===4?(wa!==wb?(wa>wb?a:b):fav):null;
 async function final(){
   const R=run;comeback();st.phase='final';save();show('surv');hot=[];render();
-  const[a,b]=alive().map(p=>p.id),opp=a==='me'?b:a;
+  const[a,b]=alive().map(p=>p.id),opp=a==='me'?b:a,f=st.fin,cut=!!(f&&f.on); // f: 결승 도중 저장한 점수(다시 열면 거기서), cut: 내 판 도중 나갔음
   const nth=st.day>7?'여덟째':'일곱째';
   titleCard({fin:1,kick:`FINAL · ${nth} 밤`,big:'결승',sm:`${who(a)} vs ${who(b)} · 세 판 중 두 판`});
+  let j,fs,wa=0,wb=0,k0=0,ch=null;
+  if(f){j={fav:f.fav};fs=f.fs;wa=f.wa;wb=f.wb;k0=f.k;say(null,`결승을 이어 갑니다. ${nm(a)} ${wa} : ${wb} ${nm(b)}`);await wait(1500);if(R.dead)return}
+  else{
   say(null,`${nth} 밤, 결승입니다. 먼저 배심원 ${st.ps.length-2}명의 표를 공개합니다.`);
   await wait(1900);
-  const j=svJury(st,a,b,Math.random);await jury(a,b,j);if(R.dead)return;
-  let fs=finals();const opts=fs.slice(0,3);
+  j=svJury(st,a,b,Math.random);await jury(a,b,j);if(R.dead)return;
+  fs=finals();const opts=fs.slice(0,3);
   if(opts.length){let first=opts[0];
     if(opts.length>1){if(j.fav==='me')first=await ask(`<div class="kick">FINAL · BOARD</div><h3>첫 판 보드를 고르십시오</h3><p class="mu">배심원 표를 더 받은 당신이 고릅니다. 다음 판부터는 남은 보드가 차례로 나옵니다.</p>`,
         opts.map(id=>({t:T(id),sub:D(id),v:id})),opts[0]);else{await wait(800);first=one(opts)}if(R.dead)return}
     fs=[first,...fs.filter(x=>x!==first)];say(null,`첫 판은 「${T(first)}」입니다.`);await wait(900)}
-  let wa=0,wb=0;
-  for(let k=0;k<5&&wa<2&&wb<2;k++){const id=fs.length?fs[k%fs.length]:null;
-    const watch=!svP(st,'me').alive,lab=id?T(id):'';
-    const see=watch?await next2('관전하기','결과만 보기',`${nm(a)} vs ${nm(b)}${lab?' · '+lab:''}`):(await next(`결승 ${k+1}판 시작`,lab),true);if(R.dead)return;
-    let w=null;const two=watch?[a,b]:['me',opp];
-    if(id){const r=see?await play(id,two,watch?j.fav:null):simRes(id,two);if(R.dead)return;w=r.draw?null:norm(r.order,two)[0]}else w=coin(...two);
-    if(w===a)wa++;else if(w===b)wb++;show('surv');render();
-    await ask(`<div class="kick">FINAL · ${k+1}판</div><h3>${w?esc(jo(who(w),'이','가'))+' 이겼습니다':'비겼습니다'}</h3>
-<div class="sv-big">${esc(nm(a))} ${wa} : ${wb} ${esc(nm(b))}</div>`,ok1(wa>=2||wb>=2||k===4?'결과 보기':'다음 판'),1);if(R.dead)return;
+  }
+  for(let k=k0;k<5&&wa<2&&wb<2;k++){const id=fs.length?fs[k%fs.length]:null;
+    const watch=!svP(st,'me').alive,lab=id?T(id):'',two=watch?[a,b]:['me',opp],gone=cut&&k===k0;let w=null;
+    if(gone)w=opp; // 내 판 도중 ←·새로 고침·탭 닫기로 나갔다 들어옴: 그 판은 진 것(대표 12-18)
+    else{const see=watch?await next2('관전하기','결과만 보기',`${nm(a)} vs ${nm(b)}${lab?' · '+lab:''}`):(await next(`결승 ${k+1}판 시작`,lab),true);if(R.dead)return;
+      st.fin={wa,wb,k,fs,fav:j.fav,on:!watch};save(); // 판이 시작되는 순간 저장: 내 판 도중 나가면 이 판은 진 것
+      if(id){const r=see?await play(id,two,watch?j.fav:null):simRes(id,two);if(R.dead)return;w=r.draw?null:norm(r.order,two)[0]}else w=coin(...two)}
+    if(w===a)wa++;else if(w===b)wb++;
+    // 판마다 점수 저장(새로 고침해도 결승을 처음부터 다시 하지 않음). 결승이 정해지는 순간엔 기록도(이 창에서 새로 고침하면 결과로)
+    st.fin={wa,wb,k:k+1,fs,fav:j.fav};ch=finCh(wa,wb,k,a,b,j.fav);if(ch){svOut(st,ch===a?b:a);book()}save();
+    show('surv');render();
+    await ask(`<div class="kick">FINAL · ${k+1}판</div><h3>${w?esc(jo(who(w),'이','가'))+' 이겼습니다':'비겼습니다'}</h3>${gone?'<p class="mu">판 도중 자리를 떠나 진 것으로 처리했습니다.</p>':''}
+<div class="sv-big">${esc(nm(a))} ${wa} : ${wb} ${esc(nm(b))}</div>`,ok1(ch?'결과 보기':'다음 판'),1);if(R.dead)return;
     say(null,`${nm(a)} ${wa} : ${wb} ${nm(b)}`);
   }
   if(wa===wb){say(null,`승부가 나지 않아 배심원 표를 더 받은 ${jo(who(j.fav),'이','가')} 우승합니다.`);await wait(1500);if(R.dead)return}
-  const ch=wa!==wb?(wa>wb?a:b):j.fav;
-  svOut(st,ch===a?b:a);result();
+  result();
 }
-function result(co){
-  clear();run.dead=true;LASTID='survival';
-  const rk=svRanking(st),pos=rk.indexOf('me')+1,me=svP(st,'me'),r=rec(),pot=svPot(st),top=co?3:1,won=pos<=top;
+// 내 기록·전체 순위는 한 판에 한 번: 탈락·결승이 정해지는 순간이나 결과 화면에서. st.rec로 두 번 세지 않음
+function book(co){if(st.rec)return;st.rec=true;
+  const pos=svRanking(st).indexOf('me')+1,won=pos<=(co?3:1),r=rec();
   r.p++;if(won)co?r.c++:r.w++;const best=won?1:pos;if(!r.b||best<r.b)r.b=best;try{localStorage.setItem(RKEY,JSON.stringify(r))}catch(e){}
-  window.SND?.play(won?'win':'lose');if(window.RANK)RANK.add('s',won); // 전체 순위(공동 우승도 우승)
+  if(window.RANK)RANK.add('s',won)} // 전체 순위(공동 우승도 우승)
+function result(co){
+  clear();run.dead=true;LASTID='survival';book(co);
+  const rk=svRanking(st),pos=rk.indexOf('me')+1,me=svP(st,'me'),pot=svPot(st),top=co?3:1,won=pos<=top;
+  window.SND?.play(won?'win':'lose');
+  $('#rview').hidden=$('#retry').hidden=$('#rvrow').hidden=true; // 앞 게임의 '판 기록 보기'·'같은 문제 다시'가 남지 않게(서바이벌엔 판 기록이 없음)
   $('#rk').innerHTML=won&&!co?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">WINNER</div><div class="w serif" style="margin-top:6px">LAST SEAT</div><div class="mu" style="margin-top:8px">${st.day>7?'여덟':'일곱'} 밤을 버틴 단 한 사람, 당신입니다. 우승 상금 칩 ${pot}개.</div>`:
     won?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">SHARED SEAT</div><div class="w serif" style="margin-top:6px">공동 우승</div><div class="mu" style="margin-top:8px">셋이 의자를 나눠 앉았습니다. 상금은 한 사람당 칩 ${Math.floor(pot/3)}개.</div>`:
     `<div class="kick">SURVIVAL OVER</div><div class="r serif">${pos}위</div><div class="mu">${co?esc(rk.slice(0,3).map(nm).join(', '))+' 셋이 의자를 나눠 앉았습니다.':esc(jo(nm(rk[0]),'이','가'))+' 마지막 의자에 앉았습니다.'}</div>`;
@@ -596,12 +629,17 @@ async function day(){
   const order=await mainGame();if(R.dead)return;
   const ev=await evening(order,puts);if(R.dead||!ev)return;
   const r=await night(order,ev);if(R.dead)return;
+  return dayEnd(r);
+}
+// 밤이 끝난 뒤: 내가 끝났으면 관전 여부, 아니면 다음 날·결승
+async function dayEnd(r){const R=run;
   if(r==='over'){
+    st.day++;book();save(); // 탈락이 정해지는 순간(재도전 없음·포기·실패): 기록하고 저장 — 다시 열면 남은 승부를 계산해 결과로
     const wv=await ask(`<div class="kick">SPECTATE</div><h3>남은 승부를 지켜볼까요?</h3><p class="mu">남은 날의 금고·게임·투표·1:1·결승을 봇들이 그대로 치릅니다. 게임마다 결과로 건너뛸 수 있고, ← 를 누르면 바로 최종 결과로 갑니다.</p>`,
       [{t:'관전하기',v:1},{t:'결과 바로 보기',v:0,ghost:1}],1);if(R.dead)return;
-    if(!wv){st.day++;say(null,'남은 승부를 진행합니다.');await wait(900);if(!R.dead)finishRest();return}
+    if(!wv){say(null,'남은 승부를 진행합니다.');await wait(900);if(!R.dead)finishRest();return}
     say(null,'지금부터는 라운지 밖에서 지켜봅니다.');await wait(900);if(R.dead)return}
-  st.day++;
+  else st.day++;
   if(alive().length+(st.back?1:0)<=2)return final();
   return day();
 }
@@ -625,24 +663,38 @@ function rules(){SUMS.survival=SV_SUM;INTRO.survival=INTRO.survival||INTRO_SV();
 <li><b>재도전 방</b>: 내가 탈락하면 퍼즐을 풀어 한 번 돌아올 수 있어요.</li>
 <li><b>결승</b>: 배심원 표를 더 받은 쪽이 첫 판 보드를 고르고, 비기면 이겨요. 세 판 중 두 판을 먼저 이기면 <b>우승</b>이에요.</li></ol>`)}
 <button class="btn" data-close>알겠어요</button><button class="btn ghost" data-intro="survival" style="margin-top:8px">딜러 설명 다시 보기</button>`)}
+// 1:1 도중 ←·새로 고침·탭 닫기로 나간 판(대표 12-18 '1:1 도중 나가면 패배'): 저장된 표시대로 그 판은 내가 진 것(화면 없이 — 새로 시작할 때 기록용)
+function forfeit(s){if(s.duel){svOut(s,'me');delete s.duel}
+  const f=s.fin;if(f&&f.on){const[a,b]=svAlive(s).map(p=>p.id);f.on=false;a==='me'?f.wb++:f.wa++;const ch=finCh(f.wa,f.wb,f.k,a,b,f.fav);f.k++;if(ch)svOut(s,ch===a?b:a)}}
+// 벼랑 끝 1:1 도중 나갔다가 이어 하기: 진 것으로 치고 실제로 졌을 때와 같은 흐름(빈 의자 표·재도전 방). 결승은 final()이 이어 감
+async function left(){const R=run,{nom,t}=st.duel,w=nom==='me'?t:nom;forfeit(st);show('surv');render('cliff');
+  say(null,`1:1 승부 도중 자리를 떠나 ${jo(who(w),'이','가')} 이긴 것으로 처리했습니다.`);
+  const r=await cliffOut(w,'me',{});if(R.dead)return;return dayEnd(r)}
 async function begin(resume){
   await GREADY;
   // 게임 파일이 다 붙기 전에 날이 시작되면 '마지막 의자'만 남는다: 목록의 파일이 모두 등록될 때까지 기다림(최대 5초, 그 뒤엔 있는 것만)
   for(let i=0;i<50&&PLAN.some(x=>x.f&&!GAMES[x.id]);i++)await new Promise(r=>setTimeout(r,100));
-  const s=resume?load():null;st=s||svNew();if(!s)clear();
+  const o=load(),s=resume?o:null;
+  if(o&&!s){forfeit(o);if(over(o)){st=o;book()}} // 탈락한 채(1:1 도중 나간 판 포함) 남은 판을 두고 새로 시작해도 패배는 기록(되돌리기 막기)
+  st=s||svNew();if(!s)clear();
   if(AUTO&&!s&&/[?&]svout/.test(location.search)){svOut(st,'me');st.retry=true} // 화면 시험 전용: 처음부터 탈락한 채 관전 흐름 돌리기
   run={dead:false};const R=run;INTRO.survival=INTRO.survival||INTRO_SV();SUMS.survival=SV_SUM;
   dom();q('.sv-talk').innerHTML='';
   if(!s&&!AUTO)await new Promise(r=>openIntro('start','survival',r));
   if(R.dead)return;
+  if(s&&over(st))return finishRest(); // 관전하다 나간 판·탈락한 채 닫은 판: 남은 승부는 봇끼리 계산해 결과로
+  if(st.duel)return left();
   return st.phase==='final'?final():day();
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');if(!b)return;const k=b.dataset.sv;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');
+  if(!b){if(hurry&&!e.target.closest('button,a,input,select,#intro'))hurry();return} // 단추가 아닌 곳을 탭 → 연출 기다림 건너뛰기
+  const k=b.dataset.sv;
   if(k==='new'){if(load()&&!confirm('저장된 서바이벌이 지워져요. 새로 시작할까요?'))return;begin(false)}
   else if(k==='resume')begin(true);
   else if(k==='quit'&&run&&!run.dead&&st&&!svP(st,'me').alive){if(confirm('관전을 그만두고 최종 결과를 볼까요?'))quitWatch()}
   else if(k==='quit'){if(confirm('서바이벌을 멈추고 로비로 갈까요? 오늘 아침부터 이어 할 수 있어요.'))lobby()}
   else if(k==='rules')rules();
 });
-return{card,start:begin};
+// index.html ←(pquit) 확인 글: 지금 내 1:1 판 중인가(나가면 패배)
+return{card,start:begin,duel:()=>!run.dead&&!!st&&!!(st.duel||st.fin&&st.fin.on)};
 })();

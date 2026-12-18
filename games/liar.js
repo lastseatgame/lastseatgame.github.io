@@ -148,7 +148,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;draw();stageSay();
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.wait(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
         if(left===10){list.classList.add('liar-hot');ctx.say(null,'10초 남았습니다.')}
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 1단계는 정직한 사람을 골라 한 번 틀린 뒤 맞히고, 2단계는 힌트를 쓰고 맞힌다

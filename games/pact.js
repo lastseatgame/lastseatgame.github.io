@@ -147,6 +147,9 @@ LS.register({
   sim(R,players){const S=paSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:paRank(S),score}},
   desc:'서로 고른 둘이 짝. 잔을 나눌지 혼자 마실지 몰래 골라요.',
   goal:"믿을 짝과 잔을 나눠 칩 모으기",core:["라운드마다 잔을 나눌 사람을 몰래 골라요. 서로 고르면 약속 짝(큰 잔).","짝끼리 몰래 나누기·혼자 마시기. 둘 다 나누면 득, 둘 다 혼자면 −2.","혼자 마신 쪽이 더 받지만, 다음 라운드엔 낯선 잔에 못 껴요."],
+  // 참고표 창(index.html이 띄움): 칸 숫자는 paPay에서 바로 만든다
+  ref:[['약속 짝',PA_CUP.mut],['낯선 잔',PA_CUP.str]].map(([t,c])=>`<h4>${t} (잔 ${c})</h4><table><tr><th></th><th>짝 나눔</th><th>짝 혼자</th></tr>${[['s','나 나눔'],['t','나 혼자']].map(([x,n])=>`<tr><th>${n}</th>${['s','t'].map(y=>`<td>${paPay(x,y,c).map(v=>v<0?'−'+-v:'+'+v).join(' / ')}</td>`).join('')}</tr>`).join('')}</table>`).join('')+
+    `<p class="mu">칸 안 = 내 칩 / 짝 칩</p><ul><li>짝이 없으면(홀수) 0칩이에요.</li><li>방금 혼자 마신 사람은 다음 라운드 낯선 잔에 못 껴요. 서로 골라야 짝이 돼요.</li><li>끝까지 배신(혼자 마시기) 0번이면 +${PA_CLEAN}칩. 라운드는 ${PA_MIN}~${PA_MAX} 중 비밀이에요.</li></ul>`,
   rules:`<ol><li>모두 칩 ${PA_START}개로 시작해요. 라운드마다 모두 몰래 <b>잔을 나눌 사람 1명</b>을 골라요. <b>방금 짝</b>과는 다음 라운드에 다시 짝이 될 수 없어요.</li>
 <li><b>서로 고른 두 사람</b>은 <b>약속 짝</b>(잔 ${PA_CUP.mut}). 못 만난 사람끼리는 무작위로 <b>낯선 잔</b> 짝(잔 ${PA_CUP.str}). 사람 수가 홀수면 한 명은 0칩.</li>
 <li>짝끼리 몰래 <b>나누기</b> 또는 <b>혼자 마시기</b>를 골라요.</li>

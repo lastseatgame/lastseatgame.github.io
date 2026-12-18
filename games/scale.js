@@ -207,7 +207,7 @@ LS.register({
     chips.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)tap(+t.dataset.i)};
     barW();tick();
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.wait(1000);if(over)return;if(hold)continue;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;if(hold)continue;left--;tick();
         if(left===10){chips.classList.add('scale-hot');ctx.say(null,'10초 남았습니다.')}
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       (async()=>{await stageOpen();

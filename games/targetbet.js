@@ -181,6 +181,8 @@ LS.register({
   desc:'목표 카드 두 장의 합을 넘지 않고 가장 가깝게. 두 번째 목표는 늦게 열려요.',
   goal:'카드 합을 목표에 가장 가깝게, 넘으면 꽝',
   core:['목표 = 목표 카드 두 장의 합. 두 번째 카드는 늦게 열려요.','내 카드 2장 중 1장만 숨기고, 원하면 한 장씩 더 받아요(공개).','두 번 베팅. 목표를 넘으면 지고, 가장 가까운 사람이 판돈을 가져요.'],
+  ref:`<h4>카드 구성</h4><table><tr><td>숫자 카드</td><td>1~8 네 장씩, 32장(판마다 새로 섞음)</td></tr><tr><td>목표 카드</td><td>${TB_TG[0]}~${TB_TG[TB_TG.length-1]} 한 장씩 ${TB_TG.length}장 중 2장 → 목표 ${TB_TG[0]+TB_TG[1]}~${TB_TG[TB_TG.length-2]+TB_TG[TB_TG.length-1]}</td></tr></table>
+<h4>판정</h4><ul><li>카드 합이 목표를 넘으면 져요.</li><li>안 넘은 사람 중 가장 가까운 사람 → 같으면 카드가 적은 쪽 → 그래도 같으면 나눠요.</li><li>모두 넘으면 판돈은 다음 판으로(마지막 판이면 사라져요).</li><li>올리기는 ${TB_UP}칩까지, 베팅마다 한 사람만 한 번. 한 장 더는 ${TB_MORE}장까지예요.</li></ul>`,
   rules:`<ol><li>숫자 카드 1~8이 네 장씩 있어요. 모두 칩 ${TB_START}개로 시작하고, 판마다 판돈 1개를 먼저 내요.</li>
 <li>목표 카드(3~9) 두 장 중 <b>한 장만</b> 먼저 열려요. 각자 카드 2장을 받아 1장은 공개, 1장은 숨겨요.</li>
 <li>첫 베팅: <b>포기</b> · <b>따라가기</b> · <b>올리기</b>(1~3칩). 올리기는 베팅마다 <b>한 사람만 한 번</b>이에요.</li>
@@ -261,6 +263,11 @@ LS.register({
   async play(ctx){
     const S=tbNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
+    // 참고표 창: 봇과 같은 tbPool(32장 − 내 카드 − 남의 공개 카드)로 숫자별 남은 장수, 목표 카드는 열린 것만
+    ctx.live(()=>{const c=Array(9).fill(0);for(const v of tbPool(S,me))c[v]++;
+      const t=S.tg[0]==null?'':S.tShow>1&&S.tg[1]!=null?`목표 ${S.tg[0]} + ${S.tg[1]} = <b>${tbT(S)}</b>`:`첫 목표 ${S.tg[0]}. 둘째 장은 ${TB_TG.filter(v=>v!==S.tg[0]).join('·')} 중 하나예요.`;
+      return`<h4>아직 안 보인 숫자 카드</h4><table><tr><th>숫자</th><th>남음</th><th>숫자</th><th>남음</th></tr>${[1,2,3,4].map(v=>`<tr><td>${v}</td><td>${c[v]}장</td><td>${v+4}</td><td>${c[v+4]}장</td></tr>`).join('')}</table>
+        <p class="mu">32장에서 내 카드와 남의 공개 카드를 뺐어요. 남의 숨긴 카드도 여기 들어 있어요.</p>${t?`<p>${t}</p>`:''}`});
     ctx.body.innerHTML=`<div class="targetbet-ops" style="grid-template-columns:repeat(${others.length},minmax(0,1fr))"></div><div class="targetbet-tb"><div class="targetbet-eq"></div><div class="targetbet-pot"></div></div><div class="targetbet-rng"></div><div class="targetbet-p targetbet-me"></div>`;
     ctx.body.appendChild(ctx.talk);
     const tip=document.createElement('div');tip.className='targetbet-tip';ctx.body.appendChild(tip);

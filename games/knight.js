@@ -135,7 +135,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;draw();ctx.say(null,`★에서 출발합니다. ✕ 칸을 빼고 ${M}칸을 모두 밟으십시오.`);
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.wait(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
         if(left===10){bd.classList.add('knight-hot');ctx.say(null,'10초 남았습니다.')} // 마지막 10초는 판이 빨갛게 깜빡임
         if(left<=0){over=true;lock=true;bd.classList.remove('knight-hot');draw();ctx.flash('실패','bad','시간이 다 됐습니다');res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 세 칸 간 뒤 일부러 엇나갔다 되돌리고, 힌트를 쓰고, 끝까지

@@ -7,8 +7,9 @@
 // CORE START — 화면과 상관없는 규칙·검사(시험 sim/online.test.js가 index.html·account.js CORE와 이어 붙여 읽는다)
 // 방 코드: 헷갈리는 글자(0 O 1 I L 2 Z 5 S 6 8 B) 뺀 24자 중 4자
 const OL_CH='ACDEFGHJKMNPQRTUVWXY3479',OL_MAX=8,OL_T=20;
-// 하트비트 5초마다 · 15초 끊기면 방장이 나간 것 · 빈 방 찾기는 2분, 방 목록은 1분 안에 살아 있던 방만 · 마감 뒤 1.2초 기다림 · 공개 5.5초 · 탈락 창 7초
-const OL_HB=5000,OL_GONE=15000,OL_LIVE=120000,OL_LIST=60000,OL_GRACE=1200,OL_SHOW=5500,OL_ELIM=7000;
+// 하트비트 5초마다 · 판 중 15초 끊기면 방장이 나간 것(대기실은 2분까지 기다림) · 빈 방 찾기는 2분, 방 목록은 1분 안에 살아 있던 방만 · 마감 뒤 1.2초 기다림 · 공개 5.5초 · 탈락 창 7초
+// 판 중 참가자 문서가 없어져도(새로 고침·방을 나감) 20초는 그 자리를 봇으로 안 바꿈 — 다시 들어오면 이어서(12-18 점검)
+const OL_HB=5000,OL_GONE=15000,OL_LIVE=120000,OL_LIST=60000,OL_GRACE=1200,OL_SHOW=5500,OL_ELIM=7000,OL_REJ=20000;
 // 사람 자리 색: 금색(방장, 나와 같음) + 방 코드로 섞은 봇 색 순서. 판에는 사람 색과 겹치는 봇이 빠지고 나머지가 앉는다
 // → 8자리가 늘 서로 다른 8색, 대기실 색 = 판 색(12-07 비슷한 색 정리)
 function olCols(code){let h=0;for(const ch of String(code))h=(h*31+ch.charCodeAt(0))>>>0;return['#ecd29a',...shuffle(BOTS.map(b=>b.c),rng(h))]}
@@ -18,15 +19,15 @@ const olOkCode=s=>typeof s==='string'&&OL_RE.test(s);
 // 방 비밀번호: 숫자 4~8자리(바깥 입력이라 모양부터 검사). 방 문서엔 lk(잠김)만, 번호는 rooms/{코드}/x/pw(아무도 못 읽음)에 두고
 // 들어오는 사람이 rooms/{코드}/j/{내 uid}에 적으면 보안 규칙이 맞춰 본다(firestore.rules)
 const olOkPw=s=>typeof s==='string'&&/^[0-9]{4,8}$/.test(s);
-// 들어갈 수 있는 방: 대기 중·공개·자리 남음·live(기본 2분) 안에 하트비트 있는 방, 사람 많은 순(같으면 최근 것)
+// 들어갈 수 있는 방: 대기 중·공개·자리 남음(cap = 고른 게임의 자리 수, 없으면 8)·live(기본 2분) 안에 하트비트 있는 방, 사람 많은 순(같으면 최근 것)
 function olOpenRooms(list,now,live=OL_LIVE){
-  return list.filter(r=>r&&olOkCode(r.id)&&r.st==='wait'&&r.pub===true&&Number.isInteger(r.n)&&r.n>=1&&r.n<OL_MAX&&Number.isFinite(r.hb)&&now-r.hb<live)
+  return list.filter(r=>r&&olOkCode(r.id)&&r.st==='wait'&&r.pub===true&&Number.isInteger(r.n)&&r.n>=1&&r.n<Math.min(OL_MAX,r.cap||OL_MAX)&&Number.isFinite(r.hb)&&now-r.hb<live)
     .sort((a,b)=>b.n-a.n||b.hb-a.hb);
 }
 // 빈 방 바로 입장: 그중 비밀번호 없는 첫 방
 function olPickRoom(list,now){const ok=olOpenRooms(list,now).filter(r=>!r.lk);return ok.length?ok[0].id:null}// 비밀번호 방은 목록에만
-// 로비 '지금 온라인'(12-08 살아 있는 로비): live 안에 하트비트 있는 방의 사람 수 합(대기·게임 중·비공개 모두). 방 목록을 부를 때 이미 받은 문서라 읽기·쓰기가 늘지 않는다
-// shortcut: 로비만 보는 사람·혼자 하는 사람은 못 셈, 정확히 세려면 접속 문서(규칙 게시·사람마다 쓰기 필요)
+// 로비 '지금 방에서 노는 사람'(12-08 살아 있는 로비, 12-18 글을 숫자 뜻대로): live 안에 하트비트 있는 방의 사람 수 합(대기·게임 중·비공개 모두). 방 목록을 부를 때 이미 받은 문서라 읽기·쓰기가 늘지 않는다
+// shortcut: 로비만 보는 사람·혼자 하는 사람은 못 셈, 사이트 전체 접속자를 세려면 접속 문서(규칙 게시·방문자마다 쓰기 필요)
 function olOnline(list,now,live=OL_LIST){return list.filter(r=>r&&olOkCode(r.id)&&Number.isInteger(r.n)&&r.n>=1&&r.n<=OL_MAX&&Number.isFinite(r.hb)&&now-r.hb<live).reduce((a,r)=>a+r.n,0)}
 // 판 화면 사람 자리 상태(12-08 상대 상태 표시): 이미 받은 값만 씀(쓰기 없음). d=그 사람 참가자 문서(없으면 방을 나감),
 // away=지난 라운드에 시간 안에 안 고름·방장 하트비트가 늦음. 봇이 대신 맡은 자리(hu 0)도 자리 비움
@@ -81,7 +82,9 @@ function olTick(H,now,PD,KD){
   if(H.wa&&H.ph!=='end'&&olBotsOnly(S)){const k=olSkip(S,PD);if(k.k===k.n){finishRest(S);Object.assign(H,{ph:'end',rank:ranking(S),ln:[],bl:{},last:null,el:null});return true}}
   if(H.ph==='talk'||H.ph==='shut'){
     for(const p of al)if(p.type==='human'){const d=PD[p.id],k=KD[p.id];
-      if(!d){olBot(H,p,now);ch=true;continue}// 방을 나감 → 바로 봇
+      const gn=H.gn||(H.gn={});// 방을 나감(문서 없음): OL_REJ 안에 다시 들어오면(새로 고침) 그대로, 넘으면 봇
+      if(!d){const g0=gn[p.id]??(gn[p.id]=now);if(now-g0>=OL_REJ){olBot(H,p,now);ch=true}continue}
+      delete gn[p.id];
       if(H.ph==='talk'&&d.r===H.rk&&H.pk[p.id]==null&&S.ann[p.id]==null&&d.a>=0&&d.a<S.chairs.length){
         S.ann[p.id]=d.a;H.ln.push({id:p.id,tx:`저는 ${d.a+1}번에 앉을게요.`,at:now,a:d.a});
         let at=now;for(const l of reactLines(S,d.a)){at+=900+H.R()*900;H.ln.push({id:l.id,tx:l.text,at:Math.round(at),a:-1})}
@@ -159,10 +162,16 @@ const OL_PX=['mill','rps','kalah','reversi','tiger','umul','bid4','tug','seize',
 const olKey=k=>typeof k==='string'&&/^[A-Za-z0-9]{1,16}$/.test(k);
 // 남이 쓴 값: 수·짧은 글·참거짓·null, 또는 그것들의 배열(8개까지, 한 겹). 게임 규칙에 맞는지는 게임이 ok로 다시 본다
 function olVal(v,d=0){return v===null||typeof v==='boolean'||Number.isFinite(v)||typeof v==='string'&&v.length<=40||d===0&&Array.isArray(v)&&v.length<=8&&v.every(x=>olVal(x,1))}
-function olPg(g){try{const o=JSON.parse(g);return o&&OL_PX.includes(o.pg)?o.pg:'chair'}catch(e){return'chair'}}
-function pxPub(X){const L=X.L.slice(-OL_PL);return JSON.stringify({pg:X.pg,sd:X.sd,P:X.P,L,L0:X.L.length-L.length,cv:[...X.cv]})}
-function pxView(g){
-  let o;try{o=JSON.parse(g)}catch(e){return null}
+// 대기실 g의 게임: 단독 게임 id, 일곱 밤 'sv7', 없으면 마지막 의자 'chair'
+function olPg(g){try{const o=JSON.parse(g);return o&&(OL_PX.includes(o.pg)||o.pg==='sv7')?o.pg:'chair'}catch(e){return'chair'}}
+// 대기실 g의 자리 수 s(12-18 방장 −/+): 2~8 정수, 없거나 이상하면 0(게임 기본 인원)
+function olGs(g){try{const s=JSON.parse(g).s;return Number.isInteger(s)&&s>=2&&s<=OL_MAX?s:0}catch(e){return 0}}
+// 판 중인 방에 내 자리가 있나(다시 들어오기): 단독 게임 판(pxView)이면 u, 서바이벌 판이면 olView의 me
+function olIn(d,U){if(!d||d.st!=='play')return false;const Y=olSv(d.g);if(Y)return Y.S.some(s=>s.u===U);const X=pxView(d.g);return X?X.P.some(s=>s.u===U):!!(olView(d.g,U)||{P:[]}).P.some(p=>p.me)}
+function pxObj(X){const L=X.L.slice(-OL_PL);return{pg:X.pg,sd:X.sd,P:X.P,L,L0:X.L.length-L.length,cv:[...X.cv]}}
+const pxPub=X=>JSON.stringify(pxObj(X));
+function pxView(g){// g: 글(방 문서) 또는 이미 푼 묶음(일곱 밤 g 안의 px)
+  let o;try{o=typeof g==='string'?JSON.parse(g):g}catch(e){return null}
   const I=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
   if(!o||typeof o!=='object'||!OL_PX.includes(o.pg)||!I(o.sd,0,4294967295)||!Array.isArray(o.P)||o.P.length<2||o.P.length>OL_MAX
     ||!Array.isArray(o.L)||o.L.length>OL_PL||!I(o.L0,0,1e6)||!Array.isArray(o.cv)||o.cv.length>OL_MAX)return null;
@@ -218,6 +227,56 @@ function pxOpen(K,name,c){try{if(!Array.isArray(c)||!c.length||c.some(x=>typeof 
   for(let i=0;i<s.length;i+=4){const q=[...s.slice(i,i+4)].map(ch=>PX_B64.indexOf(ch));if(q.some(x=>x<0))return;const t=(q[0]<<18)|(q[1]<<12)|((q[2]||0)<<6)|(q[3]||0);
     b.push(t>>16&255);if(q.length>2)b.push(t>>8&255);if(q.length>3)b.push(t&255)}
   const u=Uint8Array.from(b);pxXor(K,name,u);return JSON.parse(new TextDecoder().decode(u))}catch(e){}}
+// ── 일곱 밤 온라인(12-18 1단계, docs/online-survival.md): 방장 기기가 survival.js CORE(svJackpot·svMain·svVotes…)로 계산하고 공개해도 되는 것만 g에 ──
+// g = {sv:1, d 날, ph 단계, S 자리 8개[{u,nm}|{b}](방장 0번), ps 자리마다 [칩, 살아 있음 1/0, 떨어진 날, 방패 1/0, 메인 1등 횟수],
+//  q 질문 {i 번호, k 종류(SV_QK), w 물을 자리, o 고를 수 있는 자리(게임 고르기는 0부터 번호), dl 마감(서버 ms), s 몰래 1/0}|null, r 단계 결과(olSvR 모양), ln 대사 [[번호, 자리(-1=딜러), 글]…],
+//  id 숨은 방패가 판에 있음 1/0, ih 숨은 방패 알림 {d 받은 날, v {자리: 그 사람 열쇠로 잠근 1/0}}(g만 봐서는 누가 받았는지 모름), rk 최종 순위 자리|null, co 공동 우승 1/0, px 그날 메인 게임 판(pxView 모양)|null}
+const SV_PH=['am','split','day','pm','vote','idol','nom','gp','bet','cliff','night','gh','rr','final','end'],SV_QK=['jp','buy','vote','idol','nom','gp','bet','gh','rt','rr','sp','jy','fb'];
+// 단계 결과 r(남이 쓴 값): 정수·참거짓·짧은 영문 글(게임 id), 그것들의 배열·묶음 세 겹까지. 화면은 자리 번호를 다시 범위 검사해서 쓴다
+function olSvR(v,d=0){
+  if(v===null||typeof v==='boolean'||Number.isInteger(v)&&v>=-999&&v<=99999)return true;
+  if(typeof v==='string')return/^[a-z0-9]{1,12}$/.test(v);
+  if(d>=3)return false;
+  if(Array.isArray(v))return v.length<=16&&v.every(x=>olSvR(x,d+1));
+  return!!v&&typeof v==='object'&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>/^[a-z0-9]{1,8}$/i.test(k)&&olSvR(x,d+1));
+}
+// 방 문서 g(방장이 쓴 값)를 화면용으로. 하나라도 모양이 틀리면 null(그 변경은 무시)
+function olSv(g){
+  let o;try{o=typeof g==='string'?JSON.parse(g):g}catch(e){return null}
+  const I=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b,obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v),seats=v=>Array.isArray(v)&&v.every(i=>I(i,0,OL_MAX-1))&&new Set(v).size===v.length;
+  if(!obj(o)||o.sv!==1||!I(o.d,1,30)||!SV_PH.includes(o.ph)||!Array.isArray(o.S)||o.S.length!==OL_MAX||!Array.isArray(o.ps)||o.ps.length!==OL_MAX)return null;
+  const S=[];
+  for(const s of o.S){
+    if(s&&typeof s.u==='string'&&OL_ID.test(s.u)&&typeof s.nm==='string'&&NICK_RE.test(s.nm))S.push({u:s.u,nm:s.nm});
+    else if(s&&typeof s.b==='string'&&BOTS.some(b=>b.id===s.b))S.push({b:s.b});else return null}
+  if(!S[0].u||new Set(S.map(s=>s.u||s.b)).size!==S.length)return null;
+  const ps=[];for(const p of o.ps){if(!Array.isArray(p)||p.length!==5||!I(p[0],-99,9999)||!I(p[1],0,1)||!I(p[2],0,30)||!I(p[3],0,1)||!I(p[4],0,30))return null;ps.push(p.slice())}
+  let q=null;
+  if(o.q!=null){const x=o.q;if(!obj(x)||!I(x.i,1,1e5)||!SV_QK.includes(x.k)||!seats(x.w)||!x.w.length||!seats(x.o)||!I(x.dl,0,9e15)||!I(x.s,0,1))return null;q={i:x.i,k:x.k,w:x.w.slice(),o:x.o.slice(),dl:x.dl,s:x.s}}
+  if(o.r!=null&&!(obj(o.r)&&olSvR(o.r)))return null;
+  if(!Array.isArray(o.ln)||o.ln.length>12)return null;const ln=[];
+  for(const l of o.ln){if(!Array.isArray(l)||l.length!==3||!I(l[0],1,1e6)||!I(l[1],-1,OL_MAX-1)||typeof l[2]!=='string'||!l[2]||l[2].length>120)return null;ln.push(l.slice())}
+  let ih=null;
+  if(o.ih!=null){if(!obj(o.ih)||!I(o.ih.d,1,30)||!obj(o.ih.v))return null;const v={};
+    for(const[k,c]of Object.entries(o.ih.v)){if(!/^[0-7]$/.test(k)||!Array.isArray(c)||!c.length||c.length>2||!c.every(x=>typeof x==='string'&&x.length<=40))return null;v[k]=c.slice()}ih={d:o.ih.d,v}}
+  if(o.rk!=null&&!(seats(o.rk)&&o.rk.length===OL_MAX))return null;
+  let px=null;if(o.px!=null&&!(px=pxView(o.px)))return null;
+  if(o.ph==='end'&&o.rk==null)return null;
+  return{d:o.d,ph:o.ph,S,ps,q,r:o.r||{},ln,id:o.id===1?1:0,ih,rk:o.rk?o.rk.slice():null,co:o.co===1?1:0,px};
+}
+// 친구가 보낸 일곱 밤 답(p·k 문서의 m, 남이 쓴 글): ['sv', 질문 번호(0=열쇠만), 값(참거짓·자리 번호·null), k 문서면 열쇠]. 모양이 틀리면 null
+function olSvA(m){let a;try{a=JSON.parse(m)}catch(e){return null}
+  if(!Array.isArray(a)||a[0]!=='sv'||!Number.isInteger(a[1])||a[1]<0||a[1]>1e5)return null;
+  const v=a[2];if(!(v===null||typeof v==='boolean'||Number.isInteger(v)&&v>=0&&v<OL_MAX))return null;
+  return{i:a[1],v,ky:pxKyOk(a[3])?a[3]:null}}
+// 질문 종류별 답: 투표·지목·빈 의자 표·배심원 표·게임 고르기(벼랑 끝 0/1, 결승 첫 보드 0~2) = q.o 안의 수(투표는 자기 자리 빼고 — 부른 쪽이 확인), 베팅 = q.o 안의 자리 또는 false(안 걺), 나머지(금고·방패·숨은 방패·재도전·재도전 결과) = 참거짓
+const SV_QN=['vote','nom','gh','gp','jy','fb'],olSvOk=(q,v)=>SV_QN.includes(q.k)?Number.isInteger(v)&&q.o.includes(v):q.k==='bet'?v===false||Number.isInteger(v)&&q.o.includes(v):typeof v==='boolean';
+// 속마음은 봇만(svHint와 같고 사람 자리 hum은 뺌 — 사람 표는 사람이 정함)
+function olSvHint(st,nom,order,puts,R,hum){
+  const bots=svAlive(st).filter(p=>!hum.has(p.id)).map(p=>p.id);if(!bots.length)return null;
+  const id=bots[Math.floor(R()*bots.length)],real=svVoteBot(st,id,nom,order,puts,null,R);if(!real)return null;
+  const T=svTargets(st,nom).filter(x=>x!==id&&x!==real),lie=['fox','bluff'].includes(svType(id))&&T.length&&R()<.3;
+  return{id,real,shown:lie?T[Math.floor(R()*T.length)]:real,lie:!!lie}}
 // CORE END
 
 (()=>{
@@ -250,12 +309,12 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .olf input:focus,.olpw input:focus{outline:2px solid var(--gold);outline-offset:1px}
 .olf .btn{flex:none;padding:0 14px;font-size:14.5px}
 .olmsg{min-height:18px;margin-top:8px;font-size:12.5px;color:var(--gold2)}
-.olcd{text-align:center}
+.olcd{position:relative;text-align:center}
 .olcode{margin:6px 0 12px;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-size:48px;font-weight:900;line-height:1.1;letter-spacing:.3em;padding-left:.3em;background:linear-gradient(180deg,#f6e2b0,#b8904c);-webkit-background-clip:text;background-clip:text;color:transparent}
 .olcd .btn{width:100%}
 .olnet{position:fixed;top:0;left:0;right:0;z-index:60;pointer-events:none;padding:9px 14px calc(9px);padding-top:calc(9px + env(safe-area-inset-top));background:#6b1a24;color:#fff;font-size:13px;font-weight:700;text-align:center;box-shadow:0 6px 18px -6px #000}
 .olcb{display:flex;gap:8px}.olcb .btn{flex:1}
-.olhid{margin-top:6px;min-height:40px;padding:0 12px;background:none;border:0;color:var(--mu);font:inherit;font-size:12.5px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.olhid{position:absolute;top:4px;right:4px;margin:0;min-width:40px;min-height:40px;padding:0 12px;background:none;border:0;color:var(--mu);font:inherit;font-size:12.5px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* 방 설정: 목록 줄 + 오른쪽 스위치(애플 지침 '스위치는 목록 줄 안에서', 크기는 머티리얼 3 — 판 52×32, 손잡이 꺼짐 16·켜짐 24·누름 28) */
 .olsw{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 0;border:0;background:none;color:var(--tx);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .olsw+.olsw{border-top:1px solid rgba(203,165,94,.14)}
@@ -275,10 +334,10 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .olrf{min-height:40px;padding:4px 14px;font-size:13px}
 .olpg{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px}.olpg .btn{min-height:40px;min-width:48px;padding:4px 14px;font-size:15px}.olpg .btn:disabled{opacity:.35}
 .olpg span{min-width:48px;text-align:center;font-size:12.5px;color:var(--mu);font-variant-numeric:tabular-nums}
-.olurl{margin-top:8px;min-height:17px;font-size:12.5px;color:var(--gold2);word-break:break-all;-webkit-user-select:text;user-select:text}
+.olurl:empty{display:none}.olurl{margin-top:8px;min-height:17px;font-size:12.5px;color:var(--gold2);word-break:break-all;-webkit-user-select:text;user-select:text}
 .olseats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ols{display:flex;align-items:center;gap:8px;min-width:0;min-height:48px;padding:7px 8px;border:1px solid rgba(255,255,255,.06);border-radius:5px;background:rgba(0,0,0,.2)}
-.ols>div,.ols>.olt{min-width:0}.olkick{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}.olkick .mono{position:relative}.olx{position:absolute;top:-5px;right:-6px;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-size:8px;font-weight:800;line-height:1;color:#f3a29a;background:#24161a;border:1px solid rgba(224,87,77,.65)}@media (hover:hover){.olkick:hover{border-color:rgba(224,87,77,.5)}.olkick:hover .olx{color:var(--red)}}.ols b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ols>div,.ols>.olt{min-width:0}.olkick{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}.olkick .mono{position:relative}.olx{position:absolute;top:-6px;right:-7px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;line-height:1;color:#f3a29a;background:#24161a;border:1px solid rgba(224,87,77,.65)}@media (hover:hover){.olkick:hover{border-color:rgba(224,87,77,.5)}.olkick:hover .olx{color:var(--red)}}.ols b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ols small{display:block;font-size:11px;color:var(--gold)}
 .ols.e{border-style:dashed;border-color:rgba(255,255,255,.1)}.ols.e b{color:var(--mu);font-weight:700}.ols.e small{color:#6f695e}
 #olQuit{width:40px;height:40px}
@@ -289,22 +348,25 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .olgm button{min-width:0;min-height:58px;padding:8px 6px;border:1px solid rgba(203,165,94,.28);border-radius:6px;background:rgba(0,0,0,.25);color:var(--tx);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .olgm b{display:block;font-size:13px;line-height:1.3;word-break:keep-all}.olgm small{display:block;margin-top:3px;font-size:11px;line-height:1.3;color:var(--mu);word-break:keep-all}
 .olgm [aria-checked=true]{border-color:var(--gold);background:rgba(203,165,94,.16);box-shadow:inset 0 0 0 1px var(--gold)}.olgm [aria-checked=true] b{color:var(--gold2)}
-.olgm button:disabled{cursor:default}.olgm button:disabled[aria-checked=false]{opacity:.45}
+.olgm button:disabled,.olgm [aria-disabled=true]{cursor:default}.olgm button:disabled[aria-checked=false]{opacity:.45}
 /* 게임 칸: 모드 2칸 → 단독이면 분류 탭 4개 + 그 분류만 2열 작은 칸(12-17 대표: 47개 한 줄 목록이 너무 길고 서바이벌이 묻힘) */
-.olmd{grid-template-columns:1fr 1fr}.olmd button{min-height:54px}.olmd b{font-size:14.5px}
+.olmd{grid-template-columns:repeat(3,minmax(0,1fr))}.olmd button{min-height:50px}.olmd b{font-size:14.5px}
 .oltb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:10px 0 8px}.oltb button{min-width:0;min-height:40px;padding:5px 2px;border:1px solid rgba(255,255,255,.1);border-radius:5px;background:transparent;color:var(--mu);font:inherit;font-size:12.5px;font-weight:700;line-height:1.25;word-break:keep-all;cursor:pointer;-webkit-tap-highlight-color:transparent}.oltb small{display:block;font-size:10.5px;font-weight:400}.oltb [aria-selected=true]{border-color:var(--gold);color:var(--gold2);background:rgba(203,165,94,.12)}
 @media (max-width:400px){.oltb .tw{display:none}}
 .olls{grid-template-columns:repeat(2,minmax(0,1fr))}.olls button{min-height:44px;padding:5px 6px}.olls b{font-size:12.5px}.olls small{margin-top:1px;font-size:10.5px}
+.olsh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}.olsh h2{flex:1;min-width:0;margin:0}
+.olsn{display:flex;gap:6px}.olsn[hidden]{display:none}.olsn button{min-width:44px;min-height:40px;padding:0;border:1px solid var(--gold);border-radius:6px;background:transparent;color:var(--gold2);font:inherit;font-size:20px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}.olsn button:disabled{opacity:.35;border-color:rgba(255,255,255,.15);color:var(--mu);cursor:default}
+#olHw{background:#5a4718}
 .olsel{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--tx);text-align:center;word-break:keep-all}
 @media (min-width:700px){.olseats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>`);
 $('#lobby .main-sv').insertAdjacentHTML('afterend',`<div class="sec olb"><h2>친구와 온라인<span class="olwait" id="olWait" hidden></span></h2>
-<p class="olp">서바이벌 모드(마지막 의자)와 단독 게임 ${OL_PX.length}개를 친구와 함께.</p><p class="ollive" id="olLive" hidden></p>
+<p class="olp">일곱 밤·마지막 의자와 단독 게임 ${OL_PX.length}개를 친구와 함께.</p><p class="ollive" id="olLive" hidden></p>
 <div class="olbs"><button class="btn" type="button" data-ol="make">방 만들기</button><button class="btn ghost" type="button" data-ol="auto">빈 방 바로 입장</button></div>
 <form class="olf" novalidate><input name="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="방 코드 4자" aria-label="방 코드"><button class="btn ghost" type="submit">코드로 입장</button></form>
 <div class="olh"><b>열린 방</b><button class="btn ghost olrf" type="button" data-ol="list">↻ 새로고침</button></div><div class="oll" id="olList"><p class="olnone">방 목록을 불러오는 중…</p></div><div class="olpg" id="olPg" hidden><button class="btn ghost" type="button" data-ol="pg" data-d="-1" aria-label="이전 목록">‹</button><span id="olPgN"></span><button class="btn ghost" type="button" data-ol="pg" data-d="1" aria-label="다음 목록">›</button></div>
 <div class="olmsg" id="olMsg" role="status"></div></div>`);
-const PXT={chair:['마지막 의자','3~8명 서바이벌'],mill:['나인 멘스 모리스','1:1 보드'],rps:['선언 가위바위보','1:1 몰래 고르기'],
+const PXT={sv7:['일곱 밤','2~8명 서바이벌'],chair:['마지막 의자','3~8명 의자 게임'],mill:['나인 멘스 모리스','1:1 보드'],rps:['선언 가위바위보','1:1 몰래 고르기'],
   kalah:['만칼라','1:1 보드'],reversi:['흑백 뒤집기','1:1 보드'],tiger:['호랑이와 염소','1:1 보드'],umul:['우물고누','1:1 보드'],bid4:['경매 사목','1:1 몰래 걸기'],tug:['칩 줄다리기','1:1 몰래 고르기'],seize:['의자 쟁탈','1:1 동시 이동'],duel9:['숫자 결투','1:1 몰래 고르기'],bomb:['폭탄 상자','1:1 숨기고 열기'],eqguess:['수식 맞히기','1:1 몰래 정답'],pass21:['떠넘기기 21','1:1 카드'],halves:['나누고 고르기','1:1 몰래 보기'],linkduel:['선 잇기 대결','1:1 보드'],flippoker:['뒤집힌 포커','1:1 기억 카드'],memcalc:['기억 계산 버저','1:1 버저'],
   magic:['마방진','2~8명 시간 겨루기'],link:['선 잇기','2~8명 시간 겨루기'],knight:['나이트 투어','2~8명 시간 겨루기'],fence:['울타리','2~8명 시간 겨루기'],tangram:['칠교 실루엣','2~8명 시간 겨루기'],liar:['거짓말쟁이 찾기','2~8명 시간 겨루기'],scale:['가짜 칩 저울','2~8명 시간 겨루기'],skyline:['빌딩 숲','2~8명 시간 겨루기'],pixel:['숫자 그림','2~8명 시간 겨루기'],
   auction:['눈치 경매','3~8명 몰래 입찰'],bridge:['출렁다리','3~8명 몰래 추 올리기'],council:['의자 회의','3~8명 제안·투표'],market:['마감 장터','3~8명 몰래 값 정하기'],
@@ -315,19 +377,28 @@ const PXT={chair:['마지막 의자','3~8명 서바이벌'],mill:['나인 멘스
 // 퍼즐(cat puzzle)은 같은 문제 시간 겨루기: 사람 2~8명, 봇 없음. 연습장 게임 자리 수 = 게임 기본 인원(사람이 더 많으면 사람 수, 게임 범위 최대까지)
 const pxRc=pg=>!!(GAMES[pg]&&GAMES[pg].cat==='puzzle'),pxRg=pg=>{const g=GAMES[pg]||{},d=g.players||2;return g.range||[d,d]};
 const pxCt=pg=>(GAMES[pg]||{}).cat||'main';// 단독 게임 분류 탭(index.html CATS)
-const pxN=(pg,n=0)=>pg==='chair'||pxRc(pg)?OL_MAX:Math.min(pxRg(pg)[1],Math.max((GAMES[pg]||{}).players||2,n));
+// s = 방장이 −/+로 정한 자리 수(0이면 게임 기본 인원). 사람 수·게임 최소보다 적게는 안 됨
+const pxN=(pg,n=0,s=0)=>pg==='chair'||pg==='sv7'||pxRc(pg)?OL_MAX:Math.min(pxRg(pg)[1],Math.max(s||(GAMES[pg]||{}).players||2,n,pxRg(pg)[0]));
+// 방 목록 한 줄의 게임·자리 수(대기실 g = {pg,s}). 게임 중인 방은 목록에 안 나와서 대기실 값만 본다
+const roomG=d=>{const g=d.st==='wait'&&typeof d.g==='string'?d.g:'',pg=olPg(g);return{pg,cap:pxN(pg,Number.isInteger(d.n)?d.n:0,olGs(g))}};
+// 폰이면 「링크 보내기」(공유 창), 아니면 복사
+const SHARE=!!navigator.share&&matchMedia('(pointer:coarse)').matches;
 $('#game').insertAdjacentHTML('beforebegin',`<section id="room" class="screen" hidden>
 <div class="top"><button class="ib" id="olQuit" type="button" aria-label="나가기">←</button><div class="ttl">친구와 온라인</div><span class="pill" id="olPill"></span></div>
-<div class="sec olcd frame"><div class="kick">ROOM CODE</div><div class="olcode" id="olCode"></div><div class="olcb"><button class="btn ghost" id="olCopy" type="button">링크 복사</button><button class="btn ghost" id="olCopyC" type="button">코드 복사</button></div><button class="olhid" id="olHide" type="button" aria-pressed="false">코드 가리기</button><div class="olurl" id="olUrl" role="status"></div></div>
-<div class="sec frame" id="olSet" hidden><h2>방 설정</h2><button class="olsw" id="olPub" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>방 목록에 공개</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olLk" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>비밀번호</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olWa" type="button" role="switch" aria-checked="true"><span class="olsw-t"><b>탈락 뒤 관전</b><small></small></span><span class="sw" aria-hidden="true"></span></button></div>
-<div class="sec frame"><h2>게임</h2><div class="olgm olmd" role="radiogroup" aria-label="모드 고르기"><button type="button" role="radio" aria-checked="false" data-pg="chair"><b>서바이벌 모드</b><small>마지막 의자 · 3~8명</small></button><button type="button" role="radio" aria-checked="false" data-md="px"><b>단독 게임</b><small>게임 하나 · ${OL_PX.length}개</small></button></div>
+<div class="sec olcd frame"><div class="kick">ROOM CODE</div><div class="olcode" id="olCode"></div><div class="olcb"><button class="btn ghost" id="olCopy" type="button">${SHARE?'링크 보내기':'링크 복사'}</button><button class="btn ghost" id="olCopyC" type="button">코드 복사</button></div><button class="olhid" id="olHide" type="button" aria-pressed="false">코드 가리기</button><div class="olurl" id="olUrl" role="status"></div></div>
+<div class="sec frame"><h2>게임</h2><div class="olgm olmd" role="radiogroup" aria-label="모드 고르기"><button type="button" role="radio" aria-checked="false" data-pg="sv7"><b>일곱 밤</b><small>2~8명</small></button><button type="button" role="radio" aria-checked="false" data-pg="chair"><b>마지막 의자</b><small>3~8명</small></button><button type="button" role="radio" aria-checked="false" data-md="px"><b>단독 게임</b><small>${OL_PX.length}개</small></button></div>
 <div id="olPxW" hidden><div class="oltb" role="tablist" aria-label="게임 분류">${CATS.map(([k,t])=>`<button type="button" role="tab" aria-selected="false" data-ct="${k}">${t}<small></small></button>`).join('')}</div>
 <div class="olgm olls" role="radiogroup" aria-label="게임 고르기">${OL_PX.map(id=>`<button type="button" role="radio" aria-checked="false" data-pg="${id}"><b>${PXT[id][0]}</b><small>${PXT[id][1].split(' ')[0]}</small></button>`).join('')}</div></div><p class="olsel" id="olSel"></p><p class="olnote" id="olGmN" hidden></p></div>
-<div class="sec frame"><h2 id="olSeatH">자리 8칸</h2><div class="olseats" id="olSeats"></div><p class="olnote" id="olNote"></p></div>
+<div class="sec frame"><div class="olsh"><h2 id="olSeatH">자리 8칸</h2><span class="olsn" id="olSn" hidden><button type="button" data-sn="-1" aria-label="자리 하나 줄이기">−</button><button type="button" data-sn="1" aria-label="자리 하나 늘리기">+</button></span></div><div class="olseats" id="olSeats"></div><p class="olnote" id="olNote"></p></div>
+<div class="sec frame" id="olSet" hidden><h2>방 설정</h2><button class="olsw" id="olPub" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>방 목록에 공개</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olLk" type="button" role="switch" aria-checked="false"><span class="olsw-t"><b>비밀번호</b><small></small></span><span class="sw" aria-hidden="true"></span></button><button class="olsw" id="olWa" type="button" role="switch" aria-checked="true"><span class="olsw-t"><b>탈락 뒤 관전</b><small></small></span><span class="sw" aria-hidden="true"></span></button></div>
 <div class="bar"><button class="btn cta" id="olGo" type="button">시작</button></div></section>`);
-const msg=t=>{$('#olMsg').textContent=t||''};
+// 안내 글. 실패 안내가 화면 밖(로비 아래쪽 — 초대 링크로 열면 화면이 맨 위라 안 보였음, 12-18 점검)이면 창으로도 띄운다
+const msg=t=>{const m=$('#olMsg');m.textContent=t||'';
+  if(t&&!/…$/.test(t)&&!C){const r=m.getBoundingClientRect();if($('#lobby').hidden||r.top<0||r.bottom>innerHeight)openDlg(`<h3>${esc(t)}</h3><button class="btn" data-close>확인</button>`)}};
 // 연결 끊김 띠(12-08 팬 사이트 '연결 끊김 · 다시 연결하는 중'): 방·판에 있을 때만. 파이어베이스는 다시 이어지면 저절로 따라온다
-function netBar(on){let b=$('#olNet');if(!on||!C){if(b)b.remove();return}if(b)return;b=document.createElement('div');b.id='olNet';b.className='olnet';b.setAttribute('role','status');b.textContent='인터넷 연결이 끊겼어요. 다시 연결하는 중…';document.body.appendChild(b)}
+// 방장 연결 기다림 띠(olHw)도 같은 모양
+function band(id,t){let b=$('#'+id);if(!t||!C){if(b)b.remove();return}if(!b){b=document.createElement('div');b.id=id;b.className='olnet';b.setAttribute('role','status');document.body.appendChild(b)}if(b.textContent!==t)b.textContent=t}
+const netBar=on=>band('olNet',on&&'인터넷 연결이 끊겼어요. 다시 연결하는 중…');
 addEventListener('offline',()=>netBar(true));addEventListener('online',()=>netBar(false));
 const olHid=()=>{try{return localStorage.getItem('ls_olhide')==='1'}catch(e){return false}};
 
@@ -371,7 +442,7 @@ function myK(k){
 }
 // ts0: 방이 생긴 시각(ms) — 같은 코드 옛 방의 강퇴 기록은 무시하려고
 function enter(code,host,ts0){
-  C={code,host,ts0,hostId:host?U:'',PD:{},KD:{},room:null,V:null,key:null,rk:0,skew:null,hb:0,lastW:Date.now(),my:{nm:myName(),r:0,a:-1,d:false},said:new Set()};
+  C={code,host,ts0,hostId:host?U:'',PD:{},KD:{},gn:{},room:null,V:null,key:null,rk:0,skew:null,hb:0,lastW:Date.now(),my:{nm:myName(),r:0,a:-1,d:false},said:new Set()};
   try{history.replaceState(null,'',location.pathname+'?'+(FAKE?'olfake&':FB?'fb&':'')+'room='+code)}catch(e){}
   if(FAKE){const c=C;setTimeout(()=>C===c&&roomData({...F.room},true),20)}
   else{const r=rref(code);
@@ -384,7 +455,7 @@ function enter(code,host,ts0){
     if(host)C.un.push(r.collection('k').onSnapshot(q=>{const o={};q.forEach(x=>o[x.id]=x.data());kData(o)},warn));
     // 방장이 나를 내보내면 b/{내 uid}가 생긴다(이 방이 생긴 뒤 기록만) → 로비로
     else C.un.push(r.collection('b').doc(U).onSnapshot(s=>{if(s.exists&&!(ms(s.data({serverTimestamps:'estimate'}).t)<C.ts0))leave('방장이 이 방에서 내보냈어요.')},warn));}
-  C.iv=setInterval(tick,250);
+  C.iv=setInterval(tick,250);wake(true);
   msg('');roomView();show('room');
 }
 async function make(pub){
@@ -399,10 +470,10 @@ async function make(pub){
 // pw: 비밀번호 창에서 넣은 값(없으면 잠긴 방일 때 창을 연다)
 async function join(code,pw){
   msg('방에 들어가는 중…');await conn();
-  if(FAKE){const r=(F.list||[]).find(x=>x.id===code);if(r&&r.lk&&pw!==r.pw)return msg(''),pwDlg(code,pw==null?'':'비밀번호가 달라요');if(F.room&&F.room.host!==U){enter(code,false,0);my({d:true});return}return make(false)}// 남의 가짜 방(두 기기 시험 sim/play-practice.js가 옮겨 줌)엔 규칙 소개 없이 준비 완료로
+  if(FAKE){const r=(F.list||[]).find(x=>x.id===code);if(r&&r.lk&&pw!==r.pw)return msg(''),pwDlg(code,pw==null?'':'비밀번호가 달라요');if(F.room&&F.room.host!==U){const ig=olIn(F.room,U);if(F.room.st!=='wait'&&!ig)return msg('이미 게임 중인 방이에요');enter(code,false,0);my(ig?{}:{d:true});return}return make(false)}// 남의 가짜 방(두 기기 시험 sim/play-practice.js가 옮겨 줌)엔 규칙 소개 없이 준비 완료로
   const s=await rref(code).get();
   if(!s.exists)return msg('방을 찾지 못했어요. 코드를 확인해 주세요');
-  const d=s.data(),inGame=d.st==='play'&&(olView(d.g,U)||{P:[]}).P.some(p=>p.me);
+  const d=s.data(),inGame=olIn(d,U);// 하던 판(서바이벌·단독 게임)에 다시 들어옴
   if(d.host===U&&d.st!=='wait'){bye({code,host:true,PD:{},KD:{}});return msg('끊긴 방이라 닫았어요. 새로 만들어 주세요')}// shortcut: 방장이 새로 고침하면 판을 못 이어 감, 필요하면 g에 심판 상태를 숨겨 저장
   if(d.host!==U&&Date.now()-ms(d.hb)>OL_LIVE)return msg('방장이 자리를 비운 방이에요');
   if(d.st!=='wait'&&!inGame)return msg('이미 게임 중인 방이에요');
@@ -414,16 +485,18 @@ async function join(code,pw){
     if(pw==null)return msg(''),pwDlg(code);
     try{await rref(code).collection('j').doc(U).set({pw})}catch(e){if(e&&e.code==='permission-denied')return msg(''),pwDlg(code,'비밀번호가 달라요');throw e}
   }
-  enter(code,d.host===U,ms(d.ts));if(!inGame)my({});// 하던 판에 다시 들어오면 내 문서는 그대로
-  // 규칙을 아는 사람은 건너뛰고, 모르는 사람은 읽는 동안 방장이 기다린다(대표 12-06)
-  if(!inGame&&d.st==='wait'&&d.host!==U&&!AUTO)openIntro('ready','chair',ready);
+  // 하던 판에 다시 들어옴: 내 문서가 남아 있으면 그대로(이 라운드에 고른 것 유지), 나갈 때 지워졌으면 다시 써야 방장이 내 자리를 봇으로 안 바꾼다
+  const had=inGame&&!!(await rref(code).collection('p').doc(U).get().catch(()=>null))?.exists;
+  enter(code,d.host===U,ms(d.ts));if(!had)my({});
+  // 규칙을 아는 사람은 건너뛰고, 모르는 사람은 읽는 동안 방장이 기다린다(대표 12-06). 고른 게임의 소개(12-18 점검: 늘 마지막 의자였음)
+  if(!inGame&&d.st==='wait'&&d.host!==U&&!AUTO){const pg=olPg(d.g);if(INTRO[pg])openIntro('ready',pg,ready);else ready()}
 }
 async function auto(){
   msg('빈 방을 찾는 중…');await conn();
   if(FAKE)return make(true);
   // 하트비트 한 칸 조건만(복합 색인 필요 없음). 대기·공개·자리는 받아서 거른다
   const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIVE)).limit(30).get();
-  const id=olPickRoom(q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb)}}),Date.now());
+  const id=olPickRoom(q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb),...roomG(d)}}),Date.now());
   return id?join(id):make(true);
 }
 // 열린 방 목록(최대 20개, 한 쪽에 5개): 방 이름은 방장 닉네임(p/{방장}에서 읽고 검사)
@@ -431,10 +504,10 @@ let LR=[],LP=0,ON=0;const OL_PG=5,NMC={};// NMC: 방장 이름(방 코드/방장
 async function list(quiet){
   if(!quiet)msg('방 목록을 불러오는 중…');await conn();
   let rows;
-  if(FAKE){rows=(F.list||[]).slice(0,20);ON=olOnline(rows.map(r=>({hb:Date.now(),...r})),Date.now())}// 화면 시험이 넣은 가짜 방
+  if(FAKE){rows=(F.list||[]).slice(0,20).map(r=>({...roomG({st:'wait',...r}),...r}));ON=olOnline(rows.map(r=>({hb:Date.now(),...r})),Date.now())}// 화면 시험이 넣은 가짜 방
   else{
     const q=await db.collection('rooms').where('hb','>',firebase.firestore.Timestamp.fromMillis(Date.now()-OL_LIST)).limit(30).get();
-    const all=q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb),host:d.host}});
+    const all=q.docs.map(x=>{const d=x.data();return{id:x.id,st:d.st,pub:d.pub,lk:d.lk===true,n:d.n,hb:ms(d.hb),host:d.host,...roomG(d)}});
     rows=olOpenRooms(all,Date.now(),OL_LIST).slice(0,20);ON=olOnline(all,Date.now());
     await Promise.all(rows.map(async r=>{r.nm='';if(typeof r.host!=='string'||!OL_ID.test(r.host))return;const k=r.id+'/'+r.host;if(k in NMC)return r.nm=NMC[k];
       try{const p=await rref(r.id).collection('p').doc(r.host).get(),nm=p.exists?p.data().nm:'';if(typeof nm==='string'&&NICK_RE.test(nm))r.nm=NMC[k]=nm}catch(e){warn(e)}}));
@@ -445,12 +518,12 @@ async function list(quiet){
 let olAR=0;for(const t of['pointerdown','keydown'])addEventListener(t,()=>{olAR=0},true);
 setInterval(()=>{if(!busy&&!C&&!$('#lobby').hidden&&!document.hidden&&olAR++<10)list(true).catch(warn)},OL_LIST);
 function drawList(){
-  // 나도 로비에 있으니 +1(방에 든 사람은 로비를 안 봄)
+  // 숫자는 온라인 방 안에 있는 사람만(로비·혼자 하는 사람은 못 셈) → 글도 그 뜻대로(12-18 대표 '온라인 인원이 정확하지 않다')
   const k=LR.length,w=$('#olWait'),l=$('#olLive');w.hidden=!k;w.textContent=k+'방 대기 중';
-  l.hidden=false;l.innerHTML=`<i aria-hidden="true"></i><span>지금 온라인 <b>${ON+1}</b>명 · ${k?`대기 중인 방 <b>${k}</b>개`:'대기 중인 방 없음'}</span>`;
+  l.hidden=false;l.innerHTML=`<i aria-hidden="true"></i><span>${ON?`지금 방에서 노는 사람 <b>${ON}</b>명`:'지금 방에서 노는 사람 없음'} · ${k?`대기 중인 방 <b>${k}</b>개`:'대기 중인 방 없음'}</span>`;
   const pages=Math.max(1,Math.ceil(LR.length/OL_PG));LP=Math.min(Math.max(LP,0),pages-1);
   const pg=$('#olPg'),[pv,nx]=pg.querySelectorAll('button');pg.hidden=pages<2;$('#olPgN').textContent=`${LP+1} / ${pages}`;pv.disabled=LP===0;nx.disabled=LP===pages-1;
-  $('#olList').innerHTML=LR.length?LR.slice(LP*OL_PG,LP*OL_PG+OL_PG).map(r=>`<button class="olr" type="button" data-ol="join" data-code="${esc(r.id)}"><span class="mono" style="--c:#ecd29a">${esc((r.nm||'?')[0])}</span><span class="olr-t"><b>${esc(r.nm?r.nm+'의 방':'방장 이름 없음')}</b><small>코드 ${esc(r.id)} · ${r.n}/${OL_MAX}명${r.lk?' · 🔒 비밀번호':''}</small></span><span class="olr-go">들어가기</span></button>`).join('')
+  $('#olList').innerHTML=LR.length?LR.slice(LP*OL_PG,LP*OL_PG+OL_PG).map(r=>`<button class="olr" type="button" data-ol="join" data-code="${esc(r.id)}"><span class="mono" style="--c:#ecd29a">${esc((r.nm||'?')[0])}</span><span class="olr-t"><b>${esc(r.nm?r.nm+'의 방':'방장 이름 없음')}</b><small>코드 ${esc(r.id)} · ${esc(PXT[r.pg][0])} · ${r.n}/${r.cap}명${r.lk?' · 🔒 비밀번호':''}</small></span><span class="olr-go">들어가기</span></button>`).join('')
     :'<p class="olnone">지금 열린 방이 없어요. 방을 만들어 친구를 불러 보세요.</p>';
 }
 async function run(f){
@@ -486,8 +559,13 @@ async function lock(pw){
   const r=rref(c.code),b=db.batch();b.set(r.collection('x').doc('pw'),{pw});b.update(r,{lk:true,hb:SV()});c.lastW=Date.now();
   try{await b.commit();c.pw=pw;c.lkd=true;if(C===c)roomView()}catch(e){warn(e);if(C===c)openDlg('<h3>비밀번호를 걸지 못했어요</h3><p class="mu">조금 뒤 다시 해 주세요.</p><button class="btn" data-close>확인</button>')}
 }
-function leave(t){netBar(false);
-  if(!C)return;const c=C;C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());bye(c);if(c.px)stopGame();
+// 방에 있는 동안 화면이 안 꺼지게(안 되는 브라우저는 그냥 넘어감). 다른 앱에 갔다 오면 풀려 있어서 다시 켬
+let WL=null;
+function wake(on){try{if(!on){if(WL)WL.release().catch(()=>{});WL=null;return}
+  if(!WL&&navigator.wakeLock&&!document.hidden)navigator.wakeLock.request('screen').then(l=>{if(!C){l.release().catch(()=>{});return}WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})},()=>{})}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(C&&!document.hidden)wake(true)});
+function leave(t){netBar(false);band('olHw','');wake(false);
+  if(!C)return;const c=C;C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());bye(c);if(c.px){stopGame();try{sessionStorage.removeItem(c.px.mk)}catch(e){}}
   if(IX)closeIntro(false);
   clearTimers();phase='idle';const a=$('#again');a.textContent='다시 하기';a.disabled=false;
   try{history.replaceState(null,'',location.pathname+(FAKE?'?olfake':FB?'?fb':''))}catch(e){}
@@ -495,6 +573,8 @@ function leave(t){netBar(false);
   if(t)openDlg(`<h3>${esc(t)}</h3><p class="mu">로비로 돌아왔어요.</p><button class="btn" data-close>확인</button>`);
 }
 addEventListener('pagehide',()=>{if(C)bye(C)});
+// 방장 화면이 다시 보이면(링크 보내러 카톡에 다녀옴 — 그동안 타이머가 멈춰 하트비트가 없었음) 바로 신호
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&C&&C.host)hw({})});
 
 // 받은 방 문서. srv=서버에서 확정된 값(하트비트로 시계 차이를 잰다: 받은 하트비트 − 지금 중 가장 큰 값)
 function roomData(d,srv){
@@ -504,6 +584,7 @@ function roomData(d,srv){
   if(srv&&Number.isFinite(d.hb)){C.hb=d.hb;const k=d.hb-Date.now();C.skew=C.skew==null?k:Math.max(C.skew,k)}
   C.room=d;C.hostId=d.host;
   if(d.st==='wait'){if(C.V||$('#room').hidden)toRoom();else roomView();return}
+  if(d.st!=='wait'){const Y=olSv(d.g);if(Y)return s7Apply(Y)}
   if(d.st==='play'){const X=pxView(d.g);if(X)return pxApply(X)}
   const V=olView(d.g,U);if(V)apply(V);
 }
@@ -513,70 +594,82 @@ function pData(raw){
   C.PD=PD;
   if(FAKE)kData(F.k);
   if(C.px)pxFeed(C.px,PD);
+  if(C.S7)s7Feed();
   if(C.V)vWatch(C.V);
   if(C.room&&C.room.st==='wait'){roomView();if(C.host){const n=Math.min(OL_MAX,Object.keys(PD).length);if(n&&n!==C.room.n)hw({n})}}
 }
-function kData(raw){if(!C)return;const KD={};for(const[id,d]of Object.entries(raw||{}))if(OL_ID.test(id)){const v=olK(d);if(v)KD[id]=v}C.KD=KD;if(C.px)pxFeed(C.px,KD)}
+function kData(raw){if(!C)return;const KD={};for(const[id,d]of Object.entries(raw||{}))if(OL_ID.test(id)){const v=olK(d);if(v)KD[id]=v}C.KD=KD;if(C.px)pxFeed(C.px,KD);if(C.S7)s7Feed()}
 function tick(){
   if(!C)return;const n=now();
-  if(!C.host&&C.hb&&n-C.hb>OL_GONE)return leave('방장이 나갔어요.');
+  // 방장 신호가 끊김: 판 중엔 15초면 나감, 대기실은 방장이 링크 보내러 잠깐 나가도 2분까지 띠를 띄우고 기다림(12-18 점검: 15초면 쫓겨났음)
+  if(!C.host&&C.hb){const gap=n-C.hb,wt=C.room&&C.room.st==='wait';if(gap>(wt?OL_LIVE:OL_GONE))return leave('방장이 나갔어요.');
+    band('olHw',wt&&gap>OL_GONE?'방장 연결을 기다리는 중… 방장 화면이 다시 켜지면 이어져요.':'')}
   if(C.host){
     if(C.H&&C.H.ph!=='end'&&olTick(C.H,n,C.PD,C.KD)){const g=olPub(C.H);if(g.length<=20000)hw(C.H.ph==='end'?{st:'end',g}:{g})}
-    else if(C.px){const X=C.px;// 사람 자리가 나갔거나 OL_PT 넘게 안 정하면 그 자리는 봇이 맡는다
-      for(const w of X.w.slice())if(!w.done&&!w.loc&&w.i>=0&&X.P[w.i].u&&(Date.now()-w.t0>(w.a.wait||OL_PT)||!C.PD[X.P[w.i].u]))pxBot(X,w);
+    else if(C.px){const X=C.px;// 사람 자리가 나가고 OL_REJ 안에 안 돌아오거나(새로 고침은 그대로) OL_PT 넘게 안 정하면 그 자리는 봇이 맡는다(일곱 밤 메인 게임은 30초 — 여덟 명이 한 사람을 2분씩 기다리지 않게)
+      const gone=u=>{if(C.PD[u]){delete C.gn[u];return false}return Date.now()-(C.gn[u]??(C.gn[u]=Date.now()))>OL_REJ};
+      for(const w of X.w.slice())if(!w.done&&!w.loc&&w.i>=0&&X.P[w.i].u&&(Date.now()-w.t0>(w.a.wait||(C.sv7?OL_T*1500:OL_PT))||gone(X.P[w.i].u)))pxBot(X,w);
       // 받을 사람(방에 남은 다른 사람 자리)이 없으면 안 씀 — 봇하고만 하는 판은 쓰기 0(하트비트만)
-      if(X.dirty&&X.P.some(p=>p.u&&p.u!==U&&C.PD[p.u])){X.dirty=false;hw({g:pxPub(X)})}else if(Date.now()-C.lastW>OL_HB)hw({});}
+      if(X.dirty&&X.P.some(p=>p.u&&p.u!==U&&C.PD[p.u])){X.dirty=false;hw({g:C.S7?s7Pub(C):pxPub(X)})}else if(Date.now()-C.lastW>OL_HB)hw({});}
     else if(Date.now()-C.lastW>OL_HB)hw({});
   }
   if(C.V&&(C.V.ph==='talk'||C.V.ph==='shut'))vTick();
+  if(C.S7&&C.S7.qr)C.S7.qr();
+  if(C.Y)s7Tick();
 }
 
 // ── 대기실 ──
-function toRoom(){if(C.px){C.px=null;stopGame()}C.pxq=null;closeDlg();hideCard();clearTimers();phase='idle';C.V=null;vWatch(null);C.key=null;C.rk=0;ready();roomView();show('room')}
+function toRoom(){if(C.px){C.px=null;stopGame()}C.pxq=null;Object.assign(C,{S7:null,Y:null,sv7:false,s7d:'',s7a:0,s7n:0,s7k:null,s7x:0,s7rr:0,ended:null});closeDlg();hideCard();clearTimers();phase='idle';C.V=null;vWatch(null);C.key=null;C.rk=0;ready();roomView();show('room')}
 function roomView(){
   const L=olOrder(C.PD,C.hostId).slice(0,OL_MAX),g=$('#olGo'),cols=olCols(C.code),kickable=id=>C.host&&id!==U&&!!(C.room&&C.room.st==='wait');
   // 고른 게임(대기실 방 문서 g): 1:1 게임이면 자리 2칸, 사람이 더 많으면 시작 못 함
-  const pg=olPg(C.room&&C.room.st==='wait'?C.room.g:''),N=pxN(pg,L.length),px=pg!=='chair',race=pxRc(pg),over=px&&L.length>N,few=race&&L.length<2;
-  // 방 사람 수가 게임 범위 최대보다 많은 게임은 못 고름(방장 화면에 이유 한 줄)
-  const big=b=>b!=='chair'&&!pxRc(b)&&L.length>pxRg(b)[1];let nb=0;
-  document.querySelectorAll('#room [data-pg]').forEach(b=>{const x=big(b.dataset.pg);nb+=x;b.setAttribute('aria-checked',b.dataset.pg===pg);b.disabled=!C.host||x&&b.dataset.pg!==pg});$('#olSeatH').textContent=`자리 ${N}칸`;
+  const wg=C.room&&C.room.st==='wait'?C.room.g:'',pg=olPg(wg),N=pxN(pg,L.length,olGs(wg)),px=OL_PX.includes(pg),race=pxRc(pg),over=px&&L.length>N,few=(race||pg==='sv7')&&L.length<2,rg=pxRg(pg);
+  // 방 사람 수가 게임 범위 최대보다 많은 게임은 못 고름(흐림 + 이유 한 줄). 친구 화면은 방장만 고르니 누를 수 없게만(aria-disabled) 하고 흐리게 하지 않는다(12-18 점검: 46개가 다 흐렸음)
+  const big=b=>OL_PX.includes(b)&&!pxRc(b)&&L.length>pxRg(b)[1];let nb=0;
+  document.querySelectorAll('#room [data-pg]').forEach(b=>{const x=big(b.dataset.pg);nb+=x;b.setAttribute('aria-checked',b.dataset.pg===pg);b.disabled=x&&b.dataset.pg!==pg;b.setAttribute('aria-disabled',!C.host)});$('#olSeatH').textContent=`자리 ${N}칸`;
+  // 자리 −/+(방장, 인원 범위가 있는 단독 게임만, 12-18 대표 '4명까지 되는데 왜 2자리'): 사람 수(게임 최소)~게임 최대, 끝이면 꺼짐. 빈 자리는 시작하면 봇
+  const sn=$('#olSn'),[dn,up]=sn.querySelectorAll('button');sn.hidden=!C.host||!px||race||rg[0]===rg[1];dn.disabled=N<=Math.max(rg[0],L.length);up.disabled=N>=rg[1];
   // 모드·분류 탭: 고른 게임이 바뀌면 그 분류를 펼침, 탭 누름은 그 기기 보기만 바꿈(방 문서 g 모양 그대로)
   if(C.pg0!==pg){C.pg0=pg;if(px)C.ct=pxCt(pg)}const ct=C.ct||'main';$('#olPxW').hidden=!px;
-  document.querySelectorAll('#room [data-md]').forEach(b=>{b.setAttribute('aria-checked',px);b.disabled=!C.host});
+  document.querySelectorAll('#room [data-md]').forEach(b=>{b.setAttribute('aria-checked',px);b.setAttribute('aria-disabled',!C.host)});
   document.querySelectorAll('#room [data-ct]').forEach(b=>{b.setAttribute('aria-selected',b.dataset.ct===ct);b.querySelector('small').textContent=OL_PX.filter(i=>pxCt(i)===b.dataset.ct).length});
   document.querySelectorAll('#room .olls [data-pg]').forEach(b=>b.hidden=pxCt(b.dataset.pg)!==ct);
-  $('#olSel').textContent=px?`고른 게임 · ${PXT[pg][0]} — ${PXT[pg][1]}`:'마지막 의자 · 바퀴마다 의자가 하나씩 사라지고 한 명씩 떨어져요. 끝까지 남는 한 명이 이겨요.';
-  $('#olGmN').hidden=!C.host||!nb||!px;$('#olGmN').textContent=`지금 ${L.length}명이라 ${L.length-1}명까지인 게임은 못 골라요.`;
-  const hid=olHid();$('#olCode').textContent=hid?'••••':C.code;$('#olCode').setAttribute('aria-label',hid?'방 코드 가려짐':'방 코드 '+C.code.split('').join(' '));$('#olHide').setAttribute('aria-pressed',hid);$('#olHide').textContent=hid?'코드 보이기':'코드 가리기';$('#olPill').textContent=`${L.length}/${N}명`;
+  $('#olSel').textContent=px?`고른 게임 · ${PXT[pg][0]} — ${PXT[pg][1]}`:pg==='sv7'?'일곱 밤 · 아침 금고, 낮 메인 게임, 저녁 투표, 밤 1:1. 여섯 밤 동안 한 명씩 떠나고 일곱째 밤이 결승이에요. 빈 자리는 봇.':'마지막 의자 · 바퀴마다 의자가 하나씩 사라지고 한 명씩 떨어져요. 끝까지 남는 한 명이 이겨요.';
+  // 이유 줄(12-18 점검: '3명까지인 게임'이라고만 해서 2명 게임이 왜 막혔는지 몰랐음). 친구 화면은 방장이 고른다는 것부터
+  const gn=$('#olGmN');gn.hidden=C.host&&(!nb||!px);
+  gn.textContent=C.host?`지금 ${L.length}명이라 최대 인원이 ${L.length-1}명 이하인 게임은 못 골라요.`:`게임은 방장이 골라요.${nb&&px?` 흐린 게임은 최대 인원이 ${L.length-1}명 이하라 지금은 못 해요.`:''}`;
+  const hid=olHid();$('#olCode').textContent=hid?'••••':C.code;$('#olCode').setAttribute('aria-label',hid?'방 코드 가려짐':'방 코드 '+C.code.split('').join(' '));$('#olHide').setAttribute('aria-pressed',hid);$('#olHide').textContent=hid?'코드 보이기':'코드 가리기';$('#olPill').textContent=`${L.length}명 · 자리 ${N}칸`;
   $('#olSeats').innerHTML=Array.from({length:Math.max(N,L.length)},(x,i)=>{const p=L[i];
     if(!p)return`<div class="ols e"><span class="mono" style="--c:#5d584f">?</span><div><b>빈 자리</b><small>${race?'누구나 들어와요':'시작하면 봇'}</small></div></div>`;
-    const tag=[p.id===C.hostId?'방장':rdy(p.id)?'준비 완료':'규칙 보는 중…',p.id===U?'나':''].filter(Boolean).join(' · '),
+    const tag=[i>=N?'자리 밖':p.id===C.hostId?'방장':rdy(p.id)?'준비 완료':'규칙 보는 중…',p.id===U?'나':''].filter(Boolean).join(' · '),
       k=kickable(p.id),in1=`<span class="mono" style="--c:${cols[i]}">${esc(p.nm[0])}${k?'<span class="olx" aria-hidden="true">✕</span>':''}</span><span class="olt"><b>${esc(p.nm)}</b><small>${tag||'참가'}</small></span>`;
     // 방장 화면: 다른 사람 자리는 눌러서 내보내기(확인 창). ✕는 동그라미 위 작은 표시라 이름 칸을 줄이지 않는다
     return k?`<button class="ols olkick" type="button" data-kick="${esc(p.id)}" aria-label="${esc(p.nm)} 내보내기">${in1}</button>`:`<div class="ols">${in1}</div>`}).join('');
   const nr=L.filter(p=>!rdy(p.id)).length;
-  g.disabled=!C.host||over||few;g.textContent=C.host?over?`${N}명까지 할 수 있어요`:few?'2명부터 할 수 있어요':(nr?`시작 · ${nr}명 규칙 보는 중`:'시작'):rdy(U)?'방장이 시작하면 바로 시작해요':'규칙을 다 보면 준비 완료돼요';
+  g.disabled=!C.host||over||few;g.textContent=C.host?over?`${N}명까지 할 수 있어요`:few?'2명부터 할 수 있어요':(nr?`시작 · ${nr}명 규칙 보는 중`:'시작'):over?'방장이 게임을 바꿀 때까지 기다려요':rdy(U)?'방장이 시작하면 바로 시작해요':'규칙을 다 보면 준비 완료돼요';
   // 방 설정은 방장만(관전은 방장 기기가 심판이라 방 문서에 없음). 설명 글이 지금 상태를 말해 줘서 색만으로 알리지 않는다
   const sw=(s,on,d)=>{const b=$(s);b.setAttribute('aria-checked',on);b.querySelector('small').textContent=d},pub=!!(C.room&&C.room.pub),lk=!!(C.room&&C.room.lk),wa=C.wa!==false;
-  $('#olSet').hidden=!C.host;$('#olWa').hidden=px;
+  $('#olSet').hidden=!C.host;$('#olWa').hidden=pg!=='chair';
   sw('#olPub',pub,pub?'열린 방 목록과 빈 방 바로 입장에 보여요':'코드나 링크를 아는 사람만 들어와요');
   sw('#olLk',lk,lk?(C.pw?`${C.pw} — 이 번호를 아는 사람만 들어와요`:'비밀번호를 아는 사람만 들어와요'):'꺼짐 — 누구나 들어올 수 있어요');
   sw('#olWa',wa,wa?'모두 떨어져도 봇끼리 남은 판을 봐요':'모두 떨어지면 남은 판은 바로 결과로 가요');
-  $('#olNote').textContent=px?(C.host?(over?`「${PXT[pg][0]}」는 ${N}명까지예요. 한 명이 나가거나 「마지막 의자」를 고르세요.`:few?'퍼즐 겨루기는 2명부터예요. 링크를 보내 친구를 부르세요.':L.length>1?(race?'모두 같은 문제를 풀고 남은 시간이 많은 사람이 1위예요.':'모두 모이면 시작하세요. 자리를 누르면 내보낼 수 있어요.'):'링크를 보내 친구를 부르세요. 혼자면 봇과 해요.'):race?`게임은 「${PXT[pg][0]}」예요. 모두 같은 문제를 풀어요.`:`게임은 「${PXT[pg][0]}」예요. ${N}명이 해요.`):C.host?(nr?'규칙을 보는 사람이 있어요. 다 보면 「준비 완료」로 바뀌어요.':L.length>1?'모두 모이면 시작하세요. 빈 자리는 봇이 앉아요. 자리를 누르면 내보낼 수 있어요.':'링크를 보내 친구를 부르세요. 혼자여도 시작할 수 있어요.'):'게임은 「마지막 의자」예요. 규칙은 판에서 ? 를 누르면 보여요.';
+  $('#olNote').textContent=px?(C.host?(over?`「${PXT[pg][0]}」는 ${N}명까지예요. ${L.length-N}명이 나가거나 다른 게임을 고르세요.`:few?'퍼즐 겨루기는 2명부터예요. 링크를 보내 친구를 부르세요.':L.length>1?(race?'모두 같은 문제를 풀고 남은 시간이 많은 사람이 1위예요.':'모두 모이면 시작하세요. 자리를 누르면 내보낼 수 있어요.'):'링크를 보내 친구를 부르세요. 혼자면 봇과 해요.'):over?`「${PXT[pg][0]}」는 ${N}명까지라 지금은 시작할 수 없어요. 방장이 게임을 바꿀 때까지 기다려요.`:race?`게임은 「${PXT[pg][0]}」예요. 모두 같은 문제를 풀어요.`:`게임은 「${PXT[pg][0]}」예요. ${N}명이 해요.`):C.host?(nr?'규칙을 보는 사람이 있어요. 다 보면 「준비 완료」로 바뀌어요.':L.length>1?'모두 모이면 시작하세요. 빈 자리는 봇이 앉아요. 자리를 누르면 내보낼 수 있어요.':(pg==='sv7'?'일곱 밤은 2명부터예요. 링크를 보내 친구를 부르세요. 빈 자리는 봇이 앉아요.':'링크를 보내 친구를 부르세요. 혼자여도 시작할 수 있어요.')):pg==='sv7'?'게임은 「일곱 밤」이에요. 아침 금고 → 낮 메인 게임 → 저녁 투표 → 밤 1:1.':'게임은 「마지막 의자」예요. 규칙은 판에서 ? 를 누르면 보여요.';
 }
 function go(){
-  if(!C||!C.host||C.px||C.H&&C.H.ph!=='end')return;
-  const hs=olOrder(C.PD,U).slice(0,OL_MAX).map(x=>({id:x.id,name:x.nm})),pg=olPg(C.room&&C.room.g),N=pxN(pg,hs.length);
+  if(!C||!C.host||C.px||C.S7&&!C.S7.rk||C.H&&C.H.ph!=='end')return;
+  const hs=olOrder(C.PD,U).slice(0,OL_MAX).map(x=>({id:x.id,name:x.nm})),wg=C.room&&C.room.g,pg=olPg(wg),N=pxN(pg,hs.length,olGs(wg));
   if(!hs.some(h=>h.id===U))return;// 내 참가자 문서가 아직 안 올라감
-  if(pg!=='chair'){const race=pxRc(pg);if(hs.length>N||race&&hs.length<2)return;
+  // 규칙 보는 사람이 있으면 묻는다(서바이벌·단독 게임 같게, 12-18 점검)
+  const nr=hs.filter(h=>!rdy(h.id)).length,ask=()=>!nr||confirm(`아직 ${nr}명이 규칙을 보고 있어요. 그래도 시작할까요?`);
+  if(OL_PX.includes(pg)){const race=pxRc(pg);if(hs.length>N||race&&hs.length<2||!ask())return;C.s=olGs(wg);
     const P=[...hs.map(h=>({u:h.id,nm:h.name})),...shuffle(BOTS.map(b=>b.id),Math.random).slice(0,race?0:N-hs.length).map(b=>({b}))];
     hw({st:'play',n:hs.length,g:pxPub({pg,sd:(Math.random()*4294967296)>>>0,P,L:[],cv:[]})});return}
-  const nr=hs.filter(h=>!rdy(h.id)).length;
-  if(nr&&!confirm(`아직 ${nr}명이 규칙을 보고 있어요. 그래도 시작할까요?`))return;
+  if(pg==='sv7'){if(hs.length<2||!ask())return;return s7Start(hs)}
+  if(!ask())return;
   C.H=olStart(Math.random,hs,now(),C.rk0||0,C.wa!==false,olCols(C.code));
   hw({st:'play',n:hs.length,g:olPub(C.H)});
 }
-function pxAgain(){const pg=C.px.pg;hw({st:'wait',g:JSON.stringify({pg}),n:Math.max(1,Math.min(OL_MAX,Object.keys(C.PD).length))})}
+function pxAgain(){const pg=C.px.pg,s=C.s;hw({st:'wait',g:JSON.stringify(s?{pg,s}:{pg}),n:Math.max(1,Math.min(OL_MAX,Object.keys(C.PD).length))})}
 function again(){C.rk0=C.H.rk;C.H=null;hw({st:'wait',g:'',n:Math.max(1,Math.min(OL_MAX,Object.keys(C.PD).length))})}
 
 // ── 판(모두 방 문서 g를 받아 그린다. 오프라인 화면 함수를 그대로 씀) ──
@@ -585,7 +678,7 @@ function apply(V){
   if(V.ph==='end')return vEnd(V);
   const key=V.P.map(p=>p.id).join();
   if(C.key!==key){// 첫 판·다시 들어옴: 좌석 새로
-    C.key=key;C.rk=0;closeDlg();hideCard();
+    C.key=key;C.rk=0;closeDlg();hideCard();noIntro();
     S={P:V.P,stageNo:V.sn,round:V.rd,chairs:V.ch,ann:{},lock:{},plan:{},outOrder:[]};
     makeSeats();$('#talk').innerHTML='';show('game');layout();
     // 다른 사람 자리에 상태 꼬리표(시작할 때 사람이던 자리만 — 봇이 대신 맡아도 '자리 비움'으로 남김)
@@ -596,6 +689,8 @@ function apply(V){
   if(V.ph==='reveal'&&C.rv!==V.rk)vReveal(V);
   if(V.ph==='elim'&&C.el!==V.rk)vElim(V);
 }
+// 판이 시작되면 대기실에서 보던 규칙 소개 창을 닫는다(준비 완료는 이미 늦었으니 안 씀, 12-18 점검: 소개 창이 판을 덮어 시간 초과가 났음)
+const noIntro=()=>{if(IX){IX.then=null;closeIntro(false)}};
 const who=id=>id==='me'?'당신':byId(S,id).name+'님';
 // 사람이 모두 떨어지고 봇만 남은 판(방장이 관전을 켰을 때): 맨 위 막대에 '건너뛰기 k/n'. 방에 남은 사람이 모두 누르면 방장 기기가 바로 결과로
 function vWatch(V){
@@ -661,7 +756,7 @@ function vElim(V){
 }
 function vEnd(V){
   if(C.ended===V.rk)return;C.ended=V.rk;
-  closeDlg();hideCard();clearTimers();phase='idle';S.P=V.P;
+  closeDlg();hideCard();clearTimers();phase='idle';S.P=V.P;$('#rvrow').hidden=true;// 판 기록 보기는 앞 판(단독 게임) 것이라 숨김
   const rk=V.rank,me=byId(S,'me'),pos=rk.indexOf('me')+1,top=byId(S,rk[0]);
   $('#rk').innerHTML=pos===1?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">WINNER</div><div class="w serif" style="margin-top:6px">LAST SEAT</div><div class="mu" style="margin-top:8px">마지막 의자의 주인은, 당신입니다.</div>`:
     `<div class="kick">GAME OVER</div>${pos?`<div class="r serif">${pos}위</div>`:''}<div class="mu">${esc(jo(top.name,'이','가'))} 마지막 의자에 앉았습니다.</div>`;
@@ -674,18 +769,23 @@ function vEnd(V){
 // ── 연습장 게임 판(1:1): 기기마다 같은 게임 파일을 자기 시점으로 돌린다. 판을 바꾸는 값은 게임이 ctx.act로 묻고,
 //  방장 기기는 내 차례·봇·심판 값을 정해 g의 L에 올리고(몰래 고른 값은 모두 낸 뒤), 남의 기기는 자기 차례만 정해 p·k의 m으로 보낸다
 function pxApply(X){
-  if(X.P[0].u!==C.hostId)return;
+  if(X.P[0].u!==C.hostId&&!C.sv7)return;
   let R=C.px;
   if(!R||R.sd!==X.sd||R.pg!==X.pg){
-    const me=X.P.findIndex(s=>s.u===U);
-    if(me<0)return leave('이미 시작한 게임이라 들어갈 수 없어요.');
+    const me=X.P.findIndex(s=>s.u===U),ref=me<0&&C.host&&C.sv7;// ref: 일곱 밤에서 방장이 안 끼는 판 — 방장 기기는 심판(값은 다 알고, 자리는 0번 시점·봇 판단으로 대신 두지 않고 기다림)
+    if(me<0&&!ref)return leave('이미 시작한 게임이라 들어갈 수 없어요.');
     if(!GAMES[X.pg])return leave('게임 파일을 불러오지 못했어요.');
+    // 다시 들어옴(새로 고침)은 판을 처음부터 다시 둬서 따라잡는다. 앞 기록이 잘렸으면(OL_PL개 넘게 진행) 못 함
+    if(!C.host&&X.L0>0)return leave('판이 많이 진행돼서 다시 들어갈 수 없어요. 다음 판부터 함께해요.');
+    noIntro();
+    // mine = 이 기기에서 정해 보낸 값(이 탭 sessionStorage): 다시 들어오면 같은 값을 다시 내서 방장 기록과 어긋나지 않게(열쇠 ky 포함)
+    const mk='ls_pxm_'+C.code+'_'+X.sd,mine=(()=>{try{const o=JSON.parse(sessionStorage.getItem(mk));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
     const cols=olCols(C.code);C.pxq={p:[],k:[]};
-    R=C.px={pg:X.pg,sd:X.sd,P:X.P,me,host:C.host,got:{},w:[],cv:new Set(X.cv),L:[],hold:{},inb:{},dirty:false};
-    const P=X.P.map((s,i)=>{if(s.u===U)return{id:'me',name:s.nm,c:cols[i],type:null,me:true};
+    R=C.px={pg:X.pg,sd:X.sd,P:X.P,me:ref?-1:me,ref,host:C.host,got:{},w:[],cv:new Set(X.cv),L:[],hold:{},inb:{},dirty:false,mk,mine,ky:pxKyOk(mine.ky)?mine.ky:pxKey()};
+    const P=X.P.map((s,i)=>{if(s.u===U||ref&&i===0)return{id:'me',name:s.nm,c:cols[i],type:null,me:true};
       if(s.u)return{id:'h'+i,name:s.nm,c:cols[i],type:'human',me:false};// 남의 사람 자리: 게임의 봇 코드는 안 돌고(대사도 안 나옴) 그 사람 값을 기다린다
       const b=BOTS.find(x=>x.id===s.b);return{id:b.id,name:b.name,c:b.c,type:b.type||null,me:false}});
-    const race=pxRc(X.pg),ctx=startGame(X.pg,{players:P,seed:X.sd,net:{act:(i,k,f,a,ctx)=>pxAct(R,i,k,f,a,ctx)},after:()=>pxAfter(R),then:race?res=>pxEnd(R,ctx,res):null});
+    const race=pxRc(X.pg),ctx=startGame(X.pg,{players:P,seed:X.sd,spect:ref,net:{act:(i,k,f,a,ctx)=>pxAct(R,i,k,f,a,ctx)},after:()=>pxAfter(R),then:race?res=>pxEnd(R,ctx,res):C.sv7?res=>s7PxEnd(R,res):null});
     if(race)pxRace(R,ctx);else pxKeys(R,ctx);
     if(C.host)pxFeed(R,C.PD),pxFeed(R,C.KD);
   }
@@ -705,7 +805,7 @@ const pxGot=(R,w,v)=>w.a.hide&&w.a.see===R.me&&w.i!==R.me?pxOpen(R.ky,w.k,v):v;
 // 판 시작: 방장이 아닌 사람은 열쇠(128비트)를 k로(본인·방장만 읽음) 한 번 보낸다. 다른 친구 기기는 모름(hide)
 const pxKey=()=>[...crypto.getRandomValues(new Uint32Array(4))].map(x=>x.toString(16).padStart(8,'0')).join('');
 function pxKeys(R,ctx){R.kp={};ctx.players.forEach((p,i)=>{const s=R.P[i];if(!s.u||s.u===C.hostId)return;
-  R.kp[i]=ctx.act(p.id,'ky',i===R.me?()=>R.ky=pxKey():pxKey,{hide:true,quiet:true,ok:pxKyOk})})}
+  R.kp[i]=ctx.act(p.id,'ky',i===R.me?()=>R.ky:pxKey,{hide:true,quiet:true,ok:pxKyOk})})}
 // i: 자리 번호(-1=심판), k: 이 값의 이름(판 안에서 하나), f: 이 기기에서 정할 때 부름(내 차례=화면 입력, 봇·심판=계산), a.ok: 남이 정한 값 검사, a.secret: 몰래 고르기
 function pxAct(R,i,k,f,a,ctx){
   return new Promise(res=>{
@@ -716,8 +816,9 @@ function pxAct(R,i,k,f,a,ctx){
     w.fin=v=>{if(w.done)return;w.done=true;R.w=R.w.filter(x=>x!==w);res(v)};
     if(!pxKnow(a,i,R.me,R.host,R.cv))return w.fin(null);// 숨긴 값: 이 기기는 모름(방 문서에도 없음)
     if(i in g&&!(loc&&R.host)){const v=pxGot(R,w,g[i]);return ok(v)?w.fin(v):pxBad()}
-    if(loc){Promise.resolve().then(f).then(v=>{if(w.done||C?.px!==R||ctx.dead)return;g[i]=v;
-      if(R.host)pxPut(R,w,v);else pxSend(R,k,v,!!(a.secret||a.hide));w.fin(v)},e=>console.error(e))}
+    if(loc){const re=!R.host&&Object.hasOwn(R.mine,k);// 다시 들어옴: 전에 낸 값을 그대로
+      Promise.resolve().then(re?()=>R.mine[k]:f).then(v=>{if(w.done||C?.px!==R||ctx.dead)return;g[i]=v;
+      if(R.host)pxPut(R,w,v);else{pxSave(R,k,v);pxSend(R,k,v,!!(a.secret||a.hide))}w.fin(v)},e=>console.error(e))}
     else if(!a.secret&&!a.quiet&&ctx.players[i])ctx.turn(ctx.players[i].id,`${ctx.players[i].name} 차례`);
     if(!(loc&&R.host)){R.w.push(w);pxWake(R)}// 내 차례(방장 아님)도 기다림: 시간이 지나 방장이 봇을 앉히면 그 값이 L로 온다
   });
@@ -736,6 +837,7 @@ function pxFeed(R,D){
     for(const[k,v]of pxIn(D[s.u].m,R.sd))if(!(R.got[k]&&i in R.got[k]))q[k]=v});
   pxWake(R);
 }
+function pxSave(R,k,v){R.mine[k]=v;try{sessionStorage.setItem(R.mk,JSON.stringify(R.mine))}catch(e){}}
 // 남의 기기: 내 값 보내기. 공개 값은 p, 몰래 고른 값은 k(본인·방장만 읽음). 앞 값이 덜 읽혔을 수 있어 끝 4개까지 같이
 function pxSend(R,k,v,sec){
   const q=C.pxq[sec?'k':'p'];q.push([k,v]);if(q.length>4)q.shift();const m=pxOut(R.sd,q);
@@ -766,27 +868,325 @@ function pxEnd(R,ctx,res){
 }
 function pxAfter(R){if(C?.px!==R)return;const a=$('#again');a.textContent=C.host?'한 판 더':'방장을 기다리는 중';a.disabled=!C.host}
 
+// ── 일곱 밤 온라인(12-18 1단계): 방장 기기가 심판(s7Run — 단계마다 g를 쓰고 사람 자리에 묻는다), 모두 g를 받아 #ol7 화면을 그린다(s7Apply) ──
+// 1단계: 밤(지목·벼랑 끝)·결승·셋 남은 나눠 앉기는 방장 기기가 봇 판단·계산으로 정하고 결과만 보여 준다(2·3단계에서 사람 손으로)
+$('#game').insertAdjacentHTML('beforebegin',`<section id="ol7" class="screen" hidden>
+<div class="top"><button class="ib" id="o7q" type="button" aria-label="나가기">←</button><div class="ttl">일곱 밤</div><span class="pill" id="o7p"></span></div>
+<div class="sv-hud"><span class="sv-air"><i></i>ON AIR</span><span class="sv-now" id="o7n"></span><span class="sv-pot">상금 <b id="o7pot">0</b>칩</span></div>
+<div class="sv-tl" id="o7tl"></div><div class="sv-grid" id="o7g"></div><div class="talk sv-talk" id="o7t" aria-live="polite"></div><div class="hint sv-hint" id="o7h"></div></section>`);
+const S7X={},SVW=t=>FAKE?Math.min(t,1500):t;// S7X: 방을 나가면 흐름을 멈추는 표시. 화면 시험(?olfake)은 연출 기다림을 줄임
+const s7Bot=s=>BOTS.find(b=>b.id===s.b)||{};
+const s7Pl=(S,i)=>{const s=S[i];return s.u?{id:'s'+i,name:s.nm,c:olCols(C.code)[i]}:{id:'s'+i,name:s7Bot(s).name,c:s7Bot(s).c}};
+const s7Nm=(S,i)=>S[i]?s7Pl(S,i).name:'?';
+// 방장: g 만들기·쓰기
+function s7Pub(c){const K=c.S7,st=K.st;
+  return JSON.stringify({sv:1,d:st.day,ph:K.ph,S:K.S,ps:K.ids.map(id=>{const p=svP(st,id);return[p.chips,p.alive?1:0,p.out,p.shield?1:0,p.firsts|0]}),q:K.q,r:K.r,ln:K.ln,
+    id:st.idol?1:0,ih:st.idol?K.ih:null,rk:K.rk,co:K.co,px:K.pxOn?(c.px?pxObj(c.px):K.px0):null})}
+function s7Send(c){if(C!==c)throw S7X;const g=s7Pub(c);if(g.length>20000)return warn('일곱 밤 g가 너무 김');hw(c.S7.rk?{st:'end',g}:c.room&&c.room.st==='wait'?{st:'play',n:c.S7.S.filter(s=>s.u).length,g}:{g})}// shortcut: 2만 자 넘으면 안 씀(메인 게임 L이 길 때), 넘는 일이 생기면 대사 ln부터 줄이기
+const s7Say=(K,s,t)=>{K.ln.push([++K.n,s,t]);if(K.ln.length>12)K.ln.shift()};
+function s7Put(c,ph,r,lines){const K=c.S7;K.ph=ph;K.r=r||{};K.q=null;for(const[s,t]of lines||[])s7Say(K,s,t);s7Send(c)}
+const s7Wait=(c,t)=>new Promise(r=>setTimeout(r,SVW(t))).then(()=>{if(C!==c)throw S7X});
+// 질문: 사람 자리 w에게 묻고, 모두 답하거나 마감(OL_T초 + 1.2초)까지. 답 없는 자리는 빠짐(부른 쪽이 봇 판단으로)
+function s7Ask(c,k,w,o,sec,ms){const K=c.S7;if(!w.length)return Promise.resolve({});
+  K.q={i:++K.qi,k,w,o,dl:Math.round(now()+(ms||OL_T*1000)),s:sec?1:0};K.ans={};s7Send(c);
+  return new Promise((res,rej)=>{K.qr=()=>{if(C!==c){K.qr=null;return rej(S7X)}const q=K.q;if(!q.w.every(i=>i in K.ans)&&now()<q.dl+OL_GRACE)return;K.qr=null;K.q=null;res(K.ans)};s7Feed()})}
+// 방장: 참가자 문서 m에서 이번 질문 답과 열쇠를 받는다(몰래 묻는 질문은 k 문서 답만)
+function s7Feed(){const K=C&&C.S7;if(!K)return;
+  K.S.forEach((s,i)=>{if(!s.u||s.u===U)return;for(const D of[C.PD,C.KD]){const d=D[s.u],a=d&&d.m&&olSvA(d.m);if(!a)continue;if(a.ky&&D===C.KD)K.keys[i]=a.ky;
+    const q=K.q;if(q&&a.i===q.i&&q.w.includes(i)&&!(i in K.ans)&&(D===C.KD)===!!q.s&&olSvOk(q,a.v)&&!(q.k==='vote'&&a.v===i))K.ans[i]=a.v}});
+  if(K.qr)K.qr()}
+// 숨은 방패 알림: 사람 자리마다 그 사람 열쇠로 1(받음)/0을 잠가서(길이가 같아 g로는 누가 받았는지 모름). 열쇠가 아직 없는 사람은 못 받음(shortcut)
+function s7Ih(K,who){const v={};K.S.forEach((s,i)=>{if(s.u&&s.u!==U&&K.keys[i])v[i]=pxLock(K.keys[i],'svi'+K.st.day,K.ids[i]===who?1:0)});return{d:K.st.day,v}}
+// 게임 고르기(혼자 하기 pool과 같은 배치표 SV_SET): 메인은 온라인 판이 되는 게임만, 밤·결승은 봇끼리 계산(sim)이 되는 게임
+// 배치표(SV_SET)에서 지금 인원에 맞고 이번 판에 아직 안 나온 게임을 섞어서(혼자 하기 pool과 같음). 메인·벼랑 끝·결승은 온라인 판이 되고 봇끼리 계산도 되는 것, 재도전은 혼자 푸는 퍼즐
+const s7Ok=(g,n,pz)=>!!GAMES[g]&&n>=pxRg(g)[0]&&n<=pxRg(g)[1]&&(pz||OL_PX.includes(g)&&!pxRc(g)&&typeof GAMES[g].sim==='function');
+function s7Pool(st,cat,n,R){const u=st.used[cat]||(st.used[cat]=[]),ok=svSet(cat,n).filter(g=>s7Ok(g,n,cat==='puzzle'));
+  let cs=ok.filter(g=>!u.includes(g));if(!cs.length){cs=ok.slice();u.length=0}return shuffle(cs,R)}
+const s7Use=(st,cat,g)=>{if(g)(st.used[cat]||(st.used[cat]=[])).push(g);return g||null};
+// 사람이 끼는 판을 온라인으로(단독 게임 판 장치): 방장이 끼면 0번, 안 끼면 사람 자리가 0번이고 방장 기기는 심판만. 끝나면 {o 순위(일곱 밤 id), draw 비김}
+async function s7Px(c,g,ids){const K=c.S7,seat=x=>K.ids.indexOf(x),h=K.ids[0];
+  const o=[...ids].sort((a,b)=>(b===h)-(a===h)||!!K.S[seat(b)].u-!!K.S[seat(a)].u),P=o.map(x=>{const s=K.S[seat(x)];return s.u?{u:s.u,nm:s.nm}:{b:s.b}});
+  const done=new Promise(r=>K.pxEnd=r);K.px0={pg:g,sd:(K.R()*4294967296)>>>0,P,L:[],L0:0,cv:[]};K.pxOn=true;s7Send(c);
+  const res=await done;if(C!==c)throw S7X;
+  if(c.px){c.px.dirty=false;s7Send(c)}await s7Wait(c,2500);// 마지막 수까지 친구 화면에 보이게 한 번 더 쓰고 잠깐
+  K.pxOn=false;K.px0=null;
+  const pid=x=>x==='me'?o[0]:/^h\d$/.test(x)&&P[+x.slice(1)]?o[+x.slice(1)]:x;// 방장 기기의 'me' = 0번 자리(방장이 끼면 방장, 심판이면 0번 사람)
+  const r=[...new Set((Array.isArray(res.order)?res.order:[]).map(pid).filter(x=>ids.includes(x)))];for(const x of ids)if(!r.includes(x))r.push(x);return{o:s7Pin(r),draw:!!res.draw}}
+const s7Pin=o=>FAKE&&window.OLF&&OLF.pin?OLF.pin(o):o;// 화면 시험(play-sv7 PIN=1)만: 친구를 끝까지 남겨 결승 길을 지나가게
+function s7Sim(g,ids,R){try{const r=GAMES[g].sim(R,ids.map(x=>({id:x,type:svType(x)}))),o=[...new Set((r&&Array.isArray(r.order)?r.order:[]).filter(x=>ids.includes(x)))];
+  for(const x of ids)if(!o.includes(x))o.push(x);return{o:s7Pin(o),draw:!!(r&&r.draw)}}catch(e){console.error('sim 실패',g,e);return{o:shuffle(ids.slice(),R),draw:false}}}
+const s7T=g=>GAMES[g]?GAMES[g].title:PXT[g]?PXT[g][0]:g;
+function s7Start(hs){
+  const cols=olCols(C.code),used=cols.slice(0,hs.length),bots=shuffle(BOTS.filter(b=>!used.includes(b.c)),Math.random).slice(0,OL_MAX-hs.length);
+  const S=[...hs.map(h=>({u:h.id,nm:h.name})),...bots.map(b=>({b:b.id}))],ids=S.map((s,i)=>s.u?'h'+i:s.b),st=svNew();
+  st.ps.forEach((p,i)=>p.id=ids[i]);
+  const c=C;c.S7={st,S,ids,R:Math.random,rt:new Set(),back:[],n:0,ln:[],q:null,qi:0,ans:{},keys:{},r:{},ph:'am',ih:null,pxOn:false,px0:null,co:0,rk:null};
+  s7Run(c).catch(e=>{if(e!==S7X)console.error('일곱 밤',e)});
+}
+async function s7Run(c){
+  const K=c.S7,st=K.st,R=K.R,id=i=>K.ids[i],seat=x=>K.ids.indexOf(x),nm=x=>s7Nm(K.S,seat(x))+'님',al=()=>svAlive(st),hum=new Set(K.ids.filter((x,i)=>K.S[i].u));
+  const here=x=>{const s=K.S[seat(x)];return!!s.u&&(s.u===U||!!c.PD[s.u])},live=x=>svP(st,x).alive&&here(x);// 물을 사람: 방에 있는 사람 자리(here), 그중 살아 있는(live)
+  s7Put(c,'am',{},[[-1,'일곱 밤을 시작합니다. 여섯 밤 동안 한 명씩 떠나고, 일곱째 밤에 결승을 치릅니다.']]);await s7Wait(c,2500);
+  while(al().length>2){
+    const n=al().length;let puts=[];
+    if(n===3&&!st.split){// 셋 남은 아침: 나눠 앉기(몰래 — 사람은 묻고 봇은 svSplitBot)
+      st.split=true;K.ph='split';K.r={};s7Say(K,-1,'세 분이 남았습니다. 오늘 아침은 금고 대신 나눠 앉기 투표입니다. 셋 다 찬성하면 공동 우승입니다.');
+      const a=await s7Ask(c,'sp',al().filter(p=>live(p.id)).map(p=>seat(p.id)),[],1),yes=al().filter(p=>{const i=seat(p.id);return i in a?!!a[i]:svSplitBot(st,p.id,R)}).length;
+      s7Put(c,'split',{y:yes},[[-1,yes===3?'셋 다 찬성. 공동 우승입니다.':`찬성 ${yes}, 반대 ${3-yes}. 서바이벌은 계속됩니다.`]]);await s7Wait(c,5000);
+      if(yes===3){K.co=1;K.rk=[...al().map(p=>seat(p.id)),...st.outs.slice().reverse().map(seat)];K.ph='end';return s7Send(c)}
+    }else{// 아침 공동 금고(넣을지는 몰래)
+      const need=svNeed(n),can=al().filter(p=>p.chips>=SV_JP).map(p=>p.id);
+      K.ph='am';K.r={};s7Say(K,-1,`공동 금고입니다. ${need}명 이상이 칩 ${SV_JP}개씩 넣으면 열립니다. 넣은 사람은 ${SV_JP+1}개를 돌려받고, 모두 보너스를 받습니다.`);
+      const a=await s7Ask(c,'jp',can.filter(live).map(seat),[],1);
+      puts=can.filter(x=>{const i=seat(x);return i in a?a[i]:svJpBot(st,x,R)});
+      const jp=svJackpot(st,puts),idol=svIdolDraw(st,puts,jp.ok,R);if(idol)K.ih=s7Ih(K,idol);
+      s7Put(c,'am',{jp:{ok:jp.ok,need:jp.need,each:jp.each,p:puts.map(seat),idol:!!idol}},[[-1,jp.ok?`금고가 열렸습니다. 넣은 사람은 칩 ${jp.each+1}개, 안 넣은 사람은 ${jp.each}개를 얻었습니다.`:'금고가 안 열렸습니다. 넣은 사람만 칩을 잃었습니다.'],...(idol?[[-1,'넣은 사람 가운데 누군가 숨은 방패를 몰래 받았습니다.']]:[])]);
+      await s7Wait(c,5500);
+    }
+    // 낮 메인 게임: 살아 있는 사람이 있으면 온라인 판(방장이 떨어졌으면 방장 기기는 심판만), 봇만 남았으면 계산
+    const ids=al().map(p=>p.id),g=s7Use(st,'main',s7Pool(st,'main',n,R)[0]);let order;
+    if(!g){order=shuffle(ids.slice(),R);s7Say(K,-1,'오늘은 메인 게임 대신 추첨으로 순위를 정합니다.')}
+    else if(ids.some(x=>K.S[seat(x)].u)){s7Put(c,'day',{g},[[-1,`오늘의 메인 게임은 「${s7T(g)}」입니다. 1등은 오늘 밤 방패를 받습니다.`]]);await s7Wait(c,3000);order=(await s7Px(c,g,ids)).o}
+    else{s7Say(K,-1,`오늘의 메인 게임은 「${s7T(g)}」입니다.`);order=s7Sim(g,ids,R).o}
+    const gains=svMain(st,order),nom=order[order.length-1];
+    s7Put(c,'day',{g:g||null,o:order.map(seat),gn:order.map(x=>gains[x]||0)},[[-1,`1등 ${nm(order[0])}은 오늘 밤 방패를 받습니다. 꼴찌 ${nm(nom)}이 오늘 밤 지목합니다.`]]);
+    await s7Wait(c,6000);
+    // 저녁: 방패 사기(공개) → 5명 이상이면 투표(몰래) → 개표 → 1·2위의 숨은 방패
+    const vote=al().length>=5,cb=al().filter(p=>svCanBuy(st,nom,p.id)).map(p=>p.id);
+    K.ph='pm';K.r={pr:Object.fromEntries(cb.map(x=>[seat(x),svPrice(st,x)]))};
+    s7Say(K,-1,vote?'저녁입니다. 투표 전에 방패를 살 수 있습니다.':'저녁입니다. 오늘은 꼴찌가 투표 없이 바로 지목합니다.');
+    const ab=await s7Ask(c,'buy',cb.filter(live).map(seat),[],0),bought=[];
+    for(const x of shuffle(al().map(p=>p.id),R)){const i=seat(x),w=K.S[i].u&&i in ab?ab[i]:svBuyBot(st,nom,x,order,R);if(w&&svCanBuy(st,nom,x)){svBuy(st,x);bought.push(i)}}
+    s7Put(c,'pm',{b:bought},bought.length?bought.map(i=>[i,'방패, 제가 사겠습니다.']):[[-1,'오늘 방패를 산 사람은 없습니다.']]);await s7Wait(c,3000);
+    let votes={},cand;
+    if(vote){
+      const hint=olSvHint(st,nom,order,puts,R,hum),T=svTargets(st,nom);
+      if(hint){s7Say(K,-1,`${nm(hint.id)}의 속마음을 엿보겠습니다.`);s7Say(K,seat(hint.id),`저는 ${nm(hint.shown)} 이름을 쓸게요.`)}
+      K.ph='vote';K.r={t:T.map(seat)};
+      const av=await s7Ask(c,'vote',al().filter(p=>hum.has(p.id)&&live(p.id)&&T.some(x=>x!==p.id)).map(p=>seat(p.id)),T.map(seat),1);
+      votes=svVotes(st,nom,order,puts,hint,R);
+      for(const[i,v]of Object.entries(av)){const x=id(+i),t=id(v);if(t&&t!==x&&T.includes(t))votes[x]=t}
+      const tl=svTally(st,nom,order,votes,R),top=tl.rank.slice(0,2);
+      s7Put(c,'vote',{t:T.map(seat),v:Object.fromEntries(Object.entries(votes).map(([x,t])=>[seat(x),seat(t)])),cn:Object.fromEntries(T.map(x=>[seat(x),tl.cnt[x]])),gh:Object.fromEntries(T.map(x=>[seat(x),tl.gh[x]])),rk:tl.rank.map(seat)},
+        [[-1,`개표 결과 후보권은 ${top.map(nm).join(' · ')}입니다.`]]);
+      await s7Wait(c,6000);
+      // 숨은 방패: 1·2위 사람 자리 모두에게 묻는다(받은 사람만 진짜 질문, 나머지 기기는 알아서 '아니요' — 누가 가졌는지 안 드러나게)
+      let ai={};const iw=top.filter(x=>hum.has(x)&&live(x)).map(seat);
+      if(st.idol&&iw.length){K.ph='idol';K.r={t:top.map(seat)};ai=await s7Ask(c,'idol',iw,[],1)}
+      const pk=svPickCands(st,nom,tl.rank,(x,r)=>{const i=seat(x);return K.S[i].u&&i in ai?!!ai[i]:svIdolBot(st,x,r)});cand=pk.c;
+      s7Put(c,'idol',{c:cand.map(seat),u:pk.idol?seat(pk.idol):-1},[...(pk.idol?[[seat(pk.idol),'숨은 방패, 여기!'],[-1,`${nm(pk.idol)}이 숨은 방패를 꺼냈습니다. 다음 순위가 후보에 오릅니다.`]]:[]),
+        [-1,cand.length>1?`오늘 밤 후보는 ${nm(cand[0])}과 ${nm(cand[1])}입니다.`:`오늘 밤 후보는 ${nm(cand[0])}입니다.`]]);
+      await s7Wait(c,4000);
+    }else cand=svCands(st,nom);
+    // 밤: 꼴찌가 지목(사람이면 묻기, 공개) → 투표 없는 밤은 지목당한 사람의 숨은 방패 → 지목당한 사람이 벼랑 끝 게임 고르기(공개) → 라운지 베팅(구경하는 사람, 공개)
+    //  → 1:1(사람이 끼면 온라인 판) → 탈락 → 빈 의자 표(사람이면 묻기, 공개) → 재도전(사람마다 한 번, 자기 기기에서 퍼즐 → 풀었나만 받음)
+    const choose=async cs=>{if(live(nom)&&cs.length>1){K.ph='nom';K.r={n:seat(nom),c:cs.map(seat)};
+        const a=await s7Ask(c,'nom',[seat(nom)],cs.map(seat),0),v=a[seat(nom)];if(Number.isInteger(v)&&cs.includes(id(v)))return id(v)}
+      return svNominate(st,nom,order,R,cs,puts,vote&&cs===cand)};
+    s7Say(K,-1,`밤입니다. 꼴찌 ${nm(nom)}이 ${vote?'후보 가운데':'방패 없는'} 한 사람을 지목합니다.`);
+    let t=await choose(cand),iu=null;
+    s7Put(c,'nom',{n:seat(nom),t:seat(t)},[[seat(nom),`${nm(t)}, 나와 주세요.`]]);await s7Wait(c,2500);
+    // 투표 없는 밤의 숨은 방패: 지목당한 사람이 사람이면 가졌든 안 가졌든 묻는다(묻는 것만으로 주인이 드러나지 않게 — 안 가진 기기는 잠깐 뒤 알아서 '아니요')
+    if(!vote&&st.idol){let u;if(live(t)){K.ph='idol';K.r={t:[seat(t)]};const a=await s7Ask(c,'idol',[seat(t)],[],1);u=!!a[seat(t)]}else u=svIdolBot(st,t,0);
+      if(u&&svCanIdol(st,t,nom)){iu=t;svUseIdol(st,t);s7Put(c,'nom',{n:seat(nom),t:seat(t),iu:seat(t)},[[seat(t),'숨은 방패를 꺼내겠습니다.'],[-1,`${nm(t)}이 숨은 방패로 지목을 피합니다. ${nm(nom)}이 다시 지목합니다.`]]);await s7Wait(c,2500);
+        t=await choose(svCands(st,nom));s7Put(c,'nom',{n:seat(nom),t:seat(t)},[[seat(nom),`${nm(t)}, 나와 주세요.`]]);await s7Wait(c,2500)}}
+    let pair=s7Pool(st,'cliff',2,R).slice(0,2);if(!pair.length)pair=s7Pool(st,'final',2,R).slice(0,1);
+    let gid=pair[0]||null;
+    if(pair.length>1){if(live(t)){K.ph='gp';K.r={t:seat(t),gp:pair};const a=await s7Ask(c,'gp',[seat(t)],[0,1],0);gid=pair[a[seat(t)]===1?1:0]}else gid=pair[Math.floor(R()*2)]}
+    s7Use(st,'cliff',gid);
+    if(gid)s7Say(K,-1,`${nm(t)}의 선택은 「${s7T(gid)}」입니다.`);
+    s7Say(K,-1,`${nm(nom)}과 ${nm(t)}, 1:1 벼랑 끝 승부입니다.`);
+    const bw=al().filter(p=>p.id!==nom&&p.id!==t&&live(p.id)&&p.chips>=SV_BET).map(p=>seat(p.id));let bets={};
+    if(bw.length){K.ph='bet';K.r={n:seat(nom),t:seat(t),g:gid};bets=await s7Ask(c,'bet',bw,[seat(nom),seat(t)],0)}
+    const pl=[nom,t];let w;
+    if(gid&&pl.some(x=>K.S[seat(x)].u)){s7Put(c,'cliff',{n:seat(nom),t:seat(t),g:gid},[]);await s7Wait(c,1500);w=(await s7Px(c,gid,pl)).o[0]}
+    else{s7Put(c,'cliff',{n:seat(nom),t:seat(t),g:gid},[[-1,'라운지에서 승부를 지켜봅니다.']]);await s7Wait(c,2500);w=gid?s7Sim(gid,pl,R).o[0]:R()<.5?nom:t}
+    const lo=w===nom?t:nom,bt={};
+    for(const[i,v]of Object.entries(bets)){if(!Number.isInteger(v))continue;const hit=id(v)===w;svP(st,id(+i)).chips+=hit?SV_BET:-SV_BET;bt[i]=hit?1:0}
+    svOut(st,lo);const hl=here(lo);let gh=null;
+    if(!hl){gh=svGhostBot(st,lo,w,votes,R);svGhostSet(st,lo,gh)}
+    s7Put(c,'night',{n:seat(nom),t:seat(t),g:gid,w:seat(w),lo:seat(lo),gh:gh&&st.ghost[lo]===gh?seat(gh):-1,iu:iu?seat(iu):-1,bt,ch:svP(st,lo).chips,pot:svPot(st),al:al().length},
+      [[-1,`벼랑 끝 ${gid?`「${s7T(gid)}」`:'동전 던지기'} — ${nm(w)} 승리. ${nm(lo)}이 떠납니다.`],...(gh&&st.ghost[lo]===gh?[[seat(lo),`빈 의자 표는 ${nm(gh)}에게 남기겠습니다.`]]:[])]);
+    await s7Wait(c,7000);
+    if(hl){const a=await s7Ask(c,'gh',[seat(lo)],al().map(p=>seat(p.id)),0),v=a[seat(lo)];
+      gh=Number.isInteger(v)&&K.ids[v]&&svP(st,K.ids[v]).alive?K.ids[v]:svGhostBot(st,lo,w,votes,R);svGhostSet(st,lo,gh);
+      s7Put(c,'gh',{lo:seat(lo),gh:st.ghost[lo]===gh?seat(gh):-1},[[-1,`${nm(lo)}의 빈 의자 표는 ${nm(gh)}에게 남았습니다.`]]);await s7Wait(c,2500);
+      // 재도전 방: 사람마다 한 번. 퍼즐은 그 사람 기기에서 혼자 풀고 '풀었나'만 보냄(shortcut: 푼 걸 방장이 다시 확인하진 않음 — 퍼즐 겨루기와 같은 믿음)
+      if(!K.rt.has(lo)&&here(lo)){const pz=s7Pool(st,'puzzle',1,R)[0];
+        if(pz){const a2=await s7Ask(c,'rt',[seat(lo)],[],0);
+          if(a2[seat(lo)]===true){K.rt.add(lo);s7Use(st,'puzzle',pz);K.ph='rr';K.r={lo:seat(lo),pz};s7Say(K,-1,`${nm(lo)}이 재도전 방에 들어갑니다. 「${s7T(pz)}」를 풀면 다음 날 아침 돌아옵니다.`);
+            const b=await s7Ask(c,'rr',[seat(lo)],[],0,((GAMES[pz].limit||120)*PACE+60)*1000),ok=b[seat(lo)]===true;if(ok)K.back.push(lo);
+            s7Put(c,'rr',{lo:seat(lo),pz,ok},[[-1,ok?`${nm(lo)}이 재도전에 성공했습니다. 다음 날 아침 의자가 돌아옵니다.`:`${nm(lo)}의 재도전은 실패했습니다.`]]);await s7Wait(c,3000)}}}}
+    st.day++;
+    // 재도전 성공: 다음 날 아침 의자가 돌아옴(혼자 하기 comeback과 같음 — 남긴 빈 의자 표는 거둬들임)
+    for(const x of K.back.splice(0)){const q=svP(st,x);q.alive=true;q.out=0;st.outs=st.outs.filter(y=>y!==x);delete st.ghost[x];s7Say(K,seat(x),'다시 돌아왔습니다.')}
+  }
+  // 결승: 배심원 표(떠난 사람 — 사람은 몰래 고름, 빈 의자 표를 남긴 상대에겐 못 줌) → 표를 더 받은 사람이 첫 판 보드(공개) → 먼저 2승(비긴 판은 안 셈, 최대 5판, 사람이 끼면 온라인 판). 그래도 같으면 배심원이 고른 쪽
+  const[a,b]=al().map(p=>p.id),j=svJury(st,a,b,R),A=seat(a),B=seat(b);
+  s7Say(K,-1,`결승입니다. ${nm(a)} 대 ${nm(b)}. 먼저 배심원 ${st.ps.length-2}명의 표를 받습니다.`);
+  K.ph='final';K.r={a:A,b:B};
+  const jw=Object.keys(j.by).filter(x=>here(x)&&st.ghost[x]!==a&&st.ghost[x]!==b).map(seat),aj=await s7Ask(c,'jy',jw,[A,B],1);
+  for(const[i,v]of Object.entries(aj)){const x=id(+i),t=id(v);if(t!==j.by[x]&&(t===a||t===b)){j.v[j.by[x]]--;j.v[t]++;j.by[x]=t}}
+  j.fav=j.v[a]!==j.v[b]?(j.v[a]>j.v[b]?a:b):svP(st,a).chips>=svP(st,b).chips?a:b;// svJury와 같은 기준(사람 표로 바뀐 뒤 다시)
+  const by=Object.fromEntries(Object.entries(j.by).map(([x,t])=>[seat(x),seat(t)])),F={a:A,b:B,jv:{a:j.v[a],b:j.v[b]},by,fav:seat(j.fav),g:[],w:[],sc:[0,0]};
+  s7Put(c,'final',{...F,jy:1},[[-1,`배심원 표 ${j.v[a]} 대 ${j.v[b]}. ${nm(j.fav)}이 첫 판 보드를 고르고, 끝까지 비기면 우승합니다.`]]);await s7Wait(c,6000);
+  let fs=shuffle(svSet('final').filter(g=>s7Ok(g,2)),R);if(!fs.length)fs=shuffle(svSet('cliff').filter(g=>s7Ok(g,2)),R);
+  const opts=fs.slice(0,3);
+  if(opts.length>1){let first=opts[Math.floor(R()*opts.length)];
+    if(live(j.fav)){K.ph='final';K.r={...F,fb:opts};const v=(await s7Ask(c,'fb',[seat(j.fav)],opts.map((x,i)=>i),0))[seat(j.fav)];if(Number.isInteger(v)&&opts[v])first=opts[v]}
+    fs=[first,...fs.filter(x=>x!==first)];s7Say(K,-1,`첫 판은 「${s7T(first)}」입니다.`)}
+  let wa=0,wb=0;
+  for(let k=0;k<5&&wa<2&&wb<2;k++){const g=fs.length?fs[k%fs.length]:null;let w=null;
+    if(g&&[a,b].some(x=>K.S[seat(x)].u)){s7Put(c,'final',{...F,ng:g},[[-1,`결승 ${k+1}판 「${s7T(g)}」`]]);await s7Wait(c,2500);const r=await s7Px(c,g,[a,b]);w=r.draw?null:r.o[0]}
+    else{const r=g?s7Sim(g,[a,b],R):{o:shuffle([a,b],R),draw:false};w=r.draw?null:r.o[0]}
+    if(w===a)wa++;else if(w===b)wb++;F.g.push(g);F.w.push(w?seat(w):-1);F.sc=[wa,wb];
+    s7Put(c,'final',{...F},[[-1,`${k+1}판 ${w?nm(w)+' 승리':'비김'} — ${nm(a)} ${wa} : ${wb} ${nm(b)}`]]);await s7Wait(c,4000)}
+  const ch=wa!==wb?(wa>wb?a:b):j.fav,lo=ch===a?b:a;
+  s7Put(c,'final',{...F,ch:seat(ch)},[...(wa===wb?[[-1,`승부가 나지 않아 배심원 표를 더 받은 ${nm(j.fav)}이 우승합니다.`]]:[]),[-1,`${nm(ch)}이 마지막 의자에 앉았습니다.`]]);
+  await s7Wait(c,6000);
+  svOut(st,lo);K.rk=[seat(ch),...st.outs.slice().reverse().map(seat)];K.ph='end';s7Send(c);
+}
+// 일곱 밤 안의 메인 게임 판이 끝남: 방장은 순위를 흐름으로 넘기고, 친구는 방장이 결과를 알릴 때까지 판 화면 그대로
+function s7PxEnd(R,res){if(C?.px!==R)return;const K=C.S7;if(K&&K.pxEnd){const f=K.pxEnd;K.pxEnd=null;f(res||{})}}
+
+// ── 모두: g를 받아 그리기 ──
+const s7Me=Y=>Y.S.findIndex(s=>s.u===U);
+// 숨은 방패가 내 손에: 방장은 상태로, 친구는 내 열쇠로 푼 값
+function s7Mine(Y){if(!Y.id)return false;if(C.host)return!!C.S7&&C.S7.st.idol===C.S7.ids[0];const me=s7Me(Y),c=Y.ih&&Y.ih.v[me];return!!c&&!!C.s7k&&pxOpen(C.s7k,'svi'+Y.ih.d,c)===1}
+// 친구 답 보내기: 몰래 묻는 건 k(본인·방장만 읽음, 열쇠도 같이), 나머지는 p
+function s7Out(i,v,sec){if(sec){const m=JSON.stringify(['sv',i,v,C.s7k]);if(FAKE)F.nw=(F.nw||0)+1,F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn)}else my({m:JSON.stringify(['sv',i,v])})}
+function s7Apply(Y){
+  C.Y=Y;C.sv7=true;const me=s7Me(Y);
+  if(!C.host&&me>=0&&!C.s7k){const kk='ls_s7k_'+C.code;try{C.s7k=sessionStorage.getItem(kk)}catch(e){}if(!pxKyOk(C.s7k)){C.s7k=pxKey();try{sessionStorage.setItem(kk,C.s7k)}catch(e){}}s7Out(0,null,1)}// 판 시작: 내 열쇠를 k로 한 번(숨은 방패 알림을 풀 때 씀)
+  if(C.s7rr){if(Y.q&&Y.q.i===C.s7rr)return;C.s7rr=0;stopGame()}// 재도전 퍼즐 푸는 중: 마감 전엔 판 화면 그대로
+  // 새로 고침으로 돌아왔는데 그 판 앞 기록이 잘렸으면(L0>0) 따라잡을 수 없으니 방에서 나가지 말고 그 판만 구경(내 자리는 방장 쪽에서 30초 뒤 봇)
+  const inPx=!!Y.px&&Y.px.P.some(s=>s.u===U)&&(C.host||!Y.px.L0||!!C.px&&C.px.sd===Y.px.sd);
+  if(Y.px&&(inPx||C.host)){pxApply(Y.px);if(inPx)return}// 메인 게임·벼랑 끝(내 자리 있음). 방장은 안 껴도 심판으로 돌림(화면은 아래 일곱 밤)
+  else if(C.px){C.px=null;stopGame()}
+  if(Y.ph==='end')return s7End(Y);
+  if($('#ol7').hidden){show('ol7');if(!C.s7n)$('#o7t').innerHTML='';hideCard();noIntro()}
+  s7Draw(Y);
+  const k=Y.q?'q'+Y.q.i:Y.ph+Y.d+':'+(Y.ln.length?Y.ln[Y.ln.length-1][0]:0);
+  if(Y.q&&Y.q.k==='rr'&&Y.q.w.includes(me)&&C.s7a!==Y.q.i&&GAMES[Y.r.pz])return s7Retry(Y);
+  if(Y.q&&Y.q.w.includes(me)&&C.s7a!==Y.q.i){if(C.s7d!==k||$('#dlg').hidden){C.s7d=k;s7AskDlg(Y,me)}}
+  else if(C.s7d!==k){C.s7d=k;s7ResDlg(Y)}
+}
+const S7ST=[['am','아침','금고'],['day','낮','메인 게임'],['pm','저녁','투표'],['night','밤','지목'],['cliff','벼랑 끝','1:1']],S7CUR={am:0,split:0,day:1,pm:2,vote:2,idol:2,nom:3,gp:3,bet:4,cliff:4,night:4,gh:4,rr:4};
+function s7Draw(Y){
+  const n=Y.ps.filter(p=>p[1]).length,fin=Y.ph==='final',me=s7Me(Y),cur=S7CUR[Y.ph]??4;
+  $('#o7p').textContent=fin?'결승':`DAY ${Y.d} · ${n}명`;
+  $('#o7pot').textContent=Y.ps.reduce((a,p)=>a+(p[1]?0:p[0]),0);// svPot과 같음
+  const mine=s7Mine(Y);$('#o7n').textContent=!fin&&Y.id?(mine?'숨은 방패 · 내 손에':'숨은 방패 · 누군가의 손에'):'';
+  const tl=$('#o7tl');tl.classList.toggle('fin',fin);
+  tl.innerHTML=fin?'<div class="sv-st on"><small>FINAL</small>결승 · 세 판 중 두 판</div>':S7ST.map(([k,a,b],i)=>`<div class="sv-st${i===cur?' on':i<cur?' done':''}"><small>${b}</small>${a}</div>`).join('');
+  const hot=Y.ph==='idol'&&Array.isArray(Y.r.c)?Y.r.c:['nom','gp','bet','cliff','night'].includes(Y.ph)&&Number.isInteger(Y.r.t)?[Y.r.n,Y.r.t]:[];
+  $('#o7g').innerHTML=Y.S.map((s,i)=>{const p=Y.ps[i],P=s7Pl(Y.S,i);
+    return`<div class="sv-p${p[1]?'':' out'}${i===me?' me frame':''}${hot.includes(i)?' hot':''}">${mono(P)}<b>${esc(P.name)}</b><span>${p[1]?p[0]+'칩':'OUT · '+p[2]+'일'}</span>${p[1]&&p[3]?'<i class="sv-sh" title="방패">🛡</i>':i===me&&mine?'<i class="sv-sh sv-hid" title="숨은 방패">🛡</i>':''}</div>`}).join('');
+  const PL=Y.S.map((s,i)=>s7Pl(Y.S,i));
+  for(const[k,s,t]of Y.ln)if(k>(C.s7n||0)){C.s7n=k;sayTo($('#o7t'),PL,s>=0?'s'+s:null,t)}
+}
+// 남은 시간·누가 고르는 중(0.25초마다)
+function s7Tick(){const Y=C.Y;if(!Y||$('#ol7').hidden&&$('#dlg').hidden)return;const q=Y.q,left=q?Math.max(0,Math.ceil((q.dl-now())/1000)):0;
+  const cd=document.querySelector('#box .o7cd');if(cd&&q)cd.textContent=`남은 시간 ${left}초 · 안 고르면 봇처럼 정해져요`;
+  const me=s7Me(Y),h=$('#o7h');
+  h.textContent=q&&!(q.w.includes(me)&&C.s7a!==q.i)?`${q.w.filter(i=>i!==me).map(i=>s7Nm(Y.S,i)).join(', ')||'다른 사람'} 고르는 중 · ${left}초`:Y.px?`관전 중 · ${Y.px.P.map(s=>s.u?s.nm:s7Bot(s).name||'').join(' vs ').slice(0,60)} · 「${s7T(Y.px.pg)}」 — 결과를 기다려요`:'';
+  // 숨은 방패 질문인데 나는 안 가짐: 잠깐 뒤 알아서 '아니요'(바로 답하면 누가 가졌는지 시간으로 드러남)
+  if(q&&q.k==='idol'&&q.w.includes(me)&&C.s7a!==q.i&&!s7Mine(Y)){if(!C.s7x)C.s7x=now()+1500+Math.random()*2500;else if(now()>=C.s7x){C.s7x=0;s7Ans(Y,false)}}
+}
+const s7B=(v,t,sub,g)=>`<button class="btn${g?' ghost':''}" type="button" data-sq="${v}">${esc(t)}${sub?`<small class="sv-sub">${esc(sub)}</small>`:''}</button>`;
+function s7AskDlg(Y,me){
+  const q=Y.q,p=Y.ps[me],n=Y.ps.filter(x=>x[1]).length,cd='<p class="mu o7cd" style="font-size:12.5px"></p>';
+  if(q.k==='jp')openDlg(`<div class="kick">MORNING</div><h3>공동 금고에 넣을까요?</h3><p class="mu">넣은 사람이 <b>${svNeed(n)}명 이상</b>이면 성공: 넣은 사람은 칩 ${SV_JP+1}개를 돌려받고(+1), <b>모두</b>가 보너스를 똑같이 받습니다. 모자라면 넣은 칩 ${SV_JP}개는 사라집니다.${n>=4?'<br>성공하면 넣은 사람 가운데 한 명이 <b>숨은 방패</b>를 몰래 받습니다.':''}<br>지금 칩 ${p[0]}개.</p>${cd}`+s7B(1,`넣는다 (칩 ${SV_JP}개)`)+s7B(0,'안 넣는다','',1));
+  else if(q.k==='buy'){const pr=Y.r.pr&&Y.r.pr[me];openDlg(`<div class="kick">EVENING · SHIELD</div><h3>방패를 살까요?</h3><p class="mu">칩 ${pr}개를 내면 오늘 밤 표도 지목도 받지 않습니다. 지금 칩 ${p[0]}개.<br>방패 값은 살 때마다 칩 3개씩 오르고, 이틀 연속으로는 살 수 없습니다.</p>${cd}`+s7B(1,`산다 (칩 ${pr}개)`)+s7B(0,'안 산다','',1))}
+  else if(q.k==='vote'){const o=q.o.filter(i=>i!==me&&Y.S[i]);openDlg(`<div class="kick">EVENING · VOTE</div><h3>누구의 의자가 위태로울까요?</h3><p class="mu">한 사람에게 몰래 한 표를 줍니다. 빈 의자 표까지 더해 <b>1·2위</b>가 오늘 밤 후보가 됩니다. 방패가 있는 사람과 꼴찌는 표를 받지 않습니다.</p>${cd}<div class="sv-opts">${o.map(i=>s7B(i,s7Nm(Y.S,i),`칩 ${Y.ps[i][0]}개`)).join('')}</div>`)}
+  else if(q.k==='nom')openDlg(`<div class="kick">NIGHT · NOMINATE</div><h3>누구와 붙을까요?</h3><p class="mu">이긴 사람은 남고 진 사람의 의자가 치워집니다. 지목당한 사람이 벼랑 끝 게임을 고릅니다.</p>${cd}<div class="sv-opts">${q.o.filter(i=>Y.S[i]).map(i=>s7B(i,s7Nm(Y.S,i),`칩 ${Y.ps[i][0]}개`)).join('')}</div>`);
+  else if(q.k==='gp'){const gp=Array.isArray(Y.r.gp)?Y.r.gp:[];openDlg(`<div class="kick">NIGHT · GAME PICK</div><h3>어떤 게임으로 붙을까요?</h3><p class="mu">지목당한 사람이 벼랑 끝 게임 두 개 중 하나를 고릅니다.</p>${cd}`+gp.slice(0,2).map((g,i)=>s7B(i,s7T(g),PXT[g]?PXT[g][1]:'')).join(''))}
+  else if(q.k==='bet'){const[a,b]=q.o;openDlg(`<div class="kick">LOUNGE · BET</div><h3>누가 이길까요?</h3><p class="mu">라운지에서 칩 ${SV_BET}개를 걸 수 있습니다. 맞히면 칩 ${SV_BET}개를 더 받고, 틀리면 건 칩을 잃습니다.${Y.r.g?`<br>게임 「${esc(s7T(Y.r.g))}」`:''}</p>${cd}`+s7B(a,s7Nm(Y.S,a),'지목한 사람')+s7B(b,s7Nm(Y.S,b),'지목당한 사람')+s7B('x','걸지 않기','',1))}
+  else if(q.k==='gh')openDlg(`<div class="kick">EMPTY CHAIR</div><h3>빈 의자 표를 남기십시오</h3><p class="mu">고른 사람은 앞으로 매일 저녁 투표에서 1표를 더 받습니다(한 사람에게 빈 의자 표는 2장까지).</p>${cd}<div class="sv-opts">${q.o.filter(i=>Y.S[i]).map(i=>s7B(i,s7Nm(Y.S,i),`칩 ${Y.ps[i][0]}개`)).join('')}</div>`);
+  else if(q.k==='sp')openDlg(`<div class="kick">SPLIT · VOTE</div><h3>의자를 나눠 앉을까요?</h3><p class="mu">셋 다 찬성하면 여기서 공동 우승입니다(상금은 셋이 나눔). 한 명이라도 반대하면 서바이벌은 계속됩니다. 누가 반대했는지는 드러나지 않습니다.</p>${cd}`+s7B(1,'나눠 앉는다')+s7B(0,'끝까지 간다','',1));
+  else if(q.k==='jy'){const[a,b]=q.o;openDlg(`<div class="kick">FINAL · JURY</div><h3>배심원 표를 주십시오</h3><p class="mu">결승의 두 사람 중 한 명에게 몰래 한 표를 줍니다. 표를 더 받은 사람이 첫 판 보드를 고르고, 끝까지 비기면 우승합니다.</p>${cd}`+s7B(a,s7Nm(Y.S,a),`칩 ${Y.ps[a][0]}개`)+s7B(b,s7Nm(Y.S,b),`칩 ${Y.ps[b][0]}개`))}
+  else if(q.k==='fb'){const fb=Array.isArray(Y.r.fb)?Y.r.fb:[];openDlg(`<div class="kick">FINAL · BOARD</div><h3>첫 판 보드를 고르십시오</h3><p class="mu">배심원 표를 더 받은 당신이 고릅니다. 다음 판부터는 남은 보드가 차례로 나옵니다.</p>${cd}`+fb.slice(0,3).map((g,i)=>s7B(i,s7T(g),PXT[g]?PXT[g][1]:'')).join(''))}
+  else if(q.k==='rt')openDlg(`<div class="kick">RETRY ROOM</div><h3>재도전 방</h3><p class="mu">제한 시간 안에 퍼즐을 풀면 다음 날 아침 다시 돌아옵니다. 일곱 밤에서 단 한 번뿐입니다.</p>${cd}`+s7B(1,'도전하기')+s7B(0,'포기하기','',1));
+  else if(q.k==='idol'){if(!s7Mine(Y))return;const r=(Y.r.t||[]).indexOf(me)+1;openDlg(`<div class="kick">EVENING · HIDDEN SHIELD</div><h3>숨은 방패를 꺼낼까요?</h3><p class="mu">지금 표 ${r||1}위입니다. 꺼내면 오늘 밤 지목되지 않고, 다음 순위가 후보에 오릅니다. 꺼내는 순간 모두가 알게 되고 숨은 방패는 사라집니다.</p>${cd}`+s7B(1,'꺼낸다')+s7B(0,'아껴 둔다','',1))}
+  s7Tick();
+}
+function s7Click(v){const Y=C.Y,q=Y&&Y.q,me=Y?s7Me(Y):-1;if(!q||!q.w.includes(me)||C.s7a===q.i)return;
+  const x=SV_QN.includes(q.k)?+v:q.k==='bet'?(v==='x'?false:+v):v==='1';if(typeof x==='number'&&!(Number.isInteger(x)&&q.o.includes(x)&&!(q.k==='vote'&&x===me)))return;s7Ans(Y,x)}
+// 재도전 퍼즐: 내 기기에서 혼자 풀고(일곱 밤 화면 대신 판 화면) 풀었나만 보냄. 판에서 ←(포기)는 실패로
+function s7Retry(Y){const q=Y.q;if(C.s7rr===q.i)return;C.s7rr=q.i;closeDlg();const me=s7Me(Y),P=s7Pl(Y.S,me);
+  startGame(Y.r.pz,{players:[{id:'me',name:P.name,c:P.c,type:null,me:true}],then:res=>{if(C.s7rr!==q.i)return;C.s7rr=0;s7Ans(Y,!!(res&&res.solved));show('ol7');$('#o7t').innerHTML='';C.s7n=0;if(C.Y)s7Draw(C.Y)}})}
+function s7Ans(Y,v){const q=Y.q,me=s7Me(Y);C.s7a=q.i;
+  if(C.host){const K=C.S7;if(K&&K.q&&K.q.i===q.i){K.ans[me]=v;if(K.qr)K.qr()}}else s7Out(q.i,v,q.s);
+  if(!$('#dlg').hidden&&document.querySelector('#box [data-sq]'))openDlg('<h3>골랐어요</h3><p class="mu">다른 사람이 고르기를 기다리는 중…</p><p class="mu o7cd" style="font-size:12.5px"></p>')}
+// 단계 결과 창(사람이 모두 같은 g를 보므로 같은 내용). 자리 번호는 다시 범위 검사
+function s7ResDlg(Y){
+  const r=Y.r,ok=i=>Number.isInteger(i)&&i>=0&&i<OL_MAX,M=i=>ok(i)?mono(s7Pl(Y.S,i),1):'',N=i=>ok(i)?esc(s7Nm(Y.S,i)):'?',me=s7Me(Y);
+  if(Y.ph==='am'&&r.jp){const j=r.jp,ps=Array.isArray(j.p)?j.p.filter(ok):[];
+    openDlg(`<div class="kick">MORNING · RESULT</div><h3>${j.ok?'금고가 열렸습니다':'금고가 안 열렸습니다'}</h3><div class="mu">넣은 사람 ${ps.length}명 / 필요 ${j.need}명</div><div class="sv-ms">${ps.map(M).join('')||'<span class="mu">없음</span>'}</div>
+<div class="sv-big${j.ok?'':' sm'}">${j.ok?`넣은 사람 +${j.each+1} · 안 넣은 사람 +${j.each}`:'넣은 칩은 사라졌습니다'}</div>${j.idol?`<div class="sv-idol">${s7Mine(Y)?'금고에서 <b>숨은 방패</b>가 나왔습니다. <b>당신이</b> 받았습니다. 다른 사람은 모릅니다.':'넣은 사람 가운데 누군가 <b>숨은 방패</b>를 받았습니다.'}</div>`:''}`)}
+  else if(Y.ph==='day'&&Array.isArray(r.o)){const o=r.o.filter(ok);
+    openDlg(`<div class="kick">MAIN GAME · RESULT</div><h3>${r.g?esc(s7T(r.g)):'추첨'} 결과</h3><div class="rows">${o.map((i,k)=>`<div class="row">${k+1}. ${M(i)}<span class="n">${N(i)}${k===0?' 🛡':''}</span><b class="sv-g">${(r.gn||[])[k]?'+'+r.gn[k]+'칩':''}</b></div>`).join('')}</div>
+<div class="mu" style="font-size:12.5px">1등은 오늘 밤 방패를 받습니다. 꼴찌는 오늘 밤 지목합니다.</div>`)}
+  else if(Y.ph==='vote'&&r.cn){const t=(Array.isArray(r.rk)?r.rk:[]).filter(ok);
+    openDlg(`<div class="kick">EVENING · COUNT</div><h3>저녁 투표 개표</h3><div class="sv-vt">${t.map((i,k)=>{const c=(r.cn||{})[i]|0,g=(r.gh||{})[i]|0;return`<div class="sv-vr${k<2?(i===me?' sv-mec':' sv-c'):''}">${M(i)}<span class="n">${N(i)}</span><span class="sv-pips">${'<i></i>'.repeat(Math.min(8,c))}${'<i class="g"></i>'.repeat(Math.min(2,g))}</span><b>${c+g}</b></div>`}).join('')}</div>
+<div class="sv-cur mu">${t.slice(0,2).includes(me)?'<b class="sv-red">당신의 이름이 후보권에 올랐습니다</b>':`후보권 <b>${t.slice(0,2).map(N).join(' · ')}</b>`}</div>`)}
+  else if(Y.ph==='nom'&&ok(r.t))openDlg(`<div class="kick">NIGHT · NOMINATE</div><h3>${N(r.n)} → ${N(r.t)}</h3><div class="sv-ms">${M(r.n)}<span class="mu">지목</span>${M(r.t)}</div>${ok(r.iu)?`<div class="sv-idol">${N(r.iu)} 님이 숨은 방패로 지목을 피했습니다.</div>`:''}`);
+  else if(Y.ph==='cliff'&&ok(r.t)){if(Y.px&&Y.px.P.some(s=>s.u===U))return;openDlg(`<div class="kick">CLIFF · 1:1</div><h3>${N(r.n)} vs ${N(r.t)}</h3><div class="sv-ms">${M(r.n)}<span class="mu">vs</span>${M(r.t)}</div><p class="mu">${r.g?`「${esc(s7T(r.g))}」 · `:''}이긴 사람만 의자에 남습니다.</p>`)}
+  else if(Y.ph==='night'&&ok(r.lo)&&ok(r.w)){const P=s7Pl(Y.S,r.lo),bt=r.bt&&r.bt[me];openDlg(`<div class="kick">ELIMINATED</div><div class="elav" style="--c:${P.c}">${face(P)}</div>
+<h3 class="serif">${r.lo===me?'당신의 의자가 치워졌습니다':esc(P.name)+' 탈락'}</h3><div class="sub">${esc(jo(s7Nm(Y.S,r.w),'이','가'))} 벼랑 끝 승부${r.g?` 「${esc(s7T(r.g))}」`:''}에서 이겼습니다 · 남은 의자 ${r.al|0}개</div>
+${ok(r.gh)?`<div class="sv-ghost">빈 의자 표 → ${M(r.gh)}<b>${N(r.gh)}</b></div>`:''}${bt!=null?`<div class="sv-idol">라운지 베팅 ${bt?`맞힘 · 칩 +${SV_BET}`:`틀림 · 칩 −${SV_BET}`}</div>`:''}
+<div class="mu sv-potl">치워진 의자의 칩 ${r.ch|0}개가 우승 상금에 쌓입니다.<br>지금 상금 칩 ${r.pot|0}개${r.lo===me?'<br>남은 판은 구경할 수 있어요.':''}</div>`,'el')}
+  else if(Y.ph==='gh'&&ok(r.gh))openDlg(`<div class="kick">EMPTY CHAIR</div><h3>${N(r.lo)} 님의 빈 의자 표</h3><div class="sv-ghost">빈 의자 표 → ${M(r.gh)}<b>${N(r.gh)}</b></div>`);
+  else if(Y.ph==='rr'&&ok(r.lo)&&typeof r.ok==='boolean')openDlg(`<div class="kick">${r.ok?'CLEAR':'FAILED'}</div><h3>${N(r.lo)} 님 재도전 ${r.ok?'성공':'실패'}</h3><p class="mu">${r.ok?'다음 날 아침, 의자가 다시 놓입니다. 남긴 빈 의자 표는 거둬들입니다.':'의자는 돌아오지 않습니다.'}</p>`);
+  else if(Y.ph==='split'&&Number.isInteger(r.y))openDlg(`<div class="kick">SPLIT · RESULT</div><h3>${r.y===3?'셋이 나눠 앉았습니다':'서바이벌은 계속됩니다'}</h3><div class="sv-big${r.y===3?'':' sm'}">찬성 ${r.y} · 반대 ${3-r.y}</div>`);
+  else if(Y.ph==='final'&&ok(r.a)&&ok(r.b)){const g=Array.isArray(r.g)?r.g:[],w=Array.isArray(r.w)?r.w:[],jv=r.jv||{},by=r.by&&typeof r.by==='object'?Object.entries(r.by).filter(([x,t])=>ok(+x)&&ok(t)):[],sc=Array.isArray(r.sc)?r.sc:[0,0];
+    if(!r.jy&&!g.length&&!ok(r.ch))return;
+    openDlg(`<div class="kick">FINAL${ok(r.ch)?'':g.length?` · ${g.length}판`:' · JURY'}</div><h3>${ok(r.ch)?`${N(r.ch)} 님 우승`:g.length?`${N(r.a)} ${sc[0]|0} : ${sc[1]|0} ${N(r.b)}`:'배심원 표'}</h3>
+<div class="sv-jury"><div class="sv-js${r.fav===r.a?' on':''}">${M(r.a)}<b>${N(r.a)}</b><div class="sv-jm">${by.filter(([,t])=>t===r.a).map(([x])=>M(+x)).join('')}</div><em>${jv.a|0}</em></div><div class="sv-js${r.fav===r.b?' on':''}">${M(r.b)}<b>${N(r.b)}</b><div class="sv-jm">${by.filter(([,t])=>t===r.b).map(([x])=>M(+x)).join('')}</div><em>${jv.b|0}</em></div></div>
+${g.length?`<div class="rows">${g.map((x,k)=>`<div class="row">${k+1}판<span class="n">${x?esc(s7T(x)):'동전'}</span><b class="sv-g">${ok(w[k])?N(w[k]):'비김'}</b></div>`).join('')}</div>`:`<div class="sv-cur mu">${ok(r.fav)?`<b>${N(r.fav)}</b> 님이 첫 판 보드를 고르고, 끝까지 비기면 우승합니다.`:''}</div>`}`)}
+  else closeDlg();
+}
+function s7End(Y){
+  const key='e'+Y.rk.join();if(C.ended===key)return;C.ended=key;
+  closeDlg();hideCard();clearTimers();phase='idle';$('#rvrow').hidden=true;
+  const me=s7Me(Y),pos=Y.rk.indexOf(me)+1,win=Y.co?pos>=1&&pos<=3:pos===1,top1=Y.rk[0];
+  $('#rk').innerHTML=win?`<div class="cone"></div><div class="bc">${CHAIR}</div><div class="kick">${Y.co?'JOINT WINNERS':'WINNER'}</div><div class="w serif" style="margin-top:6px">LAST SEAT</div><div class="mu" style="margin-top:8px">${Y.co?'셋이 의자를 나눠 앉았습니다. 공동 우승입니다.':'일곱 밤을 버틴 단 한 사람, 당신입니다.'} 우승 상금 칩 ${Y.ps.reduce((a,p)=>a+(p[1]?0:p[0]),0)}개.</div>`:
+    `<div class="kick">GAME OVER</div>${pos?`<div class="r serif">${pos}위</div>`:''}<div class="mu">${Y.co?'셋이 나눠 앉았습니다.':esc(jo(s7Nm(Y.S,top1),'이','가'))+' 마지막 의자에 앉았습니다.'}</div>`;
+  const top=Y.co?3:1;
+  $('#final').innerHTML=Y.rk.map((i,k)=>{const P=s7Pl(Y.S,i),p=Y.ps[i];return`<div class="row">${k+1}. ${mono(P)}<span class="n">${esc(P.name)}</span><b${k<top?' style="color:var(--gold2)"':''}>${k<top?(Y.co?'공동 우승':'우승'):k===1&&!Y.co?'준우승':p[2]+'일째 탈락'}</b></div>`}).join('');
+  $('#mystats').innerHTML=me>=0?`<div><b>${Y.ps[me][1]?'끝까지':pos===2&&!Y.co?'결승':Y.ps[me][2]+'일'}</b><span>버틴 날</span></div><div><b>${Y.ps[me][0]}</b><span>남은 칩</span></div><div><b>${Y.ps[me][4]}</b><span>메인 1등</span></div>`:'<div class="mu">구경했어요</div>';
+  const a=$('#again');a.textContent=C.host?'한 판 더':'방장을 기다리는 중';a.disabled=!C.host;
+  show('result');
+}
+
 // 단추: 판·결과 화면 단추는 온라인 중이면 먼저 가로챈다(오프라인 처리로 안 넘어가게)
 document.addEventListener('click',e=>{
-  if(!C)return;const t=e.target.closest(C.px?'#pquit,#home,#again':'#ann,#sit,#nxt,#quit,#home,#again,#spskip');if(!t)return;
+  if(!C)return;const t=e.target.closest(C.px?'#pquit,#home,#again':C.sv7?'#o7q,#pquit,#home,#again,[data-sq]':'#ann,#sit,#nxt,#quit,#home,#again,#spskip');if(!t)return;
   e.stopPropagation();
   if(t.id==='ann')vAnn();else if(t.id==='sit')vSit();
   else if(t.id==='spskip'){if(C.watch)my({r:0,a:7,d:true})}
-  else if(t.id==='again'){if(C.px){if(C.host)pxAgain()}else if(C.host&&C.H&&C.H.ph==='end')again()}
-  else if(t.id==='home'||(t.id==='quit'||t.id==='pquit')&&confirm(C.host?'방을 닫고 로비로 갈까요? 모두의 게임이 끝나요.':'방에서 나갈까요? 내 자리는 봇이 맡아요.'))leave();
+  else if(t.dataset.sq!=null)s7Click(t.dataset.sq);
+  else if(t.id==='pquit'&&C.sv7&&!C.px){if(C.s7rr&&confirm('재도전을 포기할까요?')){const Y=C.Y;C.s7rr=0;stopGame();if(Y&&Y.q)s7Ans(Y,false);show('ol7');$('#o7t').innerHTML='';C.s7n=0;if(C.Y)s7Draw(C.Y)}}
+  else if(t.id==='again'){if(C.px){if(C.host)pxAgain()}else if(C.sv7){if(C.host&&C.Y&&C.Y.ph==='end')hw({st:'wait',g:JSON.stringify({pg:'sv7'}),n:Math.max(1,Math.min(OL_MAX,Object.keys(C.PD).length))})}else if(C.host&&C.H&&C.H.ph==='end')again()}
+  // 결과 화면 「로비로」도 방장은 확인(다른 사람이 있을 때, 12-18 점검: 확인 없이 방을 닫았음)
+  else if(t.id==='home'){if(!C.host||Object.keys(C.PD).length<2||confirm('방을 닫고 로비로 갈까요? 들어온 사람도 모두 나가요.'))leave()}
+  else if((t.id==='quit'||t.id==='pquit'||t.id==='o7q')&&confirm(C.host?'방을 닫고 로비로 갈까요? 모두의 게임이 끝나요.':'방에서 나갈까요? 내 자리는 봇이 맡아요.'))leave();
 },true);
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-ol],[data-kick],[data-pg],[data-md],[data-ct],#olQuit,#olCopy,#olCopyC,#olHide,#olGo,#olPub,#olLk,#olWa');if(!t)return;
+  const t=e.target.closest('[data-ol],[data-kick],[data-pg],[data-md],[data-ct],[data-sn],#olQuit,#olCopy,#olCopyC,#olHide,#olGo,#olPub,#olLk,#olWa');if(!t)return;
   // 방 만들기는 목록에 보이는 방으로(방장이 대기실에서 숨길 수 있음)
   if(t.dataset.ol==='make')run(()=>make(true));
   else if(t.dataset.ol==='list')run(list);
   else if(t.dataset.ol==='pg'){LP+=+t.dataset.d;drawList()}
   else if(t.dataset.ol==='join'){const c=t.dataset.code;if(olOkCode(c))run(()=>join(c))}
   else if(t.id==='olPub'){if(C&&C.host&&C.room&&C.room.st==='wait')hw({pub:!C.room.pub})}
-  else if(t.dataset.pg){const pg=t.dataset.pg;if(C&&C.host&&C.room&&C.room.st==='wait'&&(pg==='chair'||OL_PX.includes(pg)))hw({g:pg==='chair'?'':JSON.stringify({pg})})}
+  else if(t.dataset.pg){const pg=t.dataset.pg;if(C&&C.host&&C.room&&C.room.st==='wait'&&(pg==='chair'||pg==='sv7'||OL_PX.includes(pg)))hw({g:pg==='chair'?'':JSON.stringify({pg})})}
   // 단독 게임: 지금 펼친 분류에서 고를 수 있는 첫 게임을 바로 고름(방 문서는 늘 게임 하나 — 모드만 따로 두지 않음)
-  else if(t.dataset.md){if(C&&C.host&&C.room&&C.room.st==='wait'){const bs=[...document.querySelectorAll('#room .olls [data-pg]')].filter(b=>!b.disabled),b=bs.find(b=>pxCt(b.dataset.pg)===(C.ct||'main'))||bs[0];if(b&&olPg(C.room.g)==='chair')hw({g:JSON.stringify({pg:b.dataset.pg})})}}
+  else if(t.dataset.md){if(C&&C.host&&C.room&&C.room.st==='wait'){const bs=[...document.querySelectorAll('#room .olls [data-pg]')].filter(b=>!b.disabled),b=bs.find(b=>pxCt(b.dataset.pg)===(C.ct||'main'))||bs[0];if(b&&!OL_PX.includes(olPg(C.room.g)))hw({g:JSON.stringify({pg:b.dataset.pg})})}}
   else if(t.dataset.ct){if(C){C.ct=t.dataset.ct;roomView()}}
+  // 자리 −/+: 대기실 g에 {pg,s}(규칙은 g 길이만 봄). 게임을 바꾸면 s는 지워짐(위 data-pg는 {pg}만)
+  else if(t.dataset.sn){if(C&&C.host&&C.room&&C.room.st==='wait'){const pg=olPg(C.room.g),L=Object.keys(C.PD).length,rg=pxRg(pg);if(!OL_PX.includes(pg)||pxRc(pg))return;
+    const N=pxN(pg,L,olGs(C.room.g)),s=Math.min(rg[1],Math.max(rg[0],L,N+(+t.dataset.sn)));if(s!==N)hw({g:JSON.stringify({pg,s})})}}
   else if(t.dataset.kick){const id=t.dataset.kick,p=C&&C.PD[id];if(p&&confirm(`${p.nm}님을 내보낼까요? 이 방에는 다시 들어올 수 없어요.`))kick(id)}
   else if(t.id==='olLk'){if(C&&C.host&&C.room&&C.room.st==='wait'){if(C.room.lk){C.pw=null;hw({lk:false})}else pwDlg(null)}}
   else if(t.id==='olWa'){if(C&&C.host){C.wa=C.wa===false;roomView()}}
@@ -795,8 +1195,10 @@ document.addEventListener('click',e=>{
   else if(t.id==='olQuit'){if(C&&(!C.host||Object.keys(C.PD).length<2||confirm('방을 닫을까요? 들어온 사람도 모두 나가요.')))leave()}
   else if(t.id==='olHide'&&C){try{localStorage.setItem('ls_olhide',olHid()?'0':'1')}catch(e){}roomView()}
   else if(t.id==='olCopyC'&&C){const c=C.code;Promise.resolve(navigator.clipboard&&navigator.clipboard.writeText(c)).then(()=>{$('#olUrl').textContent='방 코드를 복사했어요'},()=>{$('#olUrl').textContent=olHid()?'복사하지 못했어요':c})}
-  else if(t.id==='olCopy'&&C){const u=location.origin+location.pathname+'?'+(FAKE?'olfake&':FB?'fb&':'')+'room='+C.code;
-    Promise.resolve(navigator.clipboard&&navigator.clipboard.writeText(u)).then(()=>{$('#olUrl').textContent='링크를 복사했어요. 친구에게 보내 주세요'},()=>{$('#olUrl').textContent=u})}
+  else if(t.id==='olCopy'&&C){const u=location.origin+location.pathname+'?'+(FAKE?'olfake&':FB?'fb&':'')+'room='+C.code,
+    copy=()=>Promise.resolve(navigator.clipboard&&navigator.clipboard.writeText(u)).then(()=>{$('#olUrl').textContent='링크를 복사했어요. 친구에게 보내 주세요'},()=>{$('#olUrl').textContent=u});
+    // 폰: 공유 창(카톡 등)으로 바로 보내기. 닫으면(AbortError) 그대로, 안 되면 복사
+    if(SHARE)navigator.share({title:'라스트 시트',text:'라스트 시트 방에 들어와요',url:u}).then(()=>{$('#olUrl').textContent='링크를 보냈어요'},e=>{if(!e||e.name!=='AbortError')copy()});else copy()}
 });
 document.addEventListener('submit',e=>{
   const pf=e.target.closest('.olpw');

@@ -97,6 +97,9 @@ LS.register({
     ['.duel9-c[data-v="1"]','이번엔 「1」을 골라 보세요. 이미 쓴 9는 꺼졌어요.'],
     ['#pbar .btn','「1 내기」를 누르세요.']],
     end:'9판 동안 상금 합이 큰 쪽이 이겨요. 상대가 이미 쓴 카드는 위 줄에 표시돼요.'},
+  ref:`<h4>한 판 결과</h4><table><tr><td>내 카드가 큼</td><td>상금(+이월)이 내 점수</td></tr><tr><td>같은 수</td><td>상금이 다음 판에 더해져요(마지막 판이면 사라져요)</td></tr></table>
+<p class="mu">카드 1~${D9_N} 한 벌씩, 상금 1~${D9_N} 한 장씩(합 ${D9_N*(D9_N+1)/2}). 끝나면 상금 합이 큰 쪽, 같으면 이긴 판이 많은 쪽이에요.</p>
+<h4>판 위 표시</h4><table><tr><td>기록 칸 큰 숫자</td><td>그 판 상금</td></tr><tr><td>작은 a:b</td><td>내 카드 : 상대 카드</td></tr><tr><td>칸 색</td><td>초록 내가 땀 · 빨강 상대가 땀 · 금색 비김</td></tr><tr><td>줄 그은 숫자</td><td>상대가 이미 쓴 카드</td></tr></table>`,
   rules:`<ol><li>둘 다 1~9 숫자 카드를 한 벌씩 가져요. 상금 카드 1~9도 섞어서 한 장씩 펼쳐요.</li>
 <li>매 판 몰래 카드 한 장을 내요. <b>큰 수</b>를 낸 사람이 상금 점수를 가져가요. 낸 카드는 다시 못 써요.</li>
 <li>같은 수면 아무도 못 가져가고 상금은 <b>다음 판에 더해져요</b>(마지막 판이면 사라져요).</li>
@@ -145,6 +148,8 @@ LS.register({
 @media (max-width:359px){.duel9-fan{grid-template-columns:repeat(9,26px);gap:4px}}`,
   async play(ctx){
     const S=d9New(await ctx.rs('s'),ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
+    // 참고표 창: 아직 안 가져간 상금(지금 판 포함). 1~9 중 지난 상금을 뺀 것이라 순서 없이 숫자만 보여 준다
+    ctx.live(()=>{const r=S.prizes.slice(S.round).sort((a,b)=>a-b);return r.length?`<h4>남은 상금 (지금 판 포함)</h4><p>${r.join(' · ')} → 합 ${r.reduce((a,b)=>a+b,0)}${S.carry?` + 이월 ${S.carry}`:''}</p>`:''});
     ctx.body.innerHTML=`<div class="duel9-sc"></div><div class="duel9-mid"><div class="duel9-pz"></div><div class="duel9-hs"></div></div><div class="duel9-op"><span>${esc(oi.name)}<small></small></span><div class="duel9-oc"></div></div>`;
     ctx.body.appendChild(ctx.talk);
     const hand=document.createElement('div');hand.className='duel9-hand';ctx.body.appendChild(hand);

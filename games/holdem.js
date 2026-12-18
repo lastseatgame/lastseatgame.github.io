@@ -160,6 +160,13 @@ LS.register({
   sim(R,players){const S=hdSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:hdOrder(S),score}},
   desc:'간단한 텍사스 홀덤. 레이즈는 정해진 만큼만, 여덟 판 뒤 칩이 많은 순.',
   goal:"좋은 패와 배짱으로 칩 모으기",core:["내 카드 2장 + 가운데 공용 카드 5장 중 좋은 5장으로 겨뤄요.","차례마다 폴드(포기)·콜(따라 내기)·레이즈(올리기) 중 하나를 골라요.","끝까지 남은 사람 중 족보가 가장 높은 사람이 가운데 칩을 가져가요."],
+  // 족보·참고표 창(index.html이 띄움). 예시 5장은 hv로 족보를 확인함(12-18)
+  ref:`<h4>족보 (위가 높아요)</h4><table>${RANKS.map(([a,b],i)=>`<tr><td><b>${a}</b><br><span class="mu">${b}</span></td><td>${['9♠8♠7♠6♠5♠','7♠7♥7♦7♣ K♠','Q♠Q♥Q♦ 5♣5♠','A♥J♥8♥4♥2♥','10♠9♥8♦7♣6♠','8♠8♥8♦ K♣3♠','J♠J♥ 4♦4♣ A♠','10♠10♥ A♦7♣3♠','A♠J♥8♦6♣2♠'][i]}</td></tr>`).join('')}</table>
+<h4>같은 족보끼리</h4><ul><li>족보를 만든 숫자가 높은 쪽이 이겨요. A가 가장 높고 2가 가장 낮아요.</li>
+<li>투페어는 높은 페어 → 낮은 페어, 풀하우스는 3장 쪽 → 2장 쪽 순서로 봐요.</li>
+<li>그래도 같으면 남은 카드를 큰 것부터 하나씩 비교해요. 플러시·하이카드는 5장 모두 큰 것부터예요.</li>
+<li>5-4-3-2-A도 스트레이트예요(A를 1로 쳐서 가장 낮은 스트레이트). A♠K♠Q♠J♠10♠는 로열 플러시예요.</li>
+<li>무늬에는 높낮이가 없어요. 7장 중 가장 좋은 5장만 세고, 5장이 똑같으면 칩을 나눠요.</li></ul>`,refT:'족보',
   rules:`<ol><li>모두 칩 ${HD_START}개. 각자 카드 2장을 받고, 가운데 공용 카드 5장이 차례로 열려요(3장 → 1장 → 1장).</li>
 <li>판마다 두 사람이 <b>블라인드</b> 1칩·2칩을 먼저 내요. 시작 자리(D)는 판마다 옆으로 옮겨요.</li>
 <li>내 차례: <b>폴드</b>(포기) · <b>콜/체크</b>(같은 만큼 내기) · <b>레이즈</b>(올리기). 레이즈는 앞 두 바퀴 2칩, 뒤 두 바퀴 4칩씩, 한 바퀴에 3번까지.</li>
@@ -262,12 +269,13 @@ LS.register({
       show=null;wins=[];turn=null;seen.clear();const k=S.hand+1;let n=0;
       hdStart(S,await ctx.hs('dl'+k));
       for(const[j,p]of S.P.entries())if(p.inh){const v=await ctx.act(null,'h'+k+'p'+j,()=>p.hole,{hide:true,see:p.id,ok:v=>cOk(v,2)});if(v)p.hole=v}
-      ctx.pill(`${k}/${HD_HANDS} 판`);draw();
+      const away=()=>ctx.away(S.P.some(q=>q.me&&(!q.inh||q.fold))); // 내가 폴드·빠진 동안은 봇 차례를 빠르게(12-18 '폴드 뒤 33초')
+      ctx.pill(`${k}/${HD_HANDS} 판`);draw();away();
       await line(null,`${k}번째 판입니다.`);
       for(;;){
         let i;
         while((i=hdActor(S))>=0){
-          const p=S.P[i],o=hdOpts(S,p);turn=p;draw();
+          const p=S.P[i],o=hdOpts(S,p);turn=p;draw();away();
           // 차례인 자리가 정함(남이 보낸 값은 지금 할 수 있는 것인지 검사)
           const a=await ctx.act(p.id,'a'+k+'n'+(n++),async()=>{
           if(p.me&&!ctx.auto){

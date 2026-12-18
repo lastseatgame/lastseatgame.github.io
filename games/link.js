@@ -186,7 +186,7 @@ LS.register({
     draw();say('점을 누른 채 끌어 같은 숫자 점까지 이으십시오.');
     ctx.card({kick:'PUZZLE 02',big:'선 잇기',sm:`${n}×${n} · ${K}쌍 · 제한 시간 3분`});
     await ctx.wait(1900);
-    const t0=Date.now(),left=()=>Math.max(0,Math.ceil(LK_T-(Date.now()-t0)/1000));
+    const t0=ctx.now(),left=()=>Math.max(0,Math.ceil(LK_T-(ctx.now()-t0)/1000));
     ctx.bar.innerHTML='<button class="btn ghost">지우기</button><button class="btn">힌트 1번</button>';
     const [bClr,bHint]=ctx.bar.querySelectorAll('button');
     bClr.onclick=()=>{if(fin)return;paths=paths.map(()=>[]);act=-1;check()};

@@ -84,12 +84,17 @@ async function useAcc(u){
 }
 // 처음 열었을 때 로그인 안 했으면 탭마다 한 번 가입 창을 먼저 띄운다(12-07 대표: 가입하는 줄 몰라 손님으로만 함).
 // 오프닝 연출이 끝난 뒤, 로비에서 다른 창이 없을 때만. 창이 닫히면 초대 링크 입장을 풀어 준다(로그인했으면 계정 기록을 다 읽은 뒤 useAcc가 푼다)
+// 12-18: 게임 설명 창(?play= 바로 하기)이 떠 있으면 닫힐 때까지 기다린다. 판·다른 창 때문에 못 띄우면 초대 입장은 먼저 풀고, 로비가 비면 그때 띄운다.
+// 로그인 없이 닫으면(손님으로) 3일 동안은 새 탭에서도 안 띄운다(ls_acg = 닫은 시각)
+const AC_REST=3*864e5;
 function ask(){
-  let seen=null;try{seen=sessionStorage.getItem('ls_ac');sessionStorage.setItem('ls_ac','1')}catch(e){}
-  if(seen||(typeof AUTO!=='undefined'&&AUTO))return gateOk();
-  const t=setInterval(()=>{if(!$('#op').hidden)return;clearInterval(t);
-    if(uid||$('#lobby').hidden||!$('#dlg').hidden)return gateOk();
-    open('up',1);const w=setInterval(()=>{if(!$('#dlg').hidden)return;clearInterval(w);const u=fa.currentUser;if(!u||u.isAnonymous)gateOk()},300)},300);
+  let seen=null,rest=false;try{seen=sessionStorage.getItem('ls_ac');sessionStorage.setItem('ls_ac','1');rest=Date.now()-(+localStorage.getItem('ls_acg')||0)<AC_REST}catch(e){}
+  if(seen||rest||(typeof AUTO!=='undefined'&&AUTO))return gateOk();
+  const go=()=>{const t=setInterval(()=>{if(!$('#op').hidden||!$('#intro').hidden)return;
+    if(uid){clearInterval(t);return gateOk()}
+    if($('#lobby').hidden||!$('#dlg').hidden)return gateOk();
+    clearInterval(t);open('up',1);const w=setInterval(()=>{if(!$('#dlg').hidden)return;clearInterval(w);const u=fa.currentUser;if(!u||u.isAnonymous){try{localStorage.setItem('ls_acg',String(Date.now()))}catch(e){}gateOk()}},300)},300)};
+  if(typeof PLAY!=='undefined'&&PLAY&&typeof GREADY!=='undefined')GREADY.then(()=>setTimeout(go,0));else go(); // 바로 하기: 게임 파일이 와서 설명 창이 열린 뒤부터 센다
 }
 function open(m,w){
   mode=m;
@@ -110,7 +115,7 @@ ${up?'<small>비밀번호는 잊으면 찾을 수 없어요. 구글 Firebase가 
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('#acBtn,#acAdm,[data-ac]');if(!t)return;const a=t.dataset.ac;
-  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261208m';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
+  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261218a';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
   if(t.id==='acBtn'){if(fa)open(uid?'me':'in');return}
   if(a==='in'||a==='up'||a==='del')return open(a);
   t.disabled=true;

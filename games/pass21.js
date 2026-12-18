@@ -166,6 +166,9 @@ LS.register({
   id:'pass21',title:'떠넘기기 21',cat:'cliff',players:2,range:[2,2],sim:p21Sim,
   desc:'뽑은 카드를 갖거나 상대에게 엎어서 떠넘겨 21에 가깝게. 떠넘기면 나도 한 장을 엎어 받아요.',
   goal:"21에 더 가깝게(3판 먼저)",core:["차례마다 카드를 몰래 보고 \"갖기\"나 \"떠넘기기\"를 골라요.","떠넘기면 상대는 모른 채 받고, 나도 한 장을 엎어 받아요(판에 1번).","둘 다 멈추면 공개해서 21에 가까운 쪽이 이겨요. 넘으면 져요."],
+  ref:`<h4>카드 구성</h4><p>1~${P21_V}가 ${P21_CP}장씩, 모두 ${P21_V*P21_CP}장. 판마다 새로 섞어요.</p>
+<h4>판 점수</h4><table><tr><td>합 21 이하</td><td>21에 가까운 쪽 승</td></tr><tr><td>한쪽만 21 넘음</td><td>넘은 쪽 패</td></tr><tr><td>둘 다 넘음</td><td>덜 넘은 쪽 승</td></tr><tr><td>같음</td><td>그 판 무승부</td></tr></table>
+<ul><li>떠넘기기는 판에 ${P21_PASS}번. 떠넘기면 나도 다음 카드를 엎어 받아요.</li><li>${P21_WIN}판을 먼저 이기면 승리(최대 ${P21_MAXH}판).</li></ul>`,
   rules:`<ol><li>카드는 1~8(다섯 벌). 판마다 각자 1장을 받고 시작해요. 내 카드는 나만 봐요.</li>
 <li>내 차례엔 카드를 한 장 몰래 보고 <b>갖기</b> 또는 <b>떠넘기기</b>. 떠넘긴 카드는 상대가 꼭 받아요.</li>
 <li>받은 카드는 엎어 둬서 <b>숫자를 몰라요</b>. 판이 끝나면 공개돼요.</li>
@@ -224,6 +227,11 @@ LS.register({
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s);
     let open=false,msg='';const seen=new Set(),busts=[0,0];
+    // 참고표 창: 이번 판 덱에서 숫자별 남은 장수. 내가 본 카드(내 패·내가 떠넘긴 카드·지금 내가 뽑은 카드)만 뺀다. 공개 뒤엔 모든 카드
+    ctx.live(()=>{const H=S.H;if(!H)return'';const c=Array(P21_V+1).fill(P21_CP),hm=H.h[mi],ho=H.h[oi];
+      for(const v of open?H.h.flatMap(x=>[...x.own,...x.got,...x.blind]):[...hm.own,...ho.got,...(H.turn===mi&&H.draw!=null?[H.draw]:[])])if(v>0)c[v]--;
+      return`<h4>이번 판 남은 카드</h4><table><tr><th>숫자</th><th>남음</th><th>숫자</th><th>남음</th></tr>${[1,2,3,4].map(v=>`<tr><td>${v}</td><td>${c[v]}장</td><td>${v+4}</td><td>${c[v+4]}장</td></tr>`).join('')}</table>
+        <p class="mu">${open?'판이 끝나 모든 카드를 뺐어요.':'내 패·내가 떠넘긴 카드·지금 뽑은 카드만 뺐어요. 상대 패와 엎어 받은 카드는 몰라서 남은 쪽에 들어 있어요.'}</p>`});
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
     const pick=a=>a[Math.floor(ctx.R()*a.length)];
     // 처음 그리는 카드에만 나타나는 움직임(매번 다시 그려도 깜빡이지 않게)

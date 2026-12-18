@@ -274,8 +274,9 @@ footer{text-align:center;font-size:11px;color:#55534d;margin-top:22px}
 #cat .gp>.gi{display:block;width:30px;height:30px;color:var(--gold)}
 #cat .gp>b{display:block;margin-top:6px;font-size:14.5px;line-height:1.3;color:var(--tx)}
 #cat .gp .d{display:block;margin-top:3px;font-size:12px;line-height:1.45}#cat .gp .gr{margin-top:4px;color:var(--gold)}
-#cat .nw{display:table;margin:7px 0 0}
-#cat .gq{position:absolute;top:5px;right:5px;width:38px;height:38px;min-height:0;padding:0;margin:0;border-radius:50%}
+#cat .nw{display:table;margin:7px 0 0;font-size:11px}
+#cat .gq{position:absolute;top:3px;right:3px;width:42px;height:42px;min-height:0;padding:0;margin:0;border-radius:50%}
+#cat .gp{clip-path:polygon(0 0,calc(100% - 47px) 0,calc(100% - 47px) 47px,100% 47px,100% 100%,0 100%)} /* 12-18: 타일 누르는 곳에서 ? 자리를 잘라내 두 단추가 겹치지 않게(잘린 곳은 눌림도 안 받음) */
 #lineup{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #lineup .who{flex-direction:column;gap:3px;padding:9px 2px 8px;text-align:center}
 #lineup .who .mono{width:38px;height:38px;font-size:16px}#lineup .who b{font-size:13px;line-height:1.2}#lineup .who small{font-size:11px;color:var(--gold);line-height:1.2}
@@ -329,9 +330,14 @@ main{position:relative;z-index:2}
 .btn.cta{position:relative;overflow:hidden;font-size:16.5px;min-height:54px}
 .btn.cta::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:sheen 3.6s 1.2s infinite}
 @keyframes sheen{0%{left:-40%}35%,100%{left:130%}}
-.ib{border-radius:6px;width:40px;height:40px;background:rgba(255,255,255,.02)}
+.ib{border-radius:6px;width:40px;height:40px;background:rgba(255,255,255,.02);flex:none}/* 12-18 위 막대에 「빠르게」·「족보」가 붙어 320폭에서 ←·?가 38px로 눌렸음 */
 .top{padding-bottom:10px;border-bottom:1px solid rgba(203,165,94,.12);margin-bottom:10px}
 .top .ttl{font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-weight:900;font-size:16px;letter-spacing:.02em;color:var(--gold2)}
+/* 12-18 판 위 「빠르게」·「족보/참고」(글자 단추), 참고 창 표, 인원 고르기 */
+#play .top .ttl{min-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#play .top .pill{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}/* 12-18 320폭 결승에서 긴 상태 글(「12수 · 맥스 차례」)이 게임 이름을 40px로 눌렀음 → 이름은 48px 남기고 상태 글을 …로 */
+.ib.tx{width:auto;padding:0 9px;font-size:13px;font-weight:800;white-space:nowrap;flex:none}.ib.tx[aria-pressed="true"]{background:var(--gold2);border-color:var(--gold2);color:#141014}
+.box.ref table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 10px}.box.ref th,.box.ref td{border-bottom:1px solid rgba(255,255,255,.08);padding:5px 4px;text-align:left;vertical-align:top}.box.ref th{color:var(--gold2);font-weight:800}.box.ref h4{margin:12px 0 4px;font-size:14px;color:var(--gold2)}.box.ref p{font-size:13px;line-height:1.55;margin:6px 0}.box.ref .rflive{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}.box.ref>.btn:last-child{margin-top:12px}
+.pn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pn .btn{flex:1 1 64px;width:auto;min-width:64px}
 .pill{border-radius:4px;background:rgba(0,0,0,.35);font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .mono{background:radial-gradient(circle at 50% 30%,#22222a,#0b0b0f 75%);box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 12px -5px var(--c)}
 .tabs{gap:5px}.tab{border-radius:5px;background:rgba(255,255,255,.015)}
@@ -380,7 +386,7 @@ main{position:relative;z-index:2}
 @keyframes myturn{50%{box-shadow:0 0 18px -6px rgba(241,219,166,.7)}}
 @media (max-width:359px){.turn .tc .mono{width:19px;height:19px;font-size:9.5px}.turn .tc{gap:2px}}
 /* 화면 가운데 큰 알림(공개!·승리·탈락) */
-.flash{position:fixed;left:0;right:0;top:38%;z-index:45;text-align:center;pointer-events:none;animation:flash 1.5s forwards}
+.flash{position:fixed;left:0;right:0;top:12%;z-index:45;text-align:center;pointer-events:none;animation:flash 1.5s forwards}
 .flash b{display:inline-block;padding:10px 26px;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-size:30px;font-weight:900;letter-spacing:.06em;color:var(--gold2);background:linear-gradient(90deg,transparent,rgba(0,0,0,.85) 18%,rgba(0,0,0,.85) 82%,transparent);border-top:1px solid rgba(203,165,94,.4);border-bottom:1px solid rgba(203,165,94,.4);text-shadow:0 0 24px rgba(214,170,92,.5)}
 .flash.bad b{color:#ffd9dd;border-color:rgba(210,43,63,.6);text-shadow:0 0 24px rgba(210,43,63,.7)}
 .flash.good b{color:#d9f5e5;border-color:rgba(91,191,138,.55)}
@@ -415,6 +421,10 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 .bar:empty{display:none}
 /* 누를 곳은 40px 이상 */
 .skipb{min-height:40px;padding:0 14px}
+/* 12-18: 판 화면 위 막대(←·?)는 아래로 넘겨도 화면 위에 붙어 있게(처음 하는 게임 안내 줄로 길어져도). 맨 위에선 그대로, 넘겼을 때만(body.scd) 바탕을 깐다 */
+#play>.top,#game>.top{position:sticky;top:0;z-index:6;padding-top:max(8px,env(safe-area-inset-top));margin-top:calc(-1*max(8px,env(safe-area-inset-top)))}
+.scd #play>.top,.scd #game>.top{background:var(--bg);box-shadow:-14px 0 0 var(--bg),14px 0 0 var(--bg),0 6px 12px -6px rgba(0,0,0,.6)}/* 12-18 바탕이 94%라 아래 글씨가 비쳤음 → 불투명 + 양옆 여백 14px도 덮음 */
+.itop .skipb{margin-left:auto}#iX{flex:none;margin-left:8px;font-size:16px;color:var(--mu)}
 /* 세로가 짧은 폰(320×640·375×667)에서 마지막 의자 아래 단추 줄이 의자 둘째 줄을 덮었음 → 원탁을 조금 납작하게, 좌석 얼굴 40→34px(좌석끼리 안 겹치는 선), 위 여백 14→8px */
 @media (max-height:700px) and (max-width:699px){main{padding-top:8px}.table{aspect-ratio:1.35}.seat .av{width:34px;height:34px;font-size:14px}.seat .nm{font-size:11px;margin-top:1px}.seat .cp{font-size:12px}}
 @media (max-height:700px) and (max-width:359px){.table{aspect-ratio:1.28}}
@@ -433,16 +443,18 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 .note{display:flex;align-items:stretch;margin:12px 0 0;border:1px solid rgba(224,193,128,.3);border-radius:6px;background:rgba(224,193,128,.06)}
 .note button{background:none;border:0;color:var(--tx);font:inherit;cursor:pointer;min-height:40px}
 .note .nt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 4px 6px 10px;font-size:12.5px;text-align:left}
-.note .nk{flex:none;font-size:10.5px;font-weight:800;color:var(--gold);border:1px solid rgba(224,193,128,.45);border-radius:20px;padding:2px 7px}
+.note .nk{flex:none;font-size:11px;font-weight:800;color:var(--gold);border:1px solid rgba(224,193,128,.45);border-radius:20px;padding:2px 7px}
 .note .nx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .note .ncl{flex:none;width:40px;color:var(--mu);font-size:14px}
 .nl{margin:0 0 14px;padding-left:18px;font-size:13.5px;line-height:1.6}.nl li{margin-bottom:4px}
 /* 1280×800처럼 넓고 세로 860 이하인 화면에서도 아래 단추 줄이 의자를 조금 덮었음 → 위 여백 28→14px, 원탁 높이 조금 줄임(좌석끼리 안 겹치는 선) */
 @media (min-width:700px) and (max-height:860px){main{padding-top:14px}.table{aspect-ratio:1.85}}
 /* 큰 알림 글이 길어도 화면 폭 안에서 줄바꿈 */
-.flash b{max-width:calc(100vw - 16px)}
+.flash b{max-width:calc(100vw - 16px)} /* 12-18: 큰 알림을 가운데(38%)→위 막대 바로 아래(12%)로. 첫 화면 기준 알림에 가려지는 단추 140→14개(46게임×3크기, flashpos.js) */
 /* 결과 화면의 '로비로·다시 하기'가 순위가 길면 화면 아래로 밀렸음 → 게임 화면 아래 단추 줄(.bar)처럼 화면 아래에 붙임 */
-#result .two{position:sticky;bottom:0;z-index:5;margin:16px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+#result .two:not(#rvrow){position:sticky;bottom:0;z-index:5;margin:16px -14px 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+/* 판 기록 보기 줄은 아래 단추 줄(높이 66px) 바로 위에 함께 붙는다 — 맨 위에서 볼 때 단추 줄 뒤에 깔리지 않게(12-18 화면 측정) */
+#result #rvrow{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));z-index:5;margin:16px -14px 0;padding:10px 14px 0}#rvrow:not([hidden])+.two{margin-top:0;background:rgba(6,6,9,.95)}
 /* 아래 단추 줄 바탕이 단추 위쪽에선 아직 옅어서 테두리만 있는 단추(로비로·선언하기) 뒤로 글이 비쳤음 → 단추가 시작하는 곳부터 진하게 */
 .bar,#result .two{background:linear-gradient(rgba(6,6,9,0),rgba(6,6,9,.95) 10px)}
 /* 11px 미만 글씨를 11px로(얼굴 동그라미 한 글자·딜러 표·작은 꼬리표) */
@@ -507,6 +519,8 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
     <button class="ib" id="pquit" aria-label="나가기">←</button>
     <div class="ttl" id="ptitle"></div>
     <span class="pill" id="ppill"></span>
+    <button class="ib tx" id="pfast" type="button" aria-pressed="false" hidden>빠르게</button>
+    <button class="ib tx" id="pref" type="button" hidden></button>
     <button class="ib" id="prules" aria-label="규칙">?</button>
   </div>
   <div class="goal" id="pgoal"></div>
@@ -531,7 +545,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 
 <div class="ov intro" id="intro" hidden role="dialog" aria-modal="true" aria-label="게임 규칙 소개">
   <div class="cone"></div>
-  <div class="itop"><span class="kick" id="iKick"></span><button class="skipb" id="iSkip">건너뛰기</button></div>
+  <div class="itop"><span class="kick" id="iKick"></span><button class="skipb" id="iSkip">건너뛰기</button><button class="ib" id="iX" type="button" aria-label="닫고 게임 목록으로">✕</button></div>
   <div class="istage" id="iStage"></div>
   <div class="isub"><div class="dealer"><span class="dm">◆</span>딜러</div><p class="cap" id="iCap" aria-hidden="true"></p><div class="memo" id="iMemo"></div><span class="sr" id="iSr" aria-live="polite"></span></div>
   <div class="dots" id="iDots"></div>
@@ -550,7 +564,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261208j"></script>
+<script src="survival.js?v=20261218a"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -772,12 +786,28 @@ const later=(f,ms)=>timers.push(setTimeout(f,ms));
 const clearTimers=()=>{timers.forEach(clearTimeout);timers=[]};
 const mono=(p,s)=>`<span class="mono${s?' s':''}" style="--c:${p.c}">${face(p)}</span>`;
 
-function show(id){for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);if(id!=='play')unCoach()}
+function show(id){for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;window.scrollTo(0,0);if(id!=='play')unCoach();navSync()}
+// 휴대폰 뒤로 가기(12-18): 로비 밖 화면·설명 창·창(#dlg)이 떠 있는 동안 방문 기록을 딱 한 칸(NAV.g) 쌓아 둔다.
+// 뒤로 가면 그 화면의 ←와 똑같이(확인 창 포함) 하고, 그대로 남으면 한 칸을 다시 쌓는다. 로비로 돌아오면 그 칸을 거둬서 로비에서 뒤로 가면 사이트를 나간다
+const NAV={g:!!(history.state&&history.state.ls),skip:''}; // 판 중에 새로 고침했으면 남은 칸을 로비에서 거둔다
+function navSync(){if(NAV.skip)return;const want=$('#lobby').hidden||!$('#intro').hidden||!$('#dlg').hidden;
+  try{if(want&&!NAV.g){history.pushState({ls:1},'');NAV.g=true}else if(!want&&NAV.g){NAV.g=false;NAV.skip=location.href;history.back()}}catch(e){}}
+addEventListener('popstate',()=>{
+  if(NAV.skip){const u=NAV.skip;NAV.skip='';try{if(location.href!==u)history.replaceState(null,'',u)}catch(e){}navSync();return} // 온라인 방이 바꾼 주소(?room=)를 되살리지 않게
+  NAV.g=false;
+  if(!$('#intro').hidden)introX();
+  else if(!$('#dlg').hidden){if($('#box [data-close]')||!$('#lobby').hidden)closeDlg()} // 판 중 닫기 단추 없는 창(서바이벌 선택 등)은 답할 때까지 그대로
+  else{const s=[...document.querySelectorAll('.screen')].find(x=>!x.hidden);if(!s||s.id==='lobby')return history.back();
+    const b=s.querySelector('.top .ib')||s.querySelector('#home');if(b)b.click()}
+  navSync()});
+for(const e of[$('#intro'),$('#dlg')])new MutationObserver(navSync).observe(e,{attributes:true,attributeFilter:['hidden']});
+addEventListener('scroll',()=>document.body.classList.toggle('scd',scrollY>2),{passive:true}); // 위 막대 바탕(위 CSS .scd)
 function loadRec(){try{const r=JSON.parse(localStorage.getItem('lastseat_rec')||'{}'),ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;
   return{plays:ok(r.plays)?r.plays:0,wins:ok(r.wins)?r.wins:0,best:ok(r.best)&&r.best<=8?r.best:0}}catch(e){return{plays:0,wins:0,best:0}}}
 function saveRec(r){try{localStorage.setItem('lastseat_rec',JSON.stringify(r))}catch(e){}}
-const NOTE={id:'1208art',t:'그림 카드와 말 다듬기',items:['처음 하는 게임 안내가 화면을 가리지 않게, 아래 단추 바로 위 한 줄로 옮겼어요. 단추를 누를 때까지 남아 있어요.','그림 카드: 게임 목록이 그림 카드로 바뀌었어요. 카드를 누르면 바로 시작하고, 오른쪽 위 「?」로 규칙을 봐요.','칩·보석·폭탄이 글자 대신 그림으로 보여요.','게임 시작 전 딜러 소개를 한두 장씩 줄였어요.','어색한 말을 다듬었어요. 벼랑 끝 「반 나누기」는 「나누고 고르기」로 이름이 바뀌었어요.','효과음·배경음악과 소리 설정: 서바이벌 방송처럼 긴장감 있는 효과음과 배경음악이 나와요. 로비 오른쪽 위 톱니 단추에서 둘을 따로 켜고 끄거나 크기를 바꿔요.','연습 한 판: 게임 카드 「?」 규칙 창에서 눈치 경매·숫자 결투·만칼라를 짧은 판으로 고리 표시를 따라 눌러 보며 배워요. 기록엔 안 남아요.','새 게임: 재도전 방 퍼즐 「빌딩 숲」·「숫자 그림」, 결승 보드 「흑백 뒤집기」. 연습장과 서바이벌 모두에서 해요.']};
+const NOTE={id:'1218sv7',t:'친구와 「일곱 밤」 온라인',items:['친구와 온라인에서 방을 만들 때 모드를 「일곱 밤」으로 고르면 아침 금고부터 결승까지 친구와 함께 해요. 빈 자리는 봇이 앉아요.','족보·참고표: 판 위 「족보」(홀덤·플립 포커)·「참고」 단추로 규칙 표를 바로 봐요. 창을 연 동안 판이 멈춰요.','여럿이 하는 게임은 시작 전에 몇 명이서 할지 골라요.','3명 이상 판에는 「빠르게」 단추가 있어요. 누르면 기다리는 시간이 짧아져요.','퍼즐 남은 시간이 실제 시계와 같게 줄어요.','혼자 하는 「일곱 밤」에서 1:1 승부 도중 나가면 그 승부는 패배예요.','게임을 한 번에 받아 첫 로딩이 빨라졌어요.']};
 function noteSeen(set){try{if(set){localStorage.setItem('ls_note',NOTE.id);$('#note').hidden=true}return localStorage.getItem('ls_note')===NOTE.id}catch(e){return!!set}}
+try{if(!Object.keys(localStorage).some(k=>/^(lastseat|ls_)/.test(k)))localStorage.setItem('ls_note',NOTE.id)}catch(e){} // 12-18: 처음 온 기기(이 게임 기록 없음)엔 업데이트 공지 띠를 안 보임
 function openNote(){openDlg(`<h3>${esc(NOTE.t)}</h3><ul class="nl">${NOTE.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" data-close>알겠어요</button>`)}
 // 참가자 카드의 짧은 별명(성격 type별, 12-08 디자인)
 const WHO_TAG={me:'당신',greedy:'큰손',safe:'신중파',calc:'계산형',bluff:'허세꾼',loyal:'의리파',fox:'훼방꾼',coward:'겁쟁이'};
@@ -982,6 +1012,7 @@ function result(){
     `<div class="kick">GAME OVER</div><div class="r serif">${pos}위</div><div class="mu">${esc(jo(byId(S,rk[0]).name,'이','가'))} 마지막 의자에 앉았습니다.</div>`;
   $('#final').innerHTML=rk.map((id,i)=>{const p=byId(S,id);return`<div class="row">${i+1}. ${mono(p)}<span class="n">${esc(p.name)}</span>${i===0?'<b style="color:var(--gold2)">우승</b>':''}</div>`}).join('');
   $('#mystats').innerHTML=`<div><b>${me.sits}</b><span>앉은 횟수</span></div><div><b>${me.hits}</b><span>겹친 횟수</span></div><div><b>${me.total}</b><span>모은 칩</span></div><div><b>${me.made?me.kept+'/'+me.made:'-'}</b><span>말한 대로</span></div>`;
+  $('#rview').hidden=$('#retry').hidden=$('#rvrow').hidden=true; // 앞 게임의 '판 기록 보기'·'같은 문제 다시'가 남지 않게(12-18 점검)
   show('result');
 }
 // ── 방송 연출 ──
@@ -999,8 +1030,9 @@ function titleCard(o){const c=$('#stc');c.className='stc'+(o.fin?' fin':'');
 function hideCard(){clearTimeout(cardT);$('#stc').hidden=true}
 // 첫 화면 오프닝: 탭마다 한 번, '움직임 줄이기'를 켠 기기는 건너뜀
 function opening(){
-  let seen=null;try{seen=sessionStorage.getItem('ls_op');sessionStorage.setItem('ls_op','1')}catch(e){}
+  let seen=null;try{seen=sessionStorage.getItem('ls_op')||localStorage.getItem('ls_op');sessionStorage.setItem('ls_op','1')}catch(e){}
   if(seen||RM||AUTO||PLAY)return;
+  try{localStorage.setItem('ls_op','1')}catch(e){} // 12-18: 한 번 끝까지 띄운 기기는 다음부터 건너뜀
   const o=$('#op'),cap=t=>$('#opCap').innerHTML=`<span class="fi">${t}</span>`;
   const ts=[setTimeout(()=>cap('여덟 명의 참가자, 여덟 개의 의자.'),2200),setTimeout(()=>cap('마지막에 앉는 사람은 단 한 명입니다.'),3600),setTimeout(end,5600)];
   function end(){ts.forEach(clearTimeout);o.hidden=true}
@@ -1034,8 +1066,11 @@ function markSum(id){const o=sumSeen();if(o[id])return;o[id]=1;try{localStorage.
 function skipIntro(){if(IX&&IX.mode!=='review'&&SUMS[IX.id]&&!sumSeen()[IX.id]&&IX.i<IX.g.slides.length-1){if(typ){clearInterval(typ.h);typ=null}IX.i=IX.g.slides.length-1;slide()}else closeIntro(true)}
 function openIntro(mode,id='chair',then){
   if(!INTRO[id])return;
-  IX={g:INTRO[id],i:0,mode,id,then};$('#iKick').innerHTML=`${esc(IX.g.kick)}<b class="ikt">${esc(id==='chair'?'마지막 의자':(GAMES[id]||{}).title||'')}</b>`;$('#intro').hidden=false;slide();$('#iNext').focus({preventScroll:true});
+  IX={g:INTRO[id],i:0,mode,id,then};$('#iKick').innerHTML=`${esc(IX.g.kick)}<b class="ikt">${esc(id==='chair'?'마지막 의자':(GAMES[id]||{}).title||'')}</b>`;$('#iX').hidden=!introCanX();$('#intro').hidden=false;slide();$('#iNext').focus({preventScroll:true});
 }
+// ✕·Esc·뒤로 가기: 로비 타일·다시 보기로 연 설명은 게임 없이 닫고, 서바이벌·온라인 대기실처럼 다음 차례가 기다리는 설명은 건너뛰기와 같게
+const introCanX=()=>!!IX&&(IX.mode==='review'||IX.mode==='start'&&!IX.then);
+function introX(){if(IX)closeIntro(!introCanX())}
 function slide(){
   const sl=IX.g.slides,s=sl[IX.i],lastS=IX.i===sl.length-1,sm=lastS&&SUMS[IX.id];
   $('#iStage').innerHTML=sm?sumCard(sm):s.art;if(sm)markSum(IX.id);$('#iMemo').textContent='';
@@ -1067,8 +1102,17 @@ const PLAY=new URLSearchParams(location.search).get('play'); // 검색 소개 �
 const SLOW=new URLSearchParams(location.search).has('slow'); // 화면 시험에서 사진 찍을 틈
 // 게임 진행 빠르기: 봇 생각·결과 보여 주는 틈을 모두 이 배율만큼 늘린다(대표 12-06 '봇 플레이가 너무 빨라 순식간에 넘어감' → 1.5배)
 const PACE=1.5;
+// 12-18 대표 '내 차례가 너무 늦게 와': 판 위 「빠르게」를 켜면 봇 차례·연출 기다림이 이 배율(PACE는 그대로). 내가 빠진 구간(ctx.away·ctx.out('me'))도 이 배율
+let FAST=false;const FASTK=.45;
+// 「?」·참고 창이 열린 동안 판의 기다림·시계를 멈춘다(12-18 점검: 창을 열어도 시계·봇이 흘렀음). PZ.total = 지금까지 멈춘 ms
+const PZ={on:false,since:0,total:0},pz=()=>PZ.total+(PZ.on?Date.now()-PZ.since:0);
+function holdOn(){if(PZ.on||!CUR||CUR.dead||CUR.net)return;PZ.on=true;PZ.since=Date.now();
+  const iv=setInterval(()=>{if($('#dlg').hidden&&$('#intro').hidden){clearInterval(iv);PZ.total+=Date.now()-PZ.since;PZ.on=false}},100)}
+// 멈춘 시간을 빼고 ms가 흐르면 풀리는 기다림
+function holdWait(ms){const t0=Date.now(),p0=pz();return new Promise(r=>{const f=()=>{if(PZ.on)return void setTimeout(f,150);if(pz()===p0)return r(); // 멈춘 적 없으면 타이머 한 번 그대로(시계로 다시 재면 시험의 빨라진 타이머가 5배 느려짐 — 12-18 cards3 온라인 4분 초과)
+  const rem=ms-(Date.now()-t0-(pz()-p0));rem>5?setTimeout(f,rem):r()};setTimeout(f,ms)})}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261217a';
+const GVER='20261218a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1137,7 +1181,10 @@ GREADY.then(()=>{const x=PLAY&&PLAN.find(p=>p.id===PLAY&&p.f&&GAMES[p.id]);if(x)
 function loadGames(){
   if(AUTO==='chair')return start();
   const xs=PLAN.filter(x=>x.f||x.id===AUTO||x.id===DEV);let left=xs.length;if(!left)gReady();
-  for(const x of xs){const sc=document.createElement('script');sc.src=`games/${x.id}.js?v=${GVER}`;sc.onload=sc.onerror=()=>{if(--left===0)gReady()};document.body.appendChild(sc)}
+  // 12-18 대표 '로딩이 너무 오래 걸릴 때가 있어': 실제 사이트는 묶음 하나(games/all.js, 배포 때 bundle-games.js로 만듦)를 먼저 받고, 빠진 게임만 따로(요청 46→1). 작업 폴더·?dev는 지금처럼 따로
+  const one=(id,cb)=>{const sc=document.createElement('script');sc.src=`games/${id}.js?v=${GVER}`;sc.onload=sc.onerror=cb;document.body.appendChild(sc)};
+  const each=l=>{left=l.length;if(!left)return gReady();for(const x of l)one(x.id,()=>{if(--left===0)gReady()})};
+  if((/github\.io$/.test(location.hostname)||new URLSearchParams(location.search).has('bundle'))&&!DEV)one('all',()=>each(xs.filter(x=>!GAMES[x.id])));else each(xs);
   if(AUTO==='survival')SURV.start(false);
 }
 // 게임별 기록 {id:{p:판,w:1위,b:최고 순위}} — 저장값은 늘 검사해서 읽는다
@@ -1153,6 +1200,9 @@ function renderCat(){
   $('#cat').innerHTML=PLAN.filter(x=>x.cat===TAB).map(x=>{const g=GAMES[x.id],ok=ready(x),r=rg[x.id],tt=esc(g?g.title:x.t);
     return`<div class="gm${ok?'':' lock'}"><button class="gp" type="button"${ok?` data-play="${x.id}"`:' disabled'}>${gicon(x.id)}<b>${tt}</b><span class="d">${esc(g&&g.desc||x.d)}${ok?'':' 곧 열려요.'}</span>${r?`<span class="d gr">내 기록 ${r.p}판 · 1위 ${r.w}번</span>`:''}${x.nw&&ok?'<span class="nw">새 게임</span>':''}${ok?'<span class="sr">시작</span>':''}</button>${ok?`<button class="btn ghost sm gq" type="button" data-grule="${x.id}" aria-label="${tt} 규칙 보기">?</button>`:''}</div>`}).join('');
 }
+// 12-18 대표 '족보 볼 수 있는 기능': 판 위 「족보」·「참고」 = 게임 파일의 ref(늘 같은 표) + ctx.live(지금 판에서 내가 아는 것). 열린 동안 판 멈춤
+function openRef(run){const g=run.g;if(!g.ref||run.dead)return;let lv='';try{lv=run.live?String(run.live()||''):''}catch(e){console.error(e)}
+  openDlg(`<h3>${esc(g.title)} ${esc(g.refT||'참고')}</h3>${g.ref}${lv?`<div class="rflive">${lv}</div>`:''}<button class="btn" data-close>닫기</button>`,'ref');holdOn()}
 // fromLobby: 로비 카드의 「?」에서만 '연습 한 판'(판 도중 규칙 창에서 누르면 그 판·서바이벌이 끊기니 숨김)
 function gameRules(id,fromLobby){const g=GAMES[id];if(!g)return;const pr=fromLobby&&g.practice;
   openDlg(`<h3>${esc(g.title)} 규칙</h3>${ruleBody(SUMS[id],g.rules||'')}${pr?`<button class="btn" data-practice="${id}">연습 한 판 · 따라 하며 배우기</button>`:''}<button class="btn${pr?' ghost':''}" data-close${pr?' style="margin-top:8px"':''}>알겠어요</button>${g.intro?`<button class="btn ghost" data-intro="${id}" style="margin-top:8px">딜러 설명 다시 보기</button>`:''}`)}
@@ -1170,15 +1220,24 @@ function spectOff(){SPECT=null;$('#spb').hidden=true;document.body.classList.rem
 // 돌고 있는 판(마지막 의자·다른 게임)을 조용히 멈춤
 function stopGame(){clearTimers();closeDlg();hideCard();SVCB=null;phase='idle';if(CUR)CUR.dead=true}
 const R32=()=>crypto.getRandomValues(new Uint32Array(1))[0];// 32비트 암호 난수(온라인 심판 시드)
+// 12-18 대표 '4명까지 되는 게임인데 왜 2명 자리밖에 없을까': 인원 범위가 넓은 게임은 시작 전에 인원을 고른다(나 포함, 나머지는 봇). 마지막에 고른 인원 기억
+const PNK='ls_pn',pnGet=()=>{try{const v=JSON.parse(localStorage.getItem(PNK));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
+const pnOk=(g,k)=>Number.isInteger(k)&&Array.isArray(g.range)&&k>=g.range[0]&&k<=g.range[1];
+function pickN(id,o){const g=GAMES[id],[a,b]=g.range,last=pnGet()[id],def=pnOk(g,last)?last:Math.min(b,Math.max(a,g.players|0));
+  openDlg(`<div class="kick">PLAYERS</div><h3>몇 명이서 할까요?</h3><p class="mu">나를 포함한 인원이에요. 나머지 자리에는 봇이 앉아요.</p><div class="pn">${Array.from({length:b-a+1},(x,i)=>a+i).map(k=>`<button class="btn${k===def?'':' ghost'}" type="button" data-pn="${k}">${k}명</button>`).join('')}</div>`);
+  $('#box').querySelectorAll('[data-pn]').forEach(e=>{if(+e.dataset.pn===def)e.focus({preventScroll:true});e.onclick=()=>{const k=+e.dataset.pn,s=pnGet();s[id]=k;try{localStorage.setItem(PNK,JSON.stringify(s))}catch(x){}closeDlg();startGame(id,{...o,n:k})}})}
 function startGame(id,o={}){
   const g=GAMES[id];if(!g)return;
+  if(!o.players&&!o.net&&!o.then&&!o.practice&&!o.spect&&!AUTO&&o.n==null&&Array.isArray(g.range)&&g.range[1]>g.range[0])return pickN(id,o);
   clearTimers();closeDlg();hideCard();if(CUR)CUR.dead=true;
   // 연습 한 판(o.practice): 게임 파일의 practice={seed, steps:[[누를 곳 선택자, 안내]…], end}로 늘 같은 판을 짧게 따라 한다. 기록·순위·서바이벌에 안 남김
   const pr=o.practice&&g.practice&&Array.isArray(g.practice.steps)&&g.practice.steps.length?{steps:g.practice.steps,i:0,wait:false}:null;
   if(pr)o.seed=g.practice.seed;
-  const seed=Number.isInteger(o.seed)&&o.seed>=0?o.seed>>>0:(Math.random()*4294967296)>>>0,R=rng(seed),n=Math.max(1,Math.min(8,g.players|0||8));
+  const seed=Number.isInteger(o.seed)&&o.seed>=0?o.seed>>>0:(Math.random()*4294967296)>>>0,R=rng(seed),n=pnOk(g,o.n)?o.n:Math.max(1,Math.min(8,g.players|0||8));
   const P=o.players||[CAST[0],...shuffle(BOTS.slice(),R).slice(0,n-1)].map(p=>({id:p.id,name:p.name,c:p.c,type:p.type||null,me:p.id==='me'}));
-  const run={g,dead:false,over:false,sv:!!o.then,pr},talk=document.createElement('div');unCoach();
+  const run={g,dead:false,over:false,sv:!!o.then,pr,net:!!o.net,away:false,live:null},talk=document.createElement('div');unCoach();
+  const hw=(ms,k)=>new Promise(r=>(AUTO?new Promise(q=>setTimeout(q,Math.min(ms,SLOW?250:30))):holdWait(ms*k)).then(()=>{if(!run.dead)r()}));
+  $('#pref').hidden=!g.ref;$('#pref').textContent=g.refT||'참고';$('#pfast').hidden=P.length<3||!!o.net||!!pr; // 1:1은 내 차례가 금방 와서 뺌(위 막대 320px에 결승 이름이 0px로 눌림)$('#pfast').setAttribute('aria-pressed',FAST);
   // 처음 하는 게임: 첫 두 차례에 누를 곳(아래 주 단추 금색 고리)과 안내 한 줄. 게임마다 한 번만(서바이벌 포함, 관전·자동 시험·연습 제외)
   let coach=!AUTO&&!o.spect&&!pr&&!coachSeen(id)?2:0;
   talk.className='talk';talk.setAttribute('aria-live','polite');
@@ -1204,12 +1263,17 @@ function startGame(id,o={}){
     // picked(id)=몰래 고르기에서 그 사람 얼굴에 ✓ + 'n/N명 골랐어요', picked(null)=모두 지움
     picked(tid){if(run.dead)return;const ms=[...$('#pcast').querySelectorAll('.mono')];if(tid==null){ms.forEach(e=>e.classList.remove('ok'));return}
       const e=ms.find(x=>x.dataset.tid===tid);if(e)e.classList.add('ok');const live=ms.filter(x=>!x.classList.contains('out'));setTurn(null,`${live.filter(x=>x.classList.contains('ok')).length}/${live.length}명 골랐어요`)},
-    out(tid){if(tid==='me')window.SND?.play('out');const e=$('#pcast').querySelector(`[data-tid="${CSS.escape(tid)}"]`);if(e)e.classList.add('out')},
-    wait(ms){return new Promise(r=>setTimeout(()=>{if(!run.dead)r()},AUTO?Math.min(ms,SLOW?250:30):ms*PACE))},
+    out(tid){if(tid==='me'){window.SND?.play('out');run.away=true}const e=$('#pcast').querySelector(`[data-tid="${CSS.escape(tid)}"]`);if(e)e.classList.add('out')},
+    // wait = 연출·봇 기다림(PACE, 「빠르게」·내가 빠진 구간이면 FASTK). clock = 시계 1초처럼 실제 시간 그대로. 둘 다 「?」·참고 창이 열린 동안 멈춤
+    wait(ms){return hw(ms,FAST||run.away?FASTK:PACE)},
+    clock(ms){return hw(ms,1)},
+    now:()=>Date.now()-pz(), // 창이 열려 멈춘 시간을 뺀 시각(Date.now 대신 — 시간제 퍼즐)
+    away(v){run.away=!!v}, // 내가 이번 판에서 빠진 동안(폴드 등) true → 기다림을 빠르게
+    live(fn){run.live=fn}, // 참고 창 아래에 붙일 지금 판 정보(내가 이미 볼 수 있는 것만) — HTML을 돌려주는 함수
     card(o){if(!run.dead)titleCard(o)},
     dlg(h,c){if(!run.dead)openDlg(h,c)},closeDlg,
     input(fn){if(pr){if(pr.i>=pr.steps.length){prEnd(run);return new Promise(()=>{})}pr.wait=true;COACH.t=setTimeout(()=>prStep(run),80)}
-      myTurn=true;setTurn('me',myLab());if(!o.spect)window.SND?.play('turn');if(coach>0){coach--;coachMark(id);COACH.t=setTimeout(()=>{if(!run.dead&&myTurn)showCoach(hintTx||(g.core&&g.core[0])||'')},80)}if(!AUTO&&navigator.vibrate&&navigator.userActivation?.hasBeenActive)try{navigator.vibrate(15)}catch(e){}
+      myTurn=true;setTurn('me',myLab());if(!o.spect)window.SND?.play('turn');if(coach>0){coach--;coachMark(id);COACH.t=setTimeout(()=>{if(!run.dead&&myTurn)showCoach(hintTx||(g.core&&g.core[0])||'',P.length>1)},80)}if(!AUTO&&navigator.vibrate&&navigator.userActivation?.hasBeenActive)try{navigator.vibrate(15)}catch(e){}
       return new Promise(r=>fn(v=>{if(!run.dead){unCoach();if(pr)pr.wait=false;myTurn=false;setTurn(null,'');r(v)}}))},
     // act(누구 id|null=심판, 이름, f, {ok, secret}): 판을 바꾸는 값 하나. 혼자 할 땐 f()를 그대로, 온라인(o.net, online.js)이면 그 값을 정할 기기만 f를 부르고
     //  나머지는 받은 값을 ok로 검사해 쓴다. 몰래 고르기는 secret, 내 것(me)부터 기다린다. 숨긴 값은 hide(정한 사람·방장만 앎, 나머지 기기는 null),
@@ -1238,8 +1302,11 @@ const COACH={t:0};
 function coachSeen(id){try{const a=JSON.parse(localStorage.getItem('ls_coach')||'[]');return Array.isArray(a)&&a.includes(id)}catch(e){return false}}
 function coachMark(id){try{let a=JSON.parse(localStorage.getItem('ls_coach')||'[]');if(!Array.isArray(a))a=[];if(!a.includes(id)){a.push(id);localStorage.setItem('ls_coach',JSON.stringify(a.filter(x=>typeof x==='string').slice(-200)))}}catch(e){}}
 function unCoach(){clearTimeout(COACH.t);COACH.el=null;document.querySelectorAll('.coach').forEach(e=>e.classList.remove('coach'));const b=$('#coachb');if(b)b.remove()}
-function showCoach(text){unCoach();
-  const bar=$('#pbar'),one=bar.querySelector('.btn:not(.ghost):not(:disabled)'),all=[...bar.querySelectorAll('button:not(:disabled)')];(one?[one]:all.length<=4?all:[]).forEach(b=>b.classList.add('coach'));
+// 고리(12-18 점검: 주 단추가 잠겨 있으면 '아무거나'·'힌트' 같은 남은 단추에 걸렸음): 주 단추(금색)가 하나뿐이고 눌릴 때만 그 단추,
+// 금색 단추가 없고 고를 것이 4개 이하(가위바위보 등)면 모두, 그 밖(주 단추 잠김·금색 여러 개·혼자 푸는 퍼즐)은 고리 없이 안내 줄만
+function showCoach(text,ring=true){unCoach();
+  const bar=$('#pbar'),bs=[...bar.querySelectorAll('button')],main=bs.filter(b=>!b.classList.contains('ghost')),on=bs.filter(b=>!b.disabled);
+  (!ring?[]:main.length===1?(main[0].disabled?[]:main):!main.length&&on.length<=4?on:[]).forEach(b=>b.classList.add('coach'));
   if(!text)return;const b=document.createElement('div');b.className='coachl';b.id='coachb';b.setAttribute('role','status');
   // 맨 뒤에 붙임: 게임이 bar.children[0]·firstChild로 단추를 집으니까. 단추를 누를 때까지 그대로(unCoach가 지움)
   b.innerHTML=`<b>처음 하는 게임</b>${esc(text)}`;const end=scrollY+innerHeight>=document.documentElement.scrollHeight-4;bar.appendChild(b);if(end)scrollTo(0,document.documentElement.scrollHeight)}
@@ -1284,14 +1351,16 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.k!=null&&t.closest('#chairs'))pick(+t.dataset.k);
   else if(t.dataset.play)openIntro('start',t.dataset.play);
-  else if(t.dataset.grule){if(GAMES[t.dataset.grule])gameRules(t.dataset.grule,true)}
+  else if(t.dataset.grule){if(t.dataset.grule==='chair')rules();else if(GAMES[t.dataset.grule])gameRules(t.dataset.grule,true)}// 마지막 의자는 게임 파일이 아니라 본체 규칙 창(12-18 대표 '?가 안 눌려')
   else if(t.dataset.practice){if(GAMES[t.dataset.practice])startGame(t.dataset.practice,{practice:true})}
   else if(t.dataset.pgo!=null){closeDlg();GAMES[t.dataset.pgo]?startGame(t.dataset.pgo):lobby()} // 연습 끝 창: 진짜 판 / 로비
   else if(t.dataset.tab){TAB=t.dataset.tab;renderCat()}
   else if((t.id==='pquit'||t.id==='quit')&&SPECT&&SPECT.quit){if(confirm('관전을 그만두고 최종 결과를 볼까요?'))SPECT.quit()}
   else if(t.id==='spskip'){if(SPECT)SPECT.skip()}
-  else if(t.id==='pquit'){if(confirm(CUR&&CUR.sv?'서바이벌을 멈추고 로비로 갈까요? 오늘 아침부터 이어 할 수 있어요.':'이번 판을 그만두고 로비로 갈까요?')){if(CUR)CUR.dead=true;lobby()}}
-  else if(t.id==='prules'){if(CUR)gameRules(CUR.g.id)}
+  else if(t.id==='pquit'){if(confirm(CUR&&CUR.sv&&SURV.duel()?'지금 나가면 이 승부는 패배예요. 나갈까요?':CUR&&CUR.sv?'서바이벌을 멈추고 로비로 갈까요? 오늘 아침부터 이어 할 수 있어요.':'이번 판을 그만두고 로비로 갈까요?')){if(CUR)CUR.dead=true;lobby()}} // 서바이벌 1:1 중이면 나가는 순간 패배(대표 12-18, 이어 하기에서 처리)
+  else if(t.id==='prules'){if(CUR){gameRules(CUR.g.id);holdOn()}}
+  else if(t.id==='pref'){if(CUR)openRef(CUR)}
+  else if(t.id==='pfast'){FAST=!FAST;t.setAttribute('aria-pressed',FAST)}
   else if(t.hasAttribute('data-rules'))rules();
   else if(t.hasAttribute('data-close'))closeDlg();
   else if(t.hasAttribute('data-intro')){closeDlg();openIntro('review',t.dataset.intro||'chair')}
@@ -1304,6 +1373,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='iNext')introNext();
   else if(t.id==='iPrev')introPrev();
   else if(t.id==='iSkip')skipIntro();
+  else if(t.id==='iX')introX();
   else if(t.id==='ann')announce();
   else if(t.id==='sit')sit();
   else if(t.id==='nxt')onNext();
@@ -1311,14 +1381,14 @@ document.addEventListener('click',e=>{
   else if(t.id==='quit'){if(confirm('이번 판을 그만두고 로비로 갈까요?')){clearTimers();lobby()}}
 });
 document.addEventListener('keydown',e=>{
-  if(IX){if(e.key==='Escape')closeIntro(true);else if(e.key==='ArrowRight')introNext();else if(e.key==='ArrowLeft')introPrev();return}
+  if(IX){if(e.key==='Escape')introX();else if(e.key==='ArrowRight')introNext();else if(e.key==='ArrowLeft')introPrev();return}
   if(e.key==='Escape'&&!$('#dlg').hidden&&$('#box [data-close]'))closeDlg()});
 $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
-<script src="account.js?v=20261208m"></script>
-<script src="online.js?v=20261217a"></script>
-<script src="rank.js?v=20261207f"></script>
+<script src="account.js?v=20261218a"></script>
+<script src="online.js?v=20261218a"></script>
+<script src="rank.js?v=20261218a"></script>
 <script src="sound.js?v=20261208h"></script>
 </body>
 </html>

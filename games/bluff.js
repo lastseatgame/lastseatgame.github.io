@@ -89,6 +89,12 @@ LS.register({
     const score={};for(const p of S.P)score[p.id]=p.chips;return{order:blRank(S),score}},
   desc:'엎은 카드로 큰소리치고, 믿을지 의심할지.',
   goal:"속이고 간파해 칩을 가장 많이",core:["내 차례엔 카드를 엎어 내며 \"N 이상\"이라고 말해요. 거짓말도 돼요.","왼쪽 사람은 믿거나(칩을 줌) 의심해요(카드를 뒤집음).","뒤집었을 때 말이 맞으면 의심한 쪽이, 틀리면 말한 쪽이 2배를 물어요."],
+  ref:`<h4>말한 숫자별 칩</h4><table><tr><th>"N 이상"</th><th>믿으면</th><th>뒤집어 이긴 쪽</th></tr>${[3,4,5,6,7,8,9].map(n=>`<tr><td>${n}</td><td>${BL_PAY[n]}칩</td><td>${2*BL_PAY[n]}칩 + 판돈</td></tr>`).join('')}</table>
+<ul><li>차례마다 말하는 사람이 참가비 1칩을 판돈에 내요.</li>
+<li>믿으면: 믿은 사람이 말한 사람에게 칩을 줘요. 카드는 끝까지 비밀이에요.</li>
+<li>의심하면 뒤집어요. 카드가 N 이상(참)이면 의심한 사람이, 거짓이면 말한 사람이 2배를 물고, 이긴 쪽이 판돈도 가져가요.</li>
+<li>칩이 모자라면 가진 만큼만 내요.</li></ul>
+<h4>카드 구성</h4><p>1~9가 네 장씩, 모두 36장. 한 사람 ${BL_HAND}장, 칩 ${BL_START}개로 시작해요.</p>`,
   rules:`<ol><li>카드는 1~9가 네 장씩 36장. 모두 <b>칩 ${BL_START}개</b>와 카드 ${BL_HAND}장을 받고 ${BL_ROUNDS}바퀴 돌아요.</li>
 <li>내 차례: <b>참가비 1칩</b>을 판돈에 내고, 카드 한 장을 엎어 내며 "<b>N 이상</b>"(3~9)이라고 말해요. 거짓말도 돼요.</li>
 <li>왼쪽 사람이 <b>믿으면</b> 카드는 끝까지 비밀이고, 그 사람이 나에게 칩을 줘요(${PAYTXT}).</li>
@@ -153,6 +159,7 @@ LS.register({
   async play(ctx){
     // 온라인: 카드는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R)로 나누고 각자 자기 손만 see로. 남의 손은 0(모르는 카드)으로 장수만 센다
     const DR=await ctx.hs('dl'),S=blNew(DR||ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
+    ctx.live(()=>`<h4>지금까지 뒤집힌 카드</h4><p>${S.shown.length?S.shown.slice().sort((a,b)=>a-b).join(' · ')+` (${S.shown.length}장)`:'아직 없어요.'}</p>`); // 의심으로 공개된 카드만(믿어서 안 뒤집힌 카드는 비밀)
     for(const[i,p]of S.P.entries())p.hand=await ctx.act(null,'h'+i,()=>p.hand,{hide:true,see:p.id,ok:v=>Array.isArray(v)&&v.length===BL_HAND&&v.every(x=>Number.isInteger(x)&&x>=1&&x<=9)})??Array(BL_HAND).fill(0);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n},W=(id,a,b)=>jo(NM(id),a,b); // 내 이름은 닉네임(없으면 '당신')
     const hu=p=>p.type==='human',bt=p=>hu(p)?{...p,type:'calc'}:p; // 온라인 남의 사람 자리: 말은 딜러 줄로, 봇이 맡으면 계산 성격으로

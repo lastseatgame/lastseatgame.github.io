@@ -187,7 +187,7 @@ LS.register({
       }
       // 끝: 누가 맞혔거나, 시간이 다 됐거나, 모두 값을 냈고 다 보여 줌(모두 틀림)
       while(!ok&&t<BZ_LIMIT&&S.P.some(p=>!(p.id in zv)||zv[p.id]!==-1&&!seen.has(p.id))){
-        await ctx.wait(TICK);t+=TICK;
+        await ctx.clock(TICK);t+=TICK;
         left=Math.max(0,BZ_LIMIT-t);bar.style.width=(100*left/BZ_LIMIT)+'%';tmDraw();tmBox.classList.toggle('buzzer-hot',left<=5000); // 마지막 5초는 빨강
         for(const d of due.slice())if(d[0]<=t){due.splice(due.indexOf(d),1);d[1](d[2])}
         for(const p of S.P.filter(p=>p.id in zv&&zv[p.id]!==-1&&!seen.has(p.id)&&zv[p.id][0]<=t).sort(cmp)){if(ok)break;seen.add(p.id);shown.push(p.id);apply(p,true)}
