@@ -53,7 +53,9 @@ function brPlay(S,ws){
   const res={L:S.limit,total,over,w,heavy};S.hist.push(res);S.round++;return res;
 }
 function brRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.pts-a.pts||a.fell-b.fell).map(p=>p.id)}
-const EXPORT={BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const brTie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||a.fell-b.fell,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={brTie,BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV};
 // CORE END
 
 const LINES={greedy:['큰 추부터 간다. 버티면 내 거야.','이번엔 무겁게.'],safe:['저는 가볍게 올릴게요.','무너지면 다 손해예요.'],calc:['남은 추를 보면 답이 나옵니다.','합은 한계 바로 아래일 겁니다.'],
@@ -67,7 +69,7 @@ const DECK=(L,total,over,sub)=>{const sc=L*1.25,pct=total==null?0:Math.min(100,t
 LS.register({
   id:'bridge',title:'출렁다리',cat:'main',players:8,range:[3,8],
   sim(R,players){const S=brNew(R,players);while(S.round<BR_ROUNDS){brStart(S);const w={};for(const p of S.P)w[p.id]=brBot(S,p);brPlay(S,w)}
-    const score={};for(const p of S.P)score[p.id]=p.pts;return{order:brRank(S),score}},
+    const score={};for(const p of S.P)score[p.id]=p.pts;const o=brRank(S);return{order:o,tie:brTie(S,o),score}},
   desc:'몰래 올린 추의 합이 한계를 넘으면 가장 무거운 사람이 벌점.',
   goal:"다리가 버틸 만큼만 올려 점수 모으기",core:["라운드마다 다리 한계가 나오고, 모두 몰래 추 하나(1~5)를 올려요.","합이 한계 이하면 모두 올린 무게만큼 점수를 받아요.","넘으면 모두 0점, 가장 무거운 추를 올린 사람은 벌점이에요."],
   rules:`<ol><li>모두 추 <b>1·2·3·4·5</b>를 하나씩 받고 4라운드를 해요. 한 번 쓴 추는 끝, 하나는 남아요.</li>
@@ -185,7 +187,7 @@ LS.register({
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=[...S.hist.flatMap((h,i)=>wrap(`${i+1}R 한계 ${h.L} 합 ${h.total} ${h.over?'붕괴':'버팀'}:`,S.P.map(p=>p.id).sort((a,b)=>h.w[b]-h.w[a]).map(id=>`${RN(id)} ${h.w[id]}`))),
       ...wrap('남긴 추:',S.P.map(p=>`${RN(p.id)} ${p.left.join(',')||'-'}`))];
-    ctx.done({order,score,unit:'점',mine:[['점수',me.pts],['얻은 무게',me.got],['벌점',me.fell+'번'],['남은 추',me.left.join(',')||'-']],review});
+    ctx.done({order,tie:brTie(S,order),score,unit:'점',mine:[['점수',me.pts],['얻은 무게',me.got],['벌점',me.fell+'번'],['남은 추',me.left.join(',')||'-']],review});
   }
 });
 })();

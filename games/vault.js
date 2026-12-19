@@ -56,7 +56,9 @@ function vaNext(S){S.turn=(S.turn+1)%S.n;if(S.turn===S.first)S.round++}
 function vaEnd(S){for(const p of S.P)if(!p.open&&p.cracks)p.chips+=VA_KEEP} // 끝까지 버틴 금고
 const vaRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.cracks-a.cracks).map(p=>p.id);
 function vaTurn(S,i){const t=vaAim(S,i),g=vaGuess(S,i,t);return{t,g,...vaTry(S,i,t,g)}}
-const EXPORT={VA_ROUNDS,VA_START,VA_TAKE,VA_KEEP,VA_CODES,vaHint,vaOk,vaNew,vaTargets,vaOver,vaGuess,vaAim,vaTry,vaNext,vaEnd,vaRank,vaTurn,vaH};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const vaTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.cracks-a.cracks,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={vaTie,VA_ROUNDS,VA_START,VA_TAKE,VA_KEEP,VA_CODES,vaHint,vaOk,vaNew,vaTargets,vaOver,vaGuess,vaAim,vaTry,vaNext,vaEnd,vaRank,vaTurn,vaH};
 // CORE END
 
 const TRYL={greedy:'한 방에 간다.',safe:'하나씩 지워 볼게요.',calc:'후보가 줄고 있습니다.',bluff:'이 번호, 냄새가 나.',loyal:'저는 이 금고만 노릴게요.',fox:'남이 풀어 놓은 걸 주워 갈게.',coward:'아무도 안 건드린 데로…'};
@@ -69,7 +71,7 @@ const LOCK=`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" widt
 LS.register({
   id:'vault',title:'비밀 금고',cat:'main',players:4,range:[3,6],
   sim(R,players){const S=vaNew(R,players);while(!vaOver(S)){vaTurn(S,S.turn);vaNext(S)}vaEnd(S);
-    return{order:vaRank(S),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips]))}},
+    const o=vaRank(S);return{order:o,tie:vaTie(S,o),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips]))}},
   desc:'숫자 3개 비밀번호를 서로 노리는 추리 대결. 남이 넣어 본 번호도 다 보여요.',
   goal:"남의 금고를 열어 칩을 가장 많이",core:["모두 서로 다른 숫자 3개로 내 금고를 잠가요.","차례마다 남의 금고에 번호를 넣어 봐요. ●=자리까지 맞음, ○=숫자만 맞음.","남이 넣은 번호와 힌트도 다 보여요. 열면 주인 칩을 가져와요."],
   ref:`<h4>힌트 기호</h4><table><tr><td><b>●</b></td><td>숫자와 자리 모두 맞음</td></tr><tr><td>○</td><td>숫자는 있는데 자리가 다름</td></tr><tr><td><i>없음</i></td><td>세 숫자 모두 금고에 없음</td></tr></table>
@@ -158,8 +160,9 @@ LS.register({
       if(!ui.mode)return;
       const bs=ctx.bar.querySelectorAll('.btn'),go=bs[bs.length-1];if(go)go.disabled=!(full&&can)}; // :last-child면 처음 하는 게임 안내(맨 뒤에 붙음)가 생긴 뒤 단추가 안 켜졌다
     const draw=()=>{drawVs();drawLog();drawIn()};
-    ctx.body.onclick=e=>{const t=e.target.closest('button');if(!t)return;
-      if(t.dataset.v!=null){ui.view=+t.dataset.v;draw();return}
+    // 판 화면(#pbody)은 게임끼리 같이 써서 이 onclick이 다음 게임까지 남는다(startGame은 innerHTML만 비움) → 내 화면이 붙어 있을 때만, 금고 번호는 범위 안만(12-19: 다음 판이 data-v 단추 게임 duel9·tug·magic·skyline이면 누를 때마다 140줄 오류 — 온라인 시험 26번, sim/vault-stale.js)
+    ctx.body.onclick=e=>{const t=e.target.closest('button');if(!t||!vs.isConnected)return;
+      if(t.dataset.v!=null){const j=+t.dataset.v;if(Number.isInteger(j)&&j>=0&&j<n){ui.view=j;draw()}return}
       if(!ui.mode)return;
       if(t.dataset.d!=null&&ui.dg.length<3&&!ui.dg.includes(t.dataset.d))ui.dg+=t.dataset.d;
       else if(t.classList.contains('vault-bk'))ui.dg=ui.dg.slice(0,-1);
@@ -228,7 +231,7 @@ LS.register({
     // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 칩·연 금고 순서가 맞는지 검사
     const cmp=(a,b)=>b.chips-a.chips||b.cracks-a.cracks,ix=await ctx.act(null,'rk',()=>vaRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
-    ctx.done({order:ix.map(i=>S.P[i].id),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips])),unit:'칩',review,
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:vaTie(S,ix.map(i=>S.P[i].id)),score:Object.fromEntries(S.P.map(p=>[p.id,p.chips])),unit:'칩',review,
       mine:[['칩',M.chips],['연 금고',M.cracks+'개'],['내 금고',M.open?'열림':'버팀'],['넣어 본 번호',S.P.reduce((a,v)=>a+v.tries.filter(x=>x.by===me).length,0)+'번']]});
   }
 });

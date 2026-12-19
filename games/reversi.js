@@ -67,7 +67,9 @@ function rvReview(S,nm){const c=rvCount(S.b),L=[`● ${nm[1]}(먼저) · ○ ${n
   const n=S.cnt.length-1,ks=[];for(let k=4;k<=n;k+=4)ks.push(k);if(n%4)ks.push(n);
   L.push('돌 수 변화(● : ○)');for(let j=0;j<ks.length;j+=2)L.push(ks.slice(j,j+2).map(k=>`${k}수 ${S.cnt[k][0]}:${S.cnt[k][1]}`).join(' · '));
   L.push(`넘김 ● ${S.pass[1]}번 · ○ ${S.pass[2]}번`);return L}
-const EXPORT={RV_N,RV_SZ,RV_W,RV_CORNER,RV_LV,rvNew,rvFlips,rvOk,rvMoves,rvCan,rvCount,rvPut,rvPlay,rvWinner,rvEval,rvNega,rvLevel,rvThink,rvGame,rvReview};
+// 끝 순위에서 무작위로 가른 동점 묶음 — 돌림판용(12-19). 비기면 순서를 무작위로 정하므로 두 사람이 한 묶음
+const rvTie=(o,draw)=>draw?[{ids:o.slice()}]:[];
+const EXPORT={rvTie,RV_N,RV_SZ,RV_W,RV_CORNER,RV_LV,rvNew,rvFlips,rvOk,rvMoves,rvCan,rvCount,rvPut,rvPlay,rvWinner,rvEval,rvNega,rvLevel,rvThink,rvGame,rvReview};
 // CORE END
 
 const RV_TALK={
@@ -90,7 +92,7 @@ LS.register({
   desc:'상대 돌을 내 돌 사이에 끼워 뒤집는 전통 놀이(리버시). 6×6 판, 돌이 많은 쪽 승.',
   sim(R,players){players=players.map(p=>({...p,type:p.type||'calc'})); // 나는 type이 없으면 calc
     const a=R()<.5,side={1:players[a?0:1],2:players[a?1:0]},S=rvGame(R,side),w=rvWinner(S),f=w||(R()<.5?1:2),c=rvCount(S.b); // 무승부면 순서는 무작위
-    return{order:[side[f].id,side[3-f].id],score:{[side[1].id]:c[1],[side[2].id]:c[2]},draw:!w}},
+    const o=[side[f].id,side[3-f].id];return{order:o,tie:rvTie(o,!w),score:{[side[1].id]:c[1],[side[2].id]:c[2]},draw:!w}},
   goal:"끝날 때 내 돌을 더 많이",core:["내 돌 두 개 사이에 상대 돌을 끼우면 모두 뒤집어요.","상대 돌을 하나라도 뒤집는 칸에만 둘 수 있어요.","둘 곳이 없으면 넘기고, 둘 다 못 두면 끝나요."],
   ref:`<h4>뒤집기</h4><p>● ○ ○ □ → □에 ● → ● ● ● ●</p><p class="mu">● 내 돌 · ○ 상대 돌(실제 색과 상관없이) · □ 빈 칸</p>
 <ul><li>가로·세로·대각선 모두 돼요. 여러 줄이 한꺼번에 뒤집히기도 해요.</li><li>상대 돌을 하나라도 뒤집는 칸(금색 점)에만 둘 수 있어요.</li><li>둘 곳이 없으면 넘기고, 둘 다 둘 곳이 없으면 끝나요.</li><li>${RV_N}×${RV_N} 판, 검은 돌이 먼저. 끝날 때 돌이 많은 쪽이 이기고, 같으면 무승부예요.</li></ul>`,
@@ -200,8 +202,8 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
     if(ctx.auto)await ctx.wait(300);
     else await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    const order=win?[me.id,op.id]:[op.id,me.id];
-    ctx.done({order,score:{[me.id]:mc,[op.id]:oc},unit:'개',draw:dr,
+    const order=win||(dr&&(await ctx.rs('dr'))()<.5)?[me.id,op.id]:[op.id,me.id];
+    ctx.done({order,tie:rvTie(order,dr),score:{[me.id]:mc,[op.id]:oc},unit:'개',draw:dr,
       mine:[['내 돌',mc+'개'],['상대 돌',oc+'개'],['내가 뒤집은 돌',myFlips+'개'],['넘김',S.pass[mine]+'번']],
       note:dr?'돌 수가 같습니다.':win?'판 위에 내 돌이 더 많습니다.':'상대 돌이 더 많았습니다.',
       review:rvReview(S,{[mine]:'나',[3-mine]:op.name})});

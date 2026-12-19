@@ -55,8 +55,11 @@ function kaBot(S,type){
   const ok=vs.filter(x=>x[1]>=a-1);return ok[Math.floor(R()*ok.length)][0]}
 // 결과: 두 판 합친 창고가 많은 쪽 승, 같으면 무승부(-1). 12-07 '동점이면 후수 승'은 순서가 이기는 판정이라 뺌
 function kaWinner(S){const s0=S.b[6],s1=S.b[13];return s0>s1?0:s1>s0?1:-1}
-function kaResult(S){const w=kaWinner(S),score={};score[S.P[0].id]=S.b[6];score[S.P[1].id]=S.b[13];return{order:w===1?[S.P[1].id,S.P[0].id]:[S.P[0].id,S.P[1].id],score,draw:w<0}}
-const EXPORT={KA_SEEDS,KA_LV,KA_DEPTH,kaStore,kaNew,kaSow,kaPlay,kaMoves,kaNega,kaEnd,kaBot,kaWinner,kaResult};
+// R: 비겼을 때 순서를 가를 공개 무작위(없으면 예전처럼 고정). tie는 돌림판용(12-19)
+function kaResult(S,R){const w=kaWinner(S),score={};score[S.P[0].id]=S.b[6];score[S.P[1].id]=S.b[13];
+  const order=w===1||(w<0&&R&&R()<.5)?[S.P[1].id,S.P[0].id]:[S.P[0].id,S.P[1].id];return{order,tie:kaTie(order,w<0),score,draw:w<0}}
+const kaTie=(o,draw)=>draw?[{ids:o.slice()}]:[];
+const EXPORT={kaTie,KA_SEEDS,KA_LV,KA_DEPTH,kaStore,kaNew,kaSow,kaPlay,kaMoves,kaNega,kaEnd,kaBot,kaWinner,kaResult};
 // CORE END
 
 const TALK={
@@ -82,7 +85,7 @@ const DL=['내 창고','상대 창고','내 구멍','상대 구멍'];
 
 LS.register({
   id:'kalah',title:'만칼라',cat:'final',players:2,range:[2,2],
-  sim(R,players){const S=kaNew(R,players);while(!S.over)kaPlay(S,kaBot(S,S.P[S.turn].type));return kaResult(S)},
+  sim(R,players){const S=kaNew(R,players);while(!S.over)kaPlay(S,kaBot(S,S.P[S.turn].type));return kaResult(S,R)},
   desc:'구멍의 씨앗을 뿌려 내 창고에 더 많이 모으는 전통 놀이(칼라). 선후를 바꿔 두 판 합산.',
   goal:"두 판 합쳐 내 창고에 씨앗을 더 많이",core:["선후를 바꿔 두 판. 내 구멍을 누르면 씨앗을 한 알씩 뿌려요.","마지막 씨앗이 내 창고에 들어가면 한 번 더 둬요.","마지막 씨앗이 내 빈 구멍에 떨어지면 맞은편 씨앗까지 잡아요."],
   // 연습 한 판(공용 틀: index.html prStep — 「?」 규칙 창에서 시작, 기록 안 남음). 시드 3 = 내가 먼저(상대 노아). 한 번 더 → 잡기
@@ -205,7 +208,7 @@ button.kalah-pit:disabled{cursor:default}
     else await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
     const P0=S.P[0];
-    ctx.done({...kaResult(S),unit:'개',mine:[['내 창고(두 판)',s0+'개'],[op.name+' 창고',s1+'개'],['잡기',P0.caps+'번'],['한 번 더',P0.extra+'번']],
+    ctx.done({...kaResult(S,dr?await ctx.rs('dr'):null),unit:'개',mine:[['내 창고(두 판)',s0+'개'],[op.name+' 창고',s1+'개'],['잡기',P0.caps+'번'],['한 번 더',P0.extra+'번']],
       note:dr?'두 판 합계가 같습니다.':iWin?'창고에 더 많이 모았습니다.':'상대 창고가 더 많았습니다.'});
   }
 });

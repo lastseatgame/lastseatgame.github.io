@@ -69,13 +69,15 @@ function rpBotDecl(S,p){
 function rpRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.score-a.score).map(p=>p.id)}
 const rpDraw=S=>S.P[0].score===S.P[1].score;
 function rpSim(R,players){const S=rpNew(R,players);while(!S.over){rpDeclare(S,rpBotDecl(S,S.P[0]),rpBotDecl(S,S.P[1]));rpPlay(S,rpBotPlay(S,S.P[0]),rpBotPlay(S,S.P[1]))}
-  const score={};for(const p of S.P)score[p.id]=p.score;return{order:rpRank(S),score}}
+  const score={};for(const p of S.P)score[p.id]=p.score;const o=rpRank(S);return{order:o,tie:rpTie(S,o),score}}
 // 판 기록(12-08): 판마다 선언과 실제로 낸 손(거짓말은 ✗), 이긴 사람·점수. 숨은 것이 없어 한 줄씩 요약. nm(id)=부를 이름
 function rpReview(S,nm){
   const [a,b]=S.P,h=(i,x)=>RP_N[x.p[i]]+(x.p[i]!==x.d[i]?'✗':'');
   return[`말한 손(✗=말과 다르게 냄) · ${nm(a.id)} 대 ${nm(b.id)}`,...S.hist.map(x=>`${x.round}판 말 ${RP_N[x.d[0]]}·${RP_N[x.d[1]]} → 냄 ${h(0,x)}·${h(1,x)} · ${x.w<0?'비김':nm(S.P[x.w].id)+' +'+x.pts}`)].slice(0,40);
 }
-const EXPORT={RP_N,rpReview,RP_GOAL,RP_MAX,RP_STY,RP_K,rpBeat,rpWin,rpNew,rpDeclare,rpPlay,rpPost,rpGuess,rpVal,rpSoft,rpBotPlay,rpBotDecl,rpRank,rpDraw,rpSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const rpTie=(S,o)=>{const c=(a,b)=>b.score-a.score,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={rpTie,RP_N,rpReview,RP_GOAL,RP_MAX,RP_STY,RP_K,rpBeat,rpWin,rpNew,rpDeclare,rpPlay,rpPost,rpGuess,rpVal,rpSoft,rpBotPlay,rpBotDecl,rpRank,rpDraw,rpSim};
 // CORE END
 
 // 손 그림(금색 선): 바위·보·가위
@@ -199,7 +201,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>done()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',draw,mine:[['점수',me.score],['말한 대로 이김',me.hon+'번'],['거짓말',me.lie+'번'],['상대 점수',op.score]],
+    ctx.done({order,tie:rpTie(S,order),score,unit:'점',draw,mine:[['점수',me.score],['말한 대로 이김',me.hon+'번'],['거짓말',me.lie+'번'],['상대 점수',op.score]],
       note:`${S.round}판 · ${jo(O.name,'은','는')} 말한 대로 ${S.round-op.lie}번, 거짓 ${op.lie}번`,review:rpReview(S,id=>id==='me'?'나':I(id).name)});
   }
 });

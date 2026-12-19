@@ -49,14 +49,15 @@ const FX={
   win:t=>{roll(t,.55,.22);tone(t,220,.55,.08,'sine',660);boom(t+.58);chord(t+.6,[440,554,659,880],1.1,.15,.04);tone(t+.62,1760,.8,.04,'sine')},
   lose:t=>{roll(t,.4,.18);boom(t+.43,.6);chord(t+.45,[220,262,330],.9,.13);tone(t+.45,165,1,.1,'triangle',140)},
   out:t=>{boom(t,.75);tone(t+.05,330,1.3,.22,'triangle',62);tone(t+.05,165,1.3,.16,'sine',40);noise(t,.9,.06,'lowpass',500)},
-  survive:t=>{chord(t,[587,740,880,1175],.6,.26,.05);tone(t+.2,2349,.45,.05,'sine')}};
+  survive:t=>{chord(t,[587,740,880,1175],.6,.26,.05);tone(t+.2,2349,.45,.05,'sine')},
+  wheel:t=>{tick(t,1250,.16);chord(t+.02,[784,1175],.55,.12,.06)}}; // 12-19 돌림판 멈춤(돌 때 틱은 tap)
 function play(n,force){const f=FX[n];if(!f||!cfg.on||cfg.vol<=0||document.hidden||!ac)return;
   // 아직 못 깨웠으면 쌓아 두지 않고 넘긴다(누르는 순간이면 곧 깨어나니 그대로 낸다)
   if(ac.state!=='running'){ac.resume().catch(()=>{});if(!navigator.userActivation?.isActive)return}
   const k=GRP[n]||n,now=performance.now();if(!force&&now-(last[k]??-1e9)<GAP[k])return;last[k]=now;
   fxBus.gain.value=fxGain();const t=ac.currentTime+.01;
   if(k==='big'){const g=muBus.gain,b=muGain();g.cancelScheduledValues(t);g.setValueAtTime(b*.25,t);g.setValueAtTime(b*.25,t+1.6);g.linearRampToValueAtTime(b,t+2.6)} // 결과 소리 동안 음악을 낮춤
-  try{f(t);LOG.push(n);if(LOG.length>30)LOG.shift()}catch(e){}}
+  try{f(t);LOG.push(n);if(LOG.length>100)LOG.shift()}catch(e){}} // 12-19: 돌림판 틱(tap)이 한 번에 10~20개라 30개면 앞 기록이 밀려 시험이 놓쳤음
 
 // ── 배경음악 재료(12-19, 대표가 12-18 후보 셋 중 미니멀 신스를 고름 — 셋 다 넣어 두고 위 BGM 글자로 고른다)
 // 곡 하나 = 16분음 격자 + 악기 층(GainNode). 장면(로비·게임·시간 얼마 안 남음)마다 층 크기만 서서히 바꿔 로비↔게임이 같은 곡으로 이어진다.

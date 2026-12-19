@@ -81,7 +81,8 @@ function szChoose(S,p,R,L,type){
 // 봇 이동. 상대가 이번에 고른 이동은 받지 않는다(엿보기 없음). 처음 세 라운드는 비슷한 수의 폭을 넓혀 판마다 길이 달라지게
 const szBot=(S,p,R,type)=>szChoose(S,p,R,SZ_LV[szLevel(type)],type);
 function szGame(R,side){const S=szNew(R);while(S.round<SZ_RD)szStep(S,szBot(S,1,R,side[1].type),szBot(S,2,R,side[2].type));return S}
-const EXPORT={SZ_N,SZ_RD,SZ_MID,SZ_MOVES,SZ_LV,SZ_CELLS,szAdv,szRC,szD,szDest,szMoves,szNew,szScore,szStep,szWinner,szAim,szToward,szRoll,szMatrix,szHyp,szLevel,szChoose,szBot,szGame};
+const szTie=(o,draw)=>draw?[{ids:o.slice()}]:[]; // 비기면 공개 무작위로 가른 두 사람 — 돌림판용(12-19)
+const EXPORT={szTie,SZ_N,SZ_RD,SZ_MID,SZ_MOVES,SZ_LV,SZ_CELLS,szAdv,szRC,szD,szDest,szMoves,szNew,szScore,szStep,szWinner,szAim,szToward,szRoll,szMatrix,szHyp,szLevel,szChoose,szBot,szGame};
 // CORE END
 
 const SZ_TALK={ // 0 시작 · 1 봇이 이김 · 2 봇이 짐 · 3 봇이 빼앗음 · 4 부딪힘
@@ -105,8 +106,8 @@ LS.register({
   desc:'둘이 동시에 몰래 움직여 의자를 차지하고 빼앗는 1:1 수읽기. 끝날 때 가진 의자만 셉니다.',
   sim(R,players){players=players.map(p=>({...p,type:p.type||'calc'})); // 나는 type이 없으면 calc
     const side={1:players[0],2:players[1]},S=szGame(R,side),w=szWinner(S),a=szScore(S,1),b=szScore(S,2);
-    const order=w===2?[side[2].id,side[1].id]:[side[1].id,side[2].id];
-    return{order,score:{[side[1].id]:a,[side[2].id]:b},draw:!w}},
+    const order=w===2||(!w&&R()<.5)?[side[2].id,side[1].id]:[side[1].id,side[2].id];
+    return{order,tie:szTie(order,!w),score:{[side[1].id]:a,[side[2].id]:b},draw:!w}},
   goal:"끝날 때 의자 점수를 더 많이",core:["둘이 몰래 갈 칸(한 칸 또는 제자리)을 골라 함께 움직여요.","의자에 들어가면 차지하고, 상대 의자에 들어가면 빼앗아요.","같은 칸으로 가면 둘 다 제자리로. 앉아 버티면 지켜요."],
   ref:`<h4>움직임</h4><p>위·아래·왼쪽·오른쪽 한 칸, 또는 제자리. 둘이 몰래 골라 함께 움직여요.</p>
 <table><tr><td>빈 의자에 들어감</td><td>차지</td></tr><tr><td>상대 의자에 들어감</td><td>빼앗음</td></tr><tr><td>둘이 같은 칸으로</td><td>부딪혀 둘 다 제자리(의자에 앉아 버티면 지켜요)</td></tr></table>
@@ -236,7 +237,8 @@ LS.register({
     if(ctx.auto)await ctx.wait(400);
     else await ctx.input(r=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>r()});
     ctx.bar.innerHTML='';
-    ctx.done({order:w===2?[op.id,'me']:['me',op.id],draw:!w,score:{me:a,[op.id]:b},unit:'점',note:'점수가 같고 가운데 의자 주인도 없으며, 가운데까지 거리도 같아 무승부입니다.',
+    const order=w===2||(!w&&(await ctx.rs('dr'))()<.5)?[op.id,'me']:['me',op.id];
+    ctx.done({order,tie:szTie(order,!w),draw:!w,score:{me:a,[op.id]:b},unit:'점',note:'점수가 같고 가운데 의자 주인도 없으며, 가운데까지 거리도 같아 무승부입니다.',
       mine:[['의자 점수',a+'점'],['차지',myCaps+'번'],['빼앗음',mySteal+'번'],['부딪힘',myBump+'번']]});
   }
 });

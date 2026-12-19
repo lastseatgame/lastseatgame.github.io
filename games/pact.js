@@ -126,7 +126,9 @@ function paReview(S,nm,anns=[]){
     let cur=`${x.k}R`;for(const it of[...(items.length?items:['짝 없음']),...(lie.length?['거짓말:',...lie]:[])]){if((cur+' '+it).length>60){L.push(cur);cur='   '+it}else cur+=' '+it}L.push(cur)}
   return L.slice(0,40);
 }
-const EXPORT={PA_START,paReview,PA_MIN,PA_MAX,PA_CLEAN,PA_CUP,PA_HURT,PA_BOTH,paOut,paPay,paNew,paGet,paTrust,paFuture,paFixPick,paFixAct,paMatch,paLead,paPickBot,paRival,paActBot,paBotPicks,paPlay,paEnd,paCmp,paRank,paBotActs,paSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const paTie=(S,o)=>{const c=paCmp,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={paTie,PA_START,paReview,PA_MIN,PA_MAX,PA_CLEAN,PA_CUP,PA_HURT,PA_BOTH,paOut,paPay,paNew,paGet,paTrust,paFuture,paFixPick,paFixAct,paMatch,paLead,paPickBot,paRival,paActBot,paBotPicks,paPlay,paEnd,paCmp,paRank,paBotActs,paSim};
 // CORE END
 
 const PA_IC='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#e0c180" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-.6 6.2A3.4 3.4 0 0 1 12 12.4a3.4 3.4 0 0 1-3.4-3.2z"/><path d="M12 12.4V19M8.5 20.5h7"/></g><path d="M8.5 6.6h7" stroke="#e0c180" stroke-width="1" opacity=".55"/></svg>';
@@ -144,7 +146,7 @@ const paBot=id=>BOTS.find(b=>b.id===id);
 
 LS.register({
   id:'pact',title:'약속의 잔',cat:'main',players:8,range:[4,8],
-  sim(R,players){const S=paSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:paRank(S),score}},
+  sim(R,players){const S=paSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=paRank(S);return{order:o,tie:paTie(S,o),score}},
   desc:'서로 고른 둘이 짝. 잔을 나눌지 혼자 마실지 몰래 골라요.',
   goal:"믿을 짝과 잔을 나눠 칩 모으기",core:["라운드마다 잔을 나눌 사람을 몰래 골라요. 서로 고르면 약속 짝(큰 잔).","짝끼리 몰래 나누기·혼자 마시기. 둘 다 나누면 득, 둘 다 혼자면 −2.","혼자 마신 쪽이 더 받지만, 다음 라운드엔 낯선 잔에 못 껴요."],
   // 참고표 창(index.html이 띄움): 칸 숫자는 paPay에서 바로 만든다
@@ -342,7 +344,7 @@ button.pact-p{border-color:var(--line)}
     const order=oi.map(i=>S.P[i].id),w=paGet(S,order[0]),T=order.filter(id=>{const q=paGet(S,id);return q.chips===w.chips&&q.bet===w.bet}),V=T.filter(id=>paGet(S,id).voted===w.voted);
     if(T.length>1)await line(null,V.length>1?`${V.map(call).join('·')} 모두 ${w.chips}칩, 골라진 횟수도 같아 추첨으로 ${jo(call(order[0]),'이','가')} 1위입니다.`:`${T.map(call).join('·')} 모두 ${w.chips}칩. 가장 많이(${w.voted}번) 골라진 ${jo(call(order[0]),'이','가')} 1위입니다.`);
     const score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order,score,unit:'칩',mine:[['칩',me.chips],['지킴',me.kept+'번'],['배신',me.bet+'번'],['약속 짝',S.hist.filter(h=>h.mut.some(x=>x.includes('me'))).length+'번']],review:paReview(S,id=>id==='me'?'나':info(id).name,anns)});
+    ctx.done({order,tie:paTie(S,order),score,unit:'칩',mine:[['칩',me.chips],['지킴',me.kept+'번'],['배신',me.bet+'번'],['약속 짝',S.hist.filter(h=>h.mut.some(x=>x.includes('me'))).length+'번']],review:paReview(S,id=>id==='me'?'나':info(id).name,anns)});
   }
 });
 })();

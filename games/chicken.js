@@ -101,7 +101,7 @@ function ckRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||
 function ckSim(R,players){
   const S=ckNew(R,players);
   for(const pr of S.pairs){for(const[x,y]of pr){const a=S.P[x],b=S.P[y],M=ckMatch(S,a,b,ckCard(S,a),ckCard(S,b));ckAuto(S,M,p=>ckBot(S,M,p))}S.round++}
-  const score={};for(const p of S.P)score[p.id]=p.chips;return{order:ckRank(S),score};
+  const score={};for(const p of S.P)score[p.id]=p.chips;const o=ckRank(S);return{order:o,tie:ckTie(S,o),score};
 }
 // 판 기록: 승부마다 두 사람의 무게 카드와 턴별 행동(버=버팀, 피=피함), 결과. N(id)=보일 이름
 function ckReview(S,N){
@@ -111,7 +111,9 @@ function ckReview(S,N){
       (x.kind==='both'?'둘 다 피함':x.kind==='swerve'?`${N(x.winner)} +${x.amt}칩`:x.winner?`충돌, ${N(x.loser)} −${x.lost}칩`:`충돌, 둘 다 −${CK_CRASH/2}칩`))}
   return o;
 }
-const EXPORT={CK_ROUNDS,CK_START,CK_STAKE,CK_CRASH,CK_TURNS,CK_W,ckPairs,ckNew,ckLeft,ckOppW,ckMatch,ckStep,ckEV,ckBot,ckCard,ckAuto,ckRank,ckSim,ckReview};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const ckTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.win-a.win,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={ckTie,CK_ROUNDS,CK_START,CK_STAKE,CK_CRASH,CK_TURNS,CK_W,ckPairs,ckNew,ckLeft,ckOppW,ckMatch,ckStep,ckEV,ckBot,ckCard,ckAuto,ckRank,ckSim,ckReview};
 // CORE END
 
 const CAR=c=>`<svg viewBox="0 0 44 22" aria-hidden="true"><path d="M2 16v-4.5l6-1.5 6-6h13l8 6 7 1.5v4.5z" fill="${c}"/><path d="M15.5 6h5v4h-9zM22.5 6h4l5 4h-9z" fill="#0d0d11" opacity=".55"/><circle cx="12" cy="17" r="3.4" fill="#0d0d11" stroke="${c}" stroke-width="1.4"/><circle cx="33" cy="17" r="3.4" fill="#0d0d11" stroke="${c}" stroke-width="1.4"/></svg>`;
@@ -307,7 +309,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>done()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,tie:ckTie(S,order),score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['이긴 승부',me.win],['진 승부',me.lose],['충돌',me.crash]],review:ckReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();

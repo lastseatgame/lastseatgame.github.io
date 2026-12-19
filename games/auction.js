@@ -61,7 +61,9 @@ function auPlay(S,bids){
 }
 const auScore=p=>p.tre+p.chips;
 function auRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>auScore(b)-auScore(a)||b.tre-a.tre).map(p=>p.id)}
-const EXPORT={AU_ROUNDS,AU_START,auNew,auValue,auGuess,auEV,auBotBid,auPlay,auScore,auRank};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const auTie=(S,o)=>{const c=(a,b)=>auScore(b)-auScore(a)||b.tre-a.tre,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={auTie,AU_ROUNDS,AU_START,auNew,auValue,auGuess,auEV,auBotBid,auPlay,auScore,auRank};
 // CORE END
 
 const LINES={greedy:'이번 상자는 내가 가져간다.',safe:'저는 조금만 걸게요.',calc:'2등 자리가 제일 남는 장사죠.',bluff:'전부 건다! …아마도.',loyal:'값만큼만 정직하게 낼게요.',fox:'누가 1등 하든 난 상관없어.',coward:'저, 저는 조금만요…'};
@@ -70,7 +72,7 @@ const BOX=v=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10H4z
 LS.register({
   id:'auction',title:'눈치 경매',cat:'main',players:8,range:[3,8],
   sim(R,players){const S=auNew(R,players);while(S.round<AU_ROUNDS){const b={};for(const p of S.P)b[p.id]=auBotBid(S,p);auPlay(S,b)}
-    const score={};for(const p of S.P)score[p.id]=auScore(p);return{order:auRank(S),score}},
+    const score={};for(const p of S.P)score[p.id]=auScore(p);const o=auRank(S);return{order:o,tie:auTie(S,o),score}},
   desc:'보물 상자를 몰래 입찰. 1등이 갖고, 1등이 낸 칩은 2등에게.',
   goal:"보물 점수 + 남은 칩을 가장 많이",core:["상자마다 모두 몰래 칩을 걸어요(0칩도 돼요).","가장 많이 건 사람이 상자를 가져가요.","1등이 건 칩은 2등이 받아요. 2등을 노려도 돼요."],
   // 연습 한 판(공용 틀: index.html prStep — 「?」 규칙 창에서 시작, 기록 안 남음). 늘 같은 시드로 상자 두 개
@@ -201,7 +203,7 @@ LS.register({
     // 판 기록: 상자마다 모두의 입찰(큰 순)과 낙찰. 60자 넘으면 다음 줄로
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=hist.flatMap((r,i)=>wrap(`${i+1}R 보물 ${r.V}:`,[...r.bids.map(x=>`${RN(x.id)} ${x.b}`),r.carry?'→ 이월':`→ ${RN(r.winner)} 낙찰`]));
-    ctx.done({order,score,unit:'점',mine:[['보물',me.tre],['남은 칩',me.chips],['낙찰',me.won+'번'],['2등 수입',me.got2]],review});
+    ctx.done({order,tie:auTie(S,order),score,unit:'점',mine:[['보물',me.tre],['남은 칩',me.chips],['낙찰',me.won+'번'],['2등 수입',me.got2]],review});
   }
 });
 })();

@@ -45,7 +45,9 @@ function duPlay(S,presses){
 }
 const duScore=p=>p.chips+p.tre;
 function duRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>duScore(b)-duScore(a)||b.chips-a.chips).map(p=>p.id)}
-const EXPORT={DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duSet,duValue,duBotPrice,duPlay,duScore,duRank};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const duTie=(S,o)=>{const c=(a,b)=>duScore(b)-duScore(a)||b.chips-a.chips,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={duTie,DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duSet,duValue,duBotPrice,duPlay,duScore,duRank};
 // CORE END
 
 const LINES={greedy:['숨은 게 많을수록 설레지.','이건 내가 먼저 누른다.'],safe:['보이는 것만 믿을게요.','싸지면 그때 볼게요.'],calc:['보이는 합에 평균을 더하면…','기댓값보다 비싸면 안 삽니다.'],
@@ -57,7 +59,7 @@ const BOXV=(b,open)=>`<div class="dutch-box">${b.t.map((v,i)=>GEM(open||b.show.i
 LS.register({
   id:'dutch',title:'떨이 경매',cat:'main',players:8,range:[3,8],
   sim(R,players){const S=duNew(R,players);while(S.round<S.rounds){duBox(S);const pr={};for(const p of S.P)pr[p.id]=duBotPrice(S,p);duPlay(S,pr)}
-    const score={};for(const p of S.P)score[p.id]=duScore(p);return{order:duRank(S),score}},
+    const score={};for(const p of S.P)score[p.id]=duScore(p);const o=duRank(S);return{order:o,tie:duTie(S,o),score}},
   desc:'값이 1칩씩 내려가는 상자. 먼저 누르면 사지만 속은 일부만 보여요.',
   goal:"남은 칩 + 보석 점수를 가장 많이",core:["상자 값이 1칩씩 내려가요. 먼저 \"산다\"를 누른 사람이 사요.","보석 4개 중 몇 개만 보여요. 판마다 폭탄·왕보석 수가 달라요.","싸게 사려고 기다리면 남이 먼저 사 가요."],
   rules:`<ol><li>상자 ${DU_ROUNDS}개(6명 이상이면 ${DU_ROUNDS_BIG}개)가 차례로 나와요. 상자마다 보석 4개가 들어 있고, 그중 1~3개만 보여요.</li>
@@ -180,7 +182,7 @@ LS.register({
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=log.flatMap(({k,r,th})=>[`${k}R 보석 ${r.t.map((v,i)=>r.show.includes(i)?v:`(${v})`).join(' ')} = ${fmt(r.val)} · ${r.winner?`${RN(r.winner)} ${r.price}칩`:'안 팔림'}`,
       ...(Object.keys(th).length?wrap('   누를 값:',S.P.filter(p=>p.id in th).map(p=>`${RN(p.id)} ${th[p.id]||'−'}`)):[])]); // 온라인 친구 기기는 봇 값을 모름(방장 기기만 정함)
-    ctx.done({order,score,unit:'점',mine:[['남은 칩',me.chips],['보석',me.tre],['산 상자',me.won+'개'],['쓴 칩',me.paid]],review});
+    ctx.done({order,tie:duTie(S,order),score,unit:'점',mine:[['남은 칩',me.chips],['보석',me.tre],['산 상자',me.won+'개'],['쓴 칩',me.paid]],review});
   }
 });
 })();

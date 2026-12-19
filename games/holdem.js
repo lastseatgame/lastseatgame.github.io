@@ -138,7 +138,9 @@ function hdReview(S,nm){
     L.push('   '+x.P.map(p=>`${nm(p.id)} ${p.hole.map(hdCard).join('')}${p.fold?'(폴드)':''}`).join(' · '))}
   return L.slice(0,40);
 }
-const EXPORT={HD_HANDS,hdReview,HD_START,HD_SB,HD_BB,HD_CAP,hv,hvCat,hdName,hdNew,hdLive,hdPot,hdOver,hdStart,hdOpts,hdActor,hdAct,hdStreet,hdSettle,hdEq,hdBot,hdHand,hdOrder,hdSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const hdTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={hdTie,HD_HANDS,hdReview,HD_START,HD_SB,HD_BB,HD_CAP,hv,hvCat,hdName,hdNew,hdLive,hdPot,hdOver,hdStart,hdOpts,hdActor,hdAct,hdStreet,hdSettle,hdEq,hdBot,hdHand,hdOrder,hdSim};
 // CORE END
 
 const SU='♠♥♦♣',SN=['스페이드','하트','다이아','클로버'],ST=['프리플롭','플롭','턴','리버'];
@@ -157,7 +159,7 @@ const RANKS=[['스트레이트 플러시','같은 무늬 연속 5장'],['포카�
 
 LS.register({
   id:'holdem',title:'홀덤 한 판',cat:'cliff',players:4,range:[2,4],
-  sim(R,players){const S=hdSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:hdOrder(S),score}},
+  sim(R,players){const S=hdSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=hdOrder(S);return{order:o,tie:hdTie(S,o),score}},
   desc:'간단한 텍사스 홀덤. 레이즈는 정해진 만큼만, 여덟 판 뒤 칩이 많은 순.',
   goal:"좋은 패와 배짱으로 칩 모으기",core:["내 카드 2장 + 가운데 공용 카드 5장 중 좋은 5장으로 겨뤄요.","차례마다 폴드(포기)·콜(따라 내기)·레이즈(올리기) 중 하나를 골라요.","끝까지 남은 사람 중 족보가 가장 높은 사람이 가운데 칩을 가져가요."],
   // 족보·참고표 창(index.html이 띄움). 예시 5장은 hv로 족보를 확인함(12-18)
@@ -324,7 +326,7 @@ LS.register({
       {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
     const dr=S.P.length===2&&!cmp(S.P[0],S.P[1]); // 1:1 칩·탈락 차례까지 같으면 무승부(12-18 점검 19번)
-    ctx.done({order,score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['최고 족보',me.best?hdName(me.best):'-'],['폴드',me.folds+'번']],review:hdReview(S,id=>id==='me'?'나':info(id).name)});
+    ctx.done({order,tie:hdTie(S,order),score,unit:'칩',draw:dr,mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['최고 족보',me.best?hdName(me.best):'-'],['폴드',me.folds+'번']],review:hdReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });
 })();

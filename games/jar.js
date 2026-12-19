@@ -110,7 +110,9 @@ const jrCmp=(a,b)=>b.chips-a.chips||jrLastTry(b)-jrLastTry(a)||jrFirstTry(a)-jrF
 function jrRank(S){return shuffle(S.P.slice(),S.R).sort(jrCmp).map(p=>p.id)}
 function jrRound(S,pick){const said=jrTalk(S),picks={};for(const p of jrIn(S))picks[p.id]=pick&&pick(S,p,said)||jrBot(S,p,said);for(const p of S.P)delete p.plan;return jrPlay(S,picks)}
 function jrSim(R,players){const S=jrNew(R,players);while(!S.over)jrRound(S);return S}
-const EXPORT={jrLastTry,jrFirstTry,jrCmp,JR_K,JR_T,JR_START,JR_BASE,JR_ADD,JR_PEN,JR_MIN,JR_MAX,jrNew,jrIn,jrCan,jrPlay,jrTalk,jrTh,jrLock,jrWant,jrHz0,jrHz,jrGuess,jrSig,jrCrowd,jrBot,jrRank,jrRound,jrSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const jrTie=(S,o)=>{const c=jrCmp,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={jrTie,jrLastTry,jrFirstTry,jrCmp,JR_K,JR_T,JR_START,JR_BASE,JR_ADD,JR_PEN,JR_MIN,JR_MAX,jrNew,jrIn,jrCan,jrPlay,jrTalk,jrTh,jrLock,jrWant,jrHz0,jrHz,jrGuess,jrSig,jrCrowd,jrBot,jrRank,jrRound,jrSim};
 // CORE END
 
 // 봇 한마디(15자 안팎): 말 종류(g 넣겠다·w 기다리겠다·pact 다 같이 기다리자·x 속뜻 없음) × 성격
@@ -127,7 +129,7 @@ const POT=(n,cls='')=>`<div class="jar-jar ${cls}"><div class="jar-neck"></div><
 
 LS.register({
   id:'jar',title:'쌓이는 항아리',cat:'main',players:8,range:[3,8],
-  sim(R,players){const S=jrSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:jrRank(S),score}},
+  sim(R,players){const S=jrSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=jrRank(S);return{order:o,tie:jrTie(S,o),score}},
   desc:'항아리가 커질 때까지 기다릴까, 지금 들고 나갈까. 혼자 손 넣은 사람만 가져가요.',
   goal:'언제 항아리를 들고 나갈지 골라 칩 1위',
   core:['항아리는 칩 4개로 시작해 라운드마다 3개씩 늘어요.','모두 몰래 손 넣기·기다리기. 혼자 넣으면 다 갖고 빠져요.','여럿이 넣으면 모두 −2칩. 끝까지 남으면 항아리를 나눠요.'],
@@ -278,7 +280,7 @@ LS.register({
       ...wrap('봇 문턱(이 크기부터 넣고 싶음):',S.P.filter(p=>!p.me).map(p=>`${RN(p.id)} ${p.k.th}`))];
     {const [a,b]=order.map(byId),LT=p=>jrLastTry(p)?jrLastTry(p)+'R':'안 넣음',FT=p=>jrFirstTry(p)<99?jrFirstTry(p)+'R':'안 넣음';
       if(a.chips===b.chips)review.push(`1위 동점(칩 ${a.chips}) → `+(!jrCmp(a,b)?'제비뽑기':`마지막 손 넣기 ${RN(a.id)} ${LT(a)}·${RN(b.id)} ${LT(b)}`+(jrLastTry(a)===jrLastTry(b)?`, 처음 ${FT(a)}·${FT(b)}`:'')))}
-    ctx.done({order,score,unit:'칩',review,mine:[['남은 칩',me.chips],['가져간 항아리',me.took?me.took+'개':'없음'],['부딪힘',me.hits+'번'],['나눠 받음',me.in?me.share+'개':'-']]});
+    ctx.done({order,tie:jrTie(S,order),score,unit:'칩',review,mine:[['남은 칩',me.chips],['가져간 항아리',me.took?me.took+'개':'없음'],['부딪힘',me.hits+'번'],['나눠 받음',me.in?me.share+'개':'-']]});
   }
 });
 })();

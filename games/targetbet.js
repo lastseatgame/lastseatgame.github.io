@@ -159,7 +159,9 @@ function tbReview(S,N){
     for(let i=0;i<h.P.length;i+=2)o.push('  '+h.P.slice(i,i+2).map(p=>{const u=p.c[0]==null,s=tbSum(p.c);return`${N(p.id)} [${u?'?':p.c[0]}]${p.c.slice(1).join(' ')}=${u?'?':s}${p.f?' 포기':!u&&s>T?' 넘음':''}`}).join(' · '))});
   return o;
 }
-const EXPORT={tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const tbTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={tbTie,tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
 // CORE END
 
 const LINES={
@@ -177,7 +179,7 @@ const TG=(v,nw)=>v==null?`<span class="targetbet-tg targetbet-tq" role="img" ari
 
 LS.register({
   id:'targetbet',title:'목표 숫자 베팅',cat:'cliff',players:4,range:[2,4],
-  sim(R,players){const S=tbSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:tbOrder(S),score}},
+  sim(R,players){const S=tbSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=tbOrder(S);return{order:o,tie:tbTie(S,o),score}},
   desc:'목표 카드 두 장의 합을 넘지 않고 가장 가깝게. 두 번째 목표는 늦게 열려요.',
   goal:'카드 합을 목표에 가장 가깝게, 넘으면 꽝',
   core:['목표 = 목표 카드 두 장의 합. 두 번째 카드는 늦게 열려요.','내 카드 2장 중 1장만 숨기고, 원하면 한 장씩 더 받아요(공개).','두 번 베팅. 목표를 넘으면 지고, 가장 가까운 사람이 판돈을 가져요.'],
@@ -385,7 +387,7 @@ LS.register({
     const o0=tbOrder(S),cmp=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['목표 딱 맞힘',me.exact+'번'],['포기',me.folds+'번']],review:tbReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,tie:tbTie(S,order),score,unit:'칩',mine:[['남은 칩',me.chips],['가져간 판',me.won+'번'],['목표 딱 맞힘',me.exact+'번'],['포기',me.folds+'번']],review:tbReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();

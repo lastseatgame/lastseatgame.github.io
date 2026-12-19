@@ -146,7 +146,7 @@ function tgRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.wins-a.wins||b.
 function tgSim(R,players){
   const S=tgNew(R,players);
   while(!tgOver(S)){tgGame(S);while(!S.G.end)tgStep(S,tgBot(S,0),tgBot(S,1))}
-  const score={};for(const p of S.P)score[p.id]=p.wins;return{order:tgRank(S),score};
+  const score={};for(const p of S.P)score[p.id]=p.wins;const o=tgRank(S);return{order:o,tie:tgTie(S,o),score};
 }
 // 판 기록: 판마다 차례별로 건 칩 + 봇이 '칩 n개' 하고 말한 수와 실제로 건 수(h.say, 화면에서 붙임). N(id)=보일 이름
 function tgReview(S,N){
@@ -157,7 +157,9 @@ function tgReview(S,N){
     if(sd.length)o.push(`  ${nm[sd[0].say.i]} 말한 수→건 수: ${sd.map(h=>h.say.n+'→'+h.b[h.say.i]).join(' ')}`)});
   return o.map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
-const EXPORT={tgReview,TG_CH,TG_END,TG_WIN,TG_MAXG,TG_MAX,tgCap,TG_STY,TG_K,tgSt,tgNew,tgGame,tgOver,tgStep,tgNext,tgEv,tgV,tgH,tgEq,tgView,tgGuess,tgVals,tgBot,tgTalk,tgRank,tgSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const tgTie=(S,o)=>{const c=(a,b)=>b.wins-a.wins||b.pulls-a.pulls,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={tgTie,tgReview,TG_CH,TG_END,TG_WIN,TG_MAXG,TG_MAX,tgCap,TG_STY,TG_K,tgSt,tgNew,tgGame,tgOver,tgStep,tgNext,tgEv,tgV,tgH,tgEq,tgView,tgGuess,tgVals,tgBot,tgTalk,tgRank,tgSim};
 // CORE END
 
 const TG_WINL={greedy:'역시 힘이 최고야.',safe:'아껴 둔 보람이 있네요.',calc:'계산대로입니다.',bluff:'봤지? 내 팔 힘.',loyal:'정직하게 당겼어요.',fox:'끝까지 숨겼지.',coward:'어, 어떻게 이겼지…'};
@@ -312,7 +314,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'승',mine:[['이긴 판',me.wins+'판'],['당긴 횟수',me.pulls+'번'],['상대 이긴 판',op.wins+'판']],note:`${jo(nm,'이','가')} 한 번에 건 칩은 평균 ${avg}개였습니다.`,review:tgReview(S,id=>id===me.id?'나':nm)});
+    ctx.done({order,tie:tgTie(S,order),score,unit:'승',mine:[['이긴 판',me.wins+'판'],['당긴 횟수',me.pulls+'번'],['상대 이긴 판',op.wins+'판']],note:`${jo(nm,'이','가')} 한 번에 건 칩은 평균 ${avg}개였습니다.`,review:tgReview(S,id=>id===me.id?'나':nm)});
   }
 });
 })();

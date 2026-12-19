@@ -138,7 +138,9 @@ function tfReview(S,nm){
     let cur=`${r+1}R`;for(const it of[...items,...(said.length?['말:',...said]:[])]){if((cur+' '+it).length>60){L.push(cur);cur='   '+it}else cur+=' '+it}L.push(cur)});
   return L.slice(0,40);
 }
-const EXPORT={TF_ROUNDS,tfReview,TF_START,TF_NT,TF_PEN,TF_V1R,tfRep,tfV,tfNew,tfDeal,tfOdds,tfPred,tfDist,tfBot,tfTalk,tfSay,tfPlay,tfRank,tfSim,tfTop};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const tfTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.fit-a.fit,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={tfTie,TF_ROUNDS,tfReview,TF_START,TF_NT,TF_PEN,TF_V1R,tfRep,tfV,tfNew,tfDeal,tfOdds,tfPred,tfDist,tfBot,tfTalk,tfSay,tfPlay,tfRank,tfSim,tfTop};
 // CORE END
 
 // 봇 말(15자 안팎, 성격대로): 선언 n=번호, v=1인당 칩
@@ -168,7 +170,7 @@ const tfCast=id=>CAST.find(p=>p.id===id);
 
 LS.register({
   id:'tablefit',title:'합석',cat:'main',players:8,range:[4,8],
-  sim(R,players){const S=tfSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:tfRank(S),score}},
+  sim(R,players){const S=tfSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=tfRank(S);return{order:o,tie:tfTie(S,o),score}},
   desc:'정원이 딱 차는 테이블에만 칩. 모자라도 넘쳐도 꽝.',
   goal:"정원에 딱 맞게 앉아 칩 모으기",core:["정원(의자 수)이 작을수록 칩이 커요. 1인석 칩은 연달아 못 받아요.","모두 몰래 테이블 하나에 앉아요. 갈 곳을 미리 말해도 돼요(거짓말 가능).","앉은 사람 수가 정원과 딱 맞아야 칩. 모자라면 0, 넘치면 −1."],
   rules:`<ol><li>모두 칩 ${TF_START}개로 시작해 ${TF_ROUNDS}라운드를 해요.</li>
@@ -322,7 +324,7 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
     const cmp=(a,b)=>b.chips-a.chips||b.fit-a.fit,ix=await ctx.act(null,'rk',()=>tfRank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',mine:[['칩',me.chips],['딱 맞음',me.fit+'번'],['넘침',me.over+'번'],['말한 대로',me.made?`${me.kept}/${me.made}`:'-']],review:tfReview(S,id=>id==='me'?'나':info(id).name)});
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:tfTie(S,ix.map(i=>S.P[i].id)),score,unit:'칩',mine:[['칩',me.chips],['딱 맞음',me.fit+'번'],['넘침',me.over+'번'],['말한 대로',me.made?`${me.kept}/${me.made}`:'-']],review:tfReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });
 })();

@@ -87,7 +87,9 @@ function mkPlay(S,boxes){
 }
 const mkRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.sold-a.sold).map(p=>p.id);
 function mkSim(R,players){const S=mkNew(R,players);while(S.round<MK_ROUNDS){mkDeal(S);const b={};for(const p of S.P)b[p.id]=mkBot(S,p);mkPlay(S,b)}return S}
-const EXPORT={MK_ROUNDS,MK_START,MK_BOX,MK_PMAX,MK_G,mkNew,mkDeal,mkFix,mkBot,mkPlay,mkRank,mkSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const mkTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.sold-a.sold,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={mkTie,MK_ROUNDS,MK_START,MK_BOX,MK_PMAX,MK_G,mkNew,mkDeal,mkFix,mkBot,mkPlay,mkRank,mkSim};
 // CORE END
 
 const MK_NAME=['양초','찻잎','목도리'],MK_IC=['🕯️','🍵','🧣'];
@@ -95,7 +97,7 @@ const MK_SAY={greedy:'비싸게 팔아야 장사지.',safe:'싸게, 확실하게
 
 LS.register({
   id:'market',title:'마감 장터',cat:'main',players:8,range:[3,8],
-  sim(R,players){const S=mkSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:mkRank(S),score}},
+  sim(R,players){const S=mkSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=mkRank(S);return{order:o,tie:mkTie(S,o),score}},
   desc:'상자 값을 몰래 정해요. 싼 상자부터 손님 수만큼 팔려요.',
   goal:"팔릴 값을 맞혀 칩 모으기",core:["물건마다 상자를 몇 칩에 팔지 몰래 정해요(상자마다 원가 1칩).","싼 상자부터 손님 수만큼 팔려요.","비싸면 안 팔리고, 너무 싸면 남는 게 적어요."],
   rules:`<ol><li>모두 칩 ${MK_START}개로 시작해요. ${MK_ROUNDS}라운드 동안 물건 3가지를 팔아요.</li>
@@ -224,7 +226,7 @@ LS.register({
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=['상자: 물건 첫 글자+값, x = 안 팔림, 쉼 = 안 냄',...S.hist.flatMap((r,i)=>[`${i+1}R 손님 ${MK_NAME.map((n,g)=>n+' '+r.cust[g]).join(' ')} · 마감가 ${r.cut.map(c=>c||'−').join('/')}`,
       ...wrap('  ',S.P.map(p=>`${RN(p.id)} ${r.box[p.id].map(x=>MK_NAME[x.g][0]+x.p+(r.lines[x.g].some(y=>y.id===p.id&&y.p===x.p&&y.got>=0)?'':'x')).join(' ')||'쉼'} ·`)).map((l,j,a)=>j===a.length-1?l.replace(/ ·$/,''):l)])];
-    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',review,mine:[['칩',me.chips],['팔린 상자',me.sold+'개'],['안 팔림',me.unsold+'개'],['매출',me.earn]]});
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:mkTie(S,ix.map(i=>S.P[i].id)),score,unit:'칩',review,mine:[['칩',me.chips],['팔린 상자',me.sold+'개'],['안 팔림',me.unsold+'개'],['매출',me.earn]]});
   }
 });
 })();

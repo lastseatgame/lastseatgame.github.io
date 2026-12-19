@@ -99,7 +99,9 @@ function c3Review(S,nm){
   if(cut)L.push(`(질문 ${cut}개 생략)`);
   return L.slice(0,40);
 }
-const EXPORT={C3_N,c3Review,C3_Q,C3_ROUNDS,C3_PTS,C3_MISS,c3New,c3Prop,c3Cands,c3Partners,c3Ask,c3Plan,c3Accept,c3Q,c3Guess,c3Over,c3Next,c3Turn,c3Rank,c3Name};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const c3Tie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={c3Tie,C3_N,c3Review,C3_Q,C3_ROUNDS,C3_PTS,C3_MISS,c3New,c3Prop,c3Cands,c3Partners,c3Ask,c3Plan,c3Accept,c3Q,c3Guess,c3Over,c3Next,c3Turn,c3Rank,c3Name};
 // CORE END
 
 const SC=['#e3b84a','#9fc0e0','#b9a0f5'];
@@ -112,7 +114,7 @@ const cardEl=(c,cls='')=>`<span class="cards3-k ${cls}" style="--s:${SC[Math.flo
 LS.register({
   id:'cards3',title:'사라진 카드 3장',cat:'main',players:5,range:[3,6],
   sim(R,players){const S=c3New(R,players);while(!c3Over(S)){c3Turn(S,S.turn);c3Next(S)}
-    return{order:c3Rank(S),score:Object.fromEntries(S.P.map(p=>[p.id,p.pts]))}},
+    const o=c3Rank(S);return{order:o,tie:c3Tie(S,o),score:Object.fromEntries(S.P.map(p=>[p.id,p.pts]))}},
   desc:'사라진 카드 3장을 질문을 주고받으며 맞혀요. 질문을 받아 주면 하나 되물을 수 있어요.',
   goal:"사라진 카드 3장을 먼저 맞히기",core:["내 차례엔 한 사람에게 카드 3장을 짚어 \"이 중 가진 건?\" 하고 물어요.","질문받은 사람은 답해 주고 나에게 하나 되물을 수 있어요.","알겠으면 \"맞히기\". 먼저 맞힐수록 점수가 크고, 틀리면 −5점."],
   // 참고표 창(index.html이 띄움). 한 명만 남으면 끝나서 6명 판도 5번째까지만 맞힌다(C3_PTS의 6번째 1점은 안 쓰임, sim/cards3.test.js가 확인)
@@ -308,7 +310,7 @@ LS.register({
     const cmp=(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99),ix=await ctx.act(null,'rk',()=>c3Rank(S).map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score=Object.fromEntries(S.P.map(p=>[p.id,p.pts]));
-    ctx.done({order,score,unit:'점',mine:[['점수',M.pts],['맞힌 순서',M.done?M.done+'번째':'못 맞힘'],['틀린 선언',M.miss+'번'],['받은 답',M.log.length+'개']],review:c3Review(S,id=>id==='me'?'나':ctx.players.find(p=>p.id===id).name)});
+    ctx.done({order,tie:c3Tie(S,order),score,unit:'점',mine:[['점수',M.pts],['맞힌 순서',M.done?M.done+'번째':'못 맞힘'],['틀린 선언',M.miss+'번'],['받은 답',M.log.length+'개']],review:c3Review(S,id=>id==='me'?'나':ctx.players.find(p=>p.id===id).name)});
   }
 });
 })();

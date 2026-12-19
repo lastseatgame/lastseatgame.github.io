@@ -77,7 +77,9 @@ function mlGame(R,side,k=1){
   let S=mlNew(),o=null;const seen=new Map();
   while(!(o=mlOver(S))){S=mlNext(S,mlThink(S,mlLevel(side[S.turn].type),R,k,seen));if((o=mlRep(seen,S)))break}
   return{S,o}}
-const EXPORT={ML_PIECES,ML_QUIET,ML_MILLS,ML_ADJ,ML_LV,mlNew,mlCount,mlInMill,mlTakeable,mlMoves,mlNext,mlOver,mlKey,mlRep,mlWinner,mlEval,mlLevel,mlThink,mlGame};
+// 끝 순위에서 무작위로 가른 동점 묶음 — 돌림판용(12-19). 비기면 순서를 무작위로 정하므로 두 사람이 한 묶음
+const mlTie=(o,draw)=>draw?[{ids:o.slice()}]:[];
+const EXPORT={mlTie,ML_PIECES,ML_QUIET,ML_MILLS,ML_ADJ,ML_LV,mlNew,mlCount,mlInMill,mlTakeable,mlMoves,mlNext,mlOver,mlKey,mlRep,mlWinner,mlEval,mlLevel,mlThink,mlGame};
 // CORE END
 
 const ML_TALK={
@@ -105,7 +107,7 @@ LS.register({
   desc:'세 개를 한 줄로(밀) 만들 때마다 상대 말을 하나씩 잡는 유럽 전통 놀이.',
   sim(R,players){players=players.map(p=>({...p,type:p.type||'calc'})); // 나는 type이 없으면 calc
     const a=R()<.5,side={1:players[a?0:1],2:players[a?1:0]},{S,o}=mlGame(R,side,.35),w=mlWinner(S,o),f=w||(R()<.5?1:2); // 무승부면 순서는 무작위
-    const order=[side[f].id,side[3-f].id];return{order,score:{[order[0]]:w?1:0,[order[1]]:0},draw:!w}},
+    const order=[side[f].id,side[3-f].id];return{order,score:{[order[0]]:w?1:0,[order[1]]:0},draw:!w,tie:mlTie(order,!w)}},
   goal:"상대 말을 2개만 남기기",core:["번갈아 말 9개를 놓고, 다 놓으면 한 칸씩 옮겨요.","세 개를 한 줄로 만들면 상대 말 하나를 잡아요.","말이 3개만 남으면 아무 빈 점으로나 날아갈 수 있어요."],
   ref:`<h4>단계</h4><table><tr><td>놓기</td><td>번갈아 빈 점에 하나씩, ${ML_PIECES}개를 다 놓을 때까지</td></tr><tr><td>옮기기</td><td>선을 따라 이웃한 빈 점으로 한 칸</td></tr><tr><td>날기</td><td>말이 3개만 남은 쪽은 아무 빈 점으로</td></tr></table>
 <h4>밀 = 선을 따라 한 줄 셋</h4><p>● ● ● 을 만들 때마다 상대 말 1개를 잡아요.</p>
@@ -249,8 +251,8 @@ LS.register({
     await ctx.wait(1900);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    const order=win?['me',op.id]:[op.id,'me'];
-    ctx.done({order,score:dr?{}:{[order[0]]:1,[order[1]]:0},unit:'승',draw:dr,
+    const order=win||(dr&&(await ctx.rs('dr'))()<.5)?['me',op.id]:[op.id,'me'];
+    ctx.done({order,tie:mlTie(order,dr),score:dr?{}:{[order[0]]:1,[order[1]]:0},unit:'승',draw:dr,
       mine:[['남은 내 말',mlCount(S,mine)+S.hand[mine]],['잡은 말',myCap],['만든 밀',myMills],['결과',dr?'무승부':win?'승리':'패배']]});
   }
 });

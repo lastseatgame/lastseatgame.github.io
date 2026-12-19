@@ -63,7 +63,7 @@ function bzAuto(S,f=bzPlan){ // f(S,p): 사람 모형을 끼울 수 있다
   bzEnd(S);return ev;
 }
 function bzRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.score-a.score||a.wrong-b.wrong).map(p=>p.id)}
-function bzSim(R,players){const S=bzNew(R,players);while(S.round<BZ_ROUNDS)bzAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;return{order:bzRank(S),score}}
+function bzSim(R,players){const S=bzNew(R,players);while(S.round<BZ_ROUNDS)bzAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;const o=bzRank(S);return{order:o,tie:bzTie(S,o),score}}
 // 판 기록: 문제마다 모든 정답(판 도중엔 맞힌 하나만 보임)과 누가 몇 초에 무엇을 눌렀는지. N(id)=보일 이름
 function bzReview(S,N){
   const o=['문제마다 정답 전부 · 버저 기록(○ 맞힘 ✕ 틀림)'];
@@ -74,7 +74,9 @@ function bzReview(S,N){
     if(!ev.length)o.push('   아무도 못 맞힘');for(let i=0;i<ev.length;i+=2)o.push('   '+ev.slice(i,i+2).join(' · '))});
   return o;
 }
-const EXPORT={bzReview,bzSim,bzEase,bzPace,BZ_PEN,BZ_ROUNDS,BZ_W,BZ_LIMIT,BZ_BOT,BZ_CH,bzAdj,bzChain,bzSum,bzBoard,bzNew,bzStart,bzOk,bzBuzz,bzEnd,bzPlan,bzAuto,bzRank};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const bzTie=(S,o)=>{const c=(a,b)=>b.score-a.score||a.wrong-b.wrong,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={bzTie,bzReview,bzSim,bzEase,bzPace,BZ_PEN,BZ_ROUNDS,BZ_W,BZ_LIMIT,BZ_BOT,BZ_CH,bzAdj,bzChain,bzSum,bzBoard,bzNew,bzStart,bzOk,bzBuzz,bzEnd,bzPlan,bzAuto,bzRank};
 // CORE END
 
 const HIT={greedy:'내가 제일 빠르지!',safe:'천천히, 정확하게요.',calc:'계산 끝.',bluff:'눈 감고도 맞혀.',loyal:'찾았어요!',fox:'먼저 실례할게.',coward:'어, 맞았어요…?'};
@@ -219,7 +221,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',draw:dr,mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
+    ctx.done({order,tie:bzTie(S,order),score,unit:'점',draw:dr,mine:[['점수',me.score],['맞힘',me.right],['틀림',me.wrong]],review:bzReview(S,id=>id===me.id?'나':info(id).name)});
   }
 });
 })();

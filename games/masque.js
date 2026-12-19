@@ -123,7 +123,9 @@ function mqReview(S,nm){
     :mqWrap(`${x.k}R`,Object.entries(x.v).map(([a,t])=>`${nm(a)}→${nm(t)}${a===x.steal&&x.rob?'(훔침)':''}`))));
   return L.length>40?[...L.slice(0,39),`(뒤 ${L.length-39}줄 생략)`]:L;
 }
-const EXPORT={mqReview,mqOver,mqBotSteal,MQ_ROUNDS,MQ_START,MQ_FALSE,MQ_DET,MQ_VOTE,mqNew,mqAct,mqOthers,mqBotVisit,mqPlay,mqClaims,mqVote,mqAccuse,mqVoteNow,mqScore,mqRank,mqSim,mqSafe};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const mqTie=(S,o)=>{const c=(a,b)=>mqScore(b)-mqScore(a),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={mqTie,mqReview,mqOver,mqBotSteal,MQ_ROUNDS,MQ_START,MQ_FALSE,MQ_DET,MQ_VOTE,mqNew,mqAct,mqOthers,mqBotVisit,mqPlay,mqClaims,mqVote,mqAccuse,mqVoteNow,mqScore,mqRank,mqSim,mqSafe};
 // CORE END
 
 const MQ_ROLE={thief:'도둑',det:'탐정',guest:'손님'};
@@ -134,7 +136,7 @@ const MQ_MASK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c3-2 6-2
 
 LS.register({
   id:'masque',title:'가면 무도회',cat:'main',players:8,range:[5,8],
-  sim(R,players){const S=mqSim(R,players),score={};for(const p of S.P)score[p.id]=mqScore(p);return{order:mqRank(S),score}},
+  sim(R,players){const S=mqSim(R,players),score={};for(const p of S.P)score[p.id]=mqScore(p);const o=mqRank(S);return{order:o,tie:mqTie(S,o),score}},
   desc:'숨은 도둑과 탐정. 방문과 고발로 정체를 밝혀요.',
   goal:"칩을 가장 많이(도둑은 끝까지 숨기)",core:["몰래 도둑 1명·탐정 1명, 나머지는 손님이에요.","매 라운드 한 사람을 찾아가요. 서로 찾아가면 둘 다 +1, 도둑이 오면 −1.","3라운드마다 고발 투표. 도둑을 잡으면 도둑 칩을 나눠요."],
   ref:`<h4>칩 규칙</h4><table><tr><td>서로 찾아감</td><td>둘 다 +1</td></tr><tr><td>도둑이 찾아옴</td><td>−1 (칩이 0개면 안 털려요). 도둑이 훔친 라운드엔 맞방문이어도 +1이 없어요.</td></tr>
@@ -320,7 +322,7 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
     const score={};for(const p of S.P)score[p.id]=mqScore(p);
     // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수 순서가 맞는지 검사
     const ix=await ctx.act(null,'rk',()=>mqRank(S).map(six),{ok:v=>Array.isArray(v)&&v.length===n&&new Set(v).size===n&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<n&&(!j||mqScore(S.P[v[j-1]])>=mqScore(S.P[i])))});
-    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',mine:[['칩',mqScore(me)],['내 가면',MQ_ROLE[me.role]],['맞방문',me.pairs+'번'],['도둑맞음',me.robbed+'번']],review:mqReview(S,id=>id==='me'?'나':nm(id))});
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:mqTie(S,ix.map(i=>S.P[i].id)),score,unit:'칩',mine:[['칩',mqScore(me)],['내 가면',MQ_ROLE[me.role]],['맞방문',me.pairs+'번'],['도둑맞음',me.robbed+'번']],review:mqReview(S,id=>id==='me'?'나':nm(id))});
   }
 });
 })();

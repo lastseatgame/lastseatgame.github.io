@@ -118,7 +118,7 @@ function fpPlayRound(S,f){
   return fpResolve(S);
 }
 function fpRank(S){const w=fpWinner(S),ids=S.P.map(p=>p.id);return w<0?shuffle(ids,S.R):w===0?ids:ids.reverse()}
-function fpSim(R,players){const S=fpNew(R,players);while(!fpOver(S))fpPlayRound(S);const score={};for(const p of S.P)score[p.id]=p.wins;return{order:fpRank(S),score}}
+function fpSim(R,players){const S=fpNew(R,players);while(!fpOver(S))fpPlayRound(S);const score={};for(const p of S.P)score[p.id]=p.wins;const o=fpRank(S);return{order:o,tie:fpTie(S,o),score}}
 // 판 기록: 판마다 두 사람의 카드·족보, 그리고 4×3 판 전체에 상대(봇)가 8초 동안 외운 칸(*). N(id)=보일 이름
 function fpReview(S,N){
   const tx=c=>'♠♥♦♣'[c&3]+'2 3 4 5 6 7 8 9 10 J Q K A'.split(' ')[c>>2],o=[];
@@ -130,7 +130,9 @@ function fpReview(S,N){
       for(let y=0;y<FP_N;y+=FP_COLS)o.push('   '+r.grid.slice(y,y+FP_COLS).map((c,x)=>(tx(c)+(r.mem[i].includes(y+x)?'*':'')).padEnd(5)).join('').trimEnd())})}
   return o;
 }
-const EXPORT={fpReview,FP_ROUNDS,FP_NEED,FP_N,FP_COLS,FP_SHOW,FP_BOT,fpHv,fpCat,fpName,fpNew,fpRemember,fpDeal,fpOpen,fpWho,fpTake,fpResolve,fpOver,fpWinner,fpEval,fpChoose,fpPlayRound,fpRank,fpSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const fpTie=(S,o)=>{const c=(a,b)=>a!==b&&fpWinner(S)>=0,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={fpTie,fpReview,FP_ROUNDS,FP_NEED,FP_N,FP_COLS,FP_SHOW,FP_BOT,fpHv,fpCat,fpName,fpNew,fpRemember,fpDeal,fpOpen,fpWho,fpTake,fpResolve,fpOver,fpWinner,fpEval,fpChoose,fpPlayRound,fpRank,fpSim};
 // CORE END
 
 const SU='♠♥♦♣',SN=['스페이드','하트','다이아','클로버'],RK=r=>r===14?'A':r===13?'K':r===12?'Q':r===11?'J':String(r);
@@ -301,7 +303,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'승',draw:w<0,mine:[['이긴 판',me.wins+'판'],['진 판',lost+'판'],['비긴 판',dr+'판']],review:fpReview(S,id=>id===me.id?'나':info(oi).name)});
+    ctx.done({order,tie:fpTie(S,order),score,unit:'승',draw:w<0,mine:[['이긴 판',me.wins+'판'],['진 판',lost+'판'],['비긴 판',dr+'판']],review:fpReview(S,id=>id===me.id?'나':info(oi).name)});
   }
 });
 })();

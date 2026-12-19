@@ -99,9 +99,11 @@ function gaRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.score-a.score||
 function gaSim(R,players){
   const S=gaNew(R,players);
   while(S.round<GA_ROUNDS){const b={};for(const p of S.P)b[p.id]=gaBot(S,p);gaPlay(S,b)}
-  const score={};for(const p of S.P)score[p.id]=p.score;return{order:gaRank(S),score};
+  const score={};for(const p of S.P)score[p.id]=p.score;const o=gaRank(S);return{order:o,tie:gaTie(S,o),score};
 }
-const EXPORT={GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaBot,gaMed,gaRank,gaSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const gaTie=(S,o)=>{const c=(a,b)=>b.score-a.score||b.firsts-a.firsts,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={gaTie,GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaBot,gaMed,gaRank,gaSim};
 // CORE END
 
 const LINES={coward:['저는 무난하게 갈게요…','가운데쯤이면 덜 무섭죠.'],greedy:['한 단계 더 낮게 간다.','다들 생각보다 낮게 낼걸.'],calc:['두 단계 앞을 읽었습니다.','딜러 50까지 넣어 계산했죠.'],
@@ -273,7 +275,7 @@ LS.register({
     const RN=id=>id==='me'?'나':info(id).name;
     const review=S.hist.map(h=>{const f=h.first.length?h.first.slice(0,2).map(id=>`${RN(id)} ${h.x[id]}`).join('·')+(h.first.length>2?' 외':''):'없음';
       return`${h.round}R ×${h.mul} 목표 ${r1(h.target)} · 1등 ${f}`+(h.first.includes('me')?` ${fmt(h.got.me)}`:` · 나 ${h.x.me} ${h.bust.includes('me')?'무효':fmt(h.got.me)}`)});
-    ctx.done({order,score,unit:'점',mine:[['점수',me.score],['가장 가까움',me.firsts+'번'],['무효',voids+'번'],['평균 거리',r1(dist)]],review});
+    ctx.done({order,tie:gaTie(S,order),score,unit:'점',mine:[['점수',me.score],['가장 가까움',me.firsts+'번'],['무효',voids+'번'],['평균 거리',r1(dist)]],review});
   }
 });
 })();

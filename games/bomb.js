@@ -112,7 +112,7 @@ function bxSim(R,players){
   const S=bxNew(R,players);
   while(S.set<BX_SETS){const M=bxDeal(S),h=bxBotHide(S,M,M.hider);bxHide(S,M,h.bomb,h.hint);
     while(!M.res){const i=bxBotOpen(S,M,M.opener);if(i<0)bxStop(S,M);else bxOpen(S,M,i)}}
-  const score={};for(const p of S.P)score[p.id]=p.chips;return{order:bxRank(S).order,score};
+  const score={};for(const p of S.P)score[p.id]=p.chips;const o=bxRank(S).order;return{order:o,tie:bxTie(S,o),score};
 }
 // 판 기록(12-08): 세트마다 숨긴 사람·힌트 줄(참·거짓)·결과와 상자 숫자 3×3(폭탄 *x*, 연 상자 (x)). nm(id)=부를 이름
 function bxReview(S,nm){
@@ -121,7 +121,9 @@ function bxReview(S,nm){
     for(let r=0;r<3;r++)L.push('   '+[0,1,2].map(c=>{const i=r*3+c,v=h.vals[i];return i===h.bomb?`*${v}*`:h.open.includes(i)?`(${v})`:` ${v} `}).join(' '))}
   return L.slice(0,40);
 }
-const EXPORT={BX_SETS,bxReview,BX_VALS,BX_BONUS,BX_LINES,BX_LN,BX_TY,BX_K,bxNew,bxDeal,bxHide,bxOpen,bxStop,bxTrust,bxBelief,bxGains,bxBotOpen,bxBotHide,bxHabit,bxLine,bxRank,bxSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const bxTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.booms-b.booms,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={bxTie,BX_SETS,bxReview,BX_VALS,BX_BONUS,BX_LINES,BX_LN,BX_TY,BX_K,bxNew,bxDeal,bxHide,bxOpen,bxStop,bxTrust,bxBelief,bxGains,bxBotOpen,bxBotHide,bxHabit,bxLine,bxRank,bxSim};
 // CORE END
 
 const BOMB=`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="14" r="7" fill="currentColor"/><path d="M15 8.5l2-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.5 5.5q1.5-2 3.5-1" fill="none" stroke="#e0b65a" stroke-width="1.6" stroke-linecap="round"/><circle cx="8.6" cy="11.6" r="1.6" fill="#fff" opacity=".35"/></svg>`;
@@ -295,7 +297,7 @@ LS.register({
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
     const oh=S.hist.filter(h=>h.hider===op.id);
-    ctx.done({order:rk.order,draw:rk.draw,score,unit:'칩',mine:[['칩',me.chips],['상자에서 번 칩',me.got],['폭탄 연 횟수',me.booms+'번'],['상대 칩',op.chips]],
+    ctx.done({order:rk.order,tie:bxTie(S,rk.order),draw:rk.draw,score,unit:'칩',mine:[['칩',me.chips],['상자에서 번 칩',me.got],['폭탄 연 횟수',me.booms+'번'],['상대 칩',op.chips]],
       note:`${oi.name}의 힌트: 참 ${oh.filter(h=>h.truth).length}번 · 거짓 ${oh.filter(h=>!h.truth).length}번`,review:bxReview(S,id=>id==='me'?'나':oi.name)});
   }
 });

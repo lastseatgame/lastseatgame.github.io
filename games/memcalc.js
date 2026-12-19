@@ -75,7 +75,7 @@ function mcAuto(S,f){
   mcEnd(S);
 }
 function mcRank(S){const w=mcWinner(S),ids=S.P.map(p=>p.id);return w<0?shuffle(ids,S.R):w===0?ids:ids.reverse()}
-function mcSim(R,players){const S=mcNew(R,players);while(!mcOver(S))mcAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;return{order:mcRank(S),score}}
+function mcSim(R,players){const S=mcNew(R,players);while(!mcOver(S))mcAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;const o=mcRank(S);return{order:o,tie:mcTie(S,o),score}}
 // 판 기록: 처음 숫자판(*=상대가 처음 4초에 외운 칸) + 문제마다 모든 정답과 누가 무엇을 골랐는지. N(id)=보일 이름
 function mcReview(S,N){
   const bot=S.P.findIndex(p=>!p.me),o=['처음 숫자판'+(bot<0?'':` (*=${jo(N(S.P[bot].id),'이','가')} 처음 외운 칸)`)];
@@ -84,7 +84,9 @@ function mcReview(S,N){
     o.push(`${k+1}. ${c.op}${c.t} 답 ${c.sol.map(v).join(' ')} | `+(c.tries.length?c.tries.map(t=>`${N(S.P[t.pi].id)} ${t.ok?'○':t.pr?'✕'+v(t.pr):t.buzz?'✕시간':'넘김'}`).join(' → '):'버저 없음'))});
   return o.slice(0,40).map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
-const EXPORT={mcReview,MC_N,MC_W,MC_MAX,MC_SHOW,MC_GOAL,MC_BUZZ,MC_ANS,MC_PEEK,MC_PEN,MC_LIMIT,MC_BOT,mcVal,mcNew,mcSee,mcAsk,mcOk,mcTry,mcEnd,mcOver,mcWinner,mcKnow,mcGuess,mcPlan,mcSecond,mcAuto,mcRank,mcSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const mcTie=(S,o)=>{const c=(a,b)=>b.score-a.score||a.wrong-b.wrong,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={mcTie,mcReview,MC_N,MC_W,MC_MAX,MC_SHOW,MC_GOAL,MC_BUZZ,MC_ANS,MC_PEEK,MC_PEN,MC_LIMIT,MC_BOT,mcVal,mcNew,mcSee,mcAsk,mcOk,mcTry,mcEnd,mcOver,mcWinner,mcKnow,mcGuess,mcPlan,mcSecond,mcAuto,mcRank,mcSim};
 // CORE END
 
 const HIT={greedy:'역시 내가 빨라!',safe:'확실할 때만 눌러요.',calc:'기억대로입니다.',bluff:'봤지? 다 외웠어.',loyal:'제대로 봐 뒀어요.',fox:'네가 열어 준 덕분이야.',coward:'마, 맞았어요…?'};
@@ -250,7 +252,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'점',draw:w<0,mine:[['점수',me.score],['맞힘',me.right+'번'],['버저 오답',me.wrong+'번'],['문제',S.q+'개']],review:mcReview(S,id=>id===me.id?'나':info(oi).name)});
+    ctx.done({order,tie:mcTie(S,order),score,unit:'점',draw:w<0,mine:[['점수',me.score],['맞힘',me.right+'번'],['버저 오답',me.wrong+'번'],['문제',S.q+'개']],review:mcReview(S,id=>id===me.id?'나':info(oi).name)});
   }
 });
 })();

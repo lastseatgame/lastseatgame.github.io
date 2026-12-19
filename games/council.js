@@ -82,7 +82,9 @@ function coSim(R,players){
   while(S.round<S.rounds){const c=coChair(S),prop=coPropose(S,c),v={};for(const p of S.P)v[p.id]=coVote(S,p,prop);coPlay(S,prop,v)}
   return S;
 }
-const EXPORT={CO_POT,CO_FINE,CO_START,coRounds,coNew,coChair,coNeed,coFix,coVote,coPropose,coPlay,coRank,coSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const coTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.got-a.got,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={coTie,CO_POT,CO_FINE,CO_START,coRounds,coNew,coChair,coNeed,coFix,coVote,coPropose,coPlay,coRank,coSim};
 // CORE END
 
 const CO_SAY={
@@ -94,7 +96,7 @@ const CO_IC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v8H7z
 
 LS.register({
   id:'council',title:'의자 회의',cat:'main',players:8,range:[3,8],
-  sim(R,players){const S=coSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;return{order:coRank(S),score}},
+  sim(R,players){const S=coSim(R,players),score={};for(const p of S.P)score[p.id]=p.chips;const o=coRank(S);return{order:o,tie:coTie(S,o),score}},
   desc:'의장이 칩 나누는 안을 내고 모두 몰래 찬반 투표. 과반이면 통과.',
   goal:"통과될 안을 내고 칩 모으기",core:["돌아가며 의장이 되어 칩을 누구에게 몇 개 줄지 안을 내요.","모두 몰래 찬성·반대. 찬성이 절반을 넘으면 안대로 나눠요.","부결되면 칩은 사라지고 의장이 벌금을 내요."],
   rules:`<ol><li>모두 칩 ${CO_START}개로 시작해요. 돌아가며 한 사람씩 <b>의장</b>이 돼요.</li>
@@ -220,7 +222,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
     // 판 기록: 안건마다 의장·통과 여부, 각자 받을 몫과 몰래 낸 찬반(찬/반, 의장은 몫만)
     const RN=id=>id==='me'?'나':info(id).name,wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=log.flatMap(({k,c,r})=>wrap(`${k}R 의장 ${RN(c)} ${r.pass?'통과':'부결'}:`,S.P.map(p=>`${RN(p.id)} ${r.prop[p.id]||0}${p.id===c?'':r.yes.includes(p.id)?'찬':'반'}`)));
-    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'칩',review,mine:[['칩',me.chips],['받은 칩',me.got],['내 안 통과',`${me.pass}/${me.pass+me.fail}`],['찬성표',me.yes+'번']]});
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:coTie(S,ix.map(i=>S.P[i].id)),score,unit:'칩',review,mine:[['칩',me.chips],['받은 칩',me.got],['내 안 통과',`${me.pass}/${me.pass+me.fail}`],['찬성표',me.yes+'번']]});
   }
 });
 })();

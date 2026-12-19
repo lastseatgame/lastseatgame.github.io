@@ -118,7 +118,7 @@ function open(m,w){
 <form class="acf" novalidate><label>아이디<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="12" placeholder="영어 소문자·숫자 4~12자"></label>
 <label>비밀번호<input name="password" type="password" autocomplete="${up?'new-password':'current-password'}" maxlength="64" placeholder="6자 이상"></label>
 ${up?`<label>비밀번호 확인<input name="password2" type="password" autocomplete="new-password" maxlength="64" placeholder="한 번 더"></label>
-<label>닉네임<input name="nick" maxlength="6" autocomplete="off" placeholder="게임에 보일 이름 · 한글·영어·숫자 1~6자"></label>`:''}
+<label>닉네임<input name="nick" maxlength="6" autocomplete="off" placeholder="한글·영어·숫자 1~6자"></label>`:''}
 ${up?'<small>비밀번호는 잊으면 찾을 수 없어요. 구글 Firebase가 암호로 보관하고, 게임엔 아이디·닉네임·기록만 남아요.</small>':''}<small class="err" role="alert"></small>
 <button class="btn" type="submit">${up?'가입하기':'로그인'}</button></form>
 <div class="two acx"><button class="btn ghost" data-ac="${up?'in':'up'}">${up?'계정 있어요':'처음이에요'}</button><button class="btn ghost" data-close>${w?'손님으로 할게요':'닫기'}</button></div>`);

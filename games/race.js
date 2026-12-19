@@ -63,7 +63,9 @@ function rcSim(R,players){
   while(!S.over){const p=rcCur(S),[i,j]=rcBotMove(S,p);rcPlay(S,i,j)}
   return S;
 }
-const EXPORT={RC_H,RC_LEN,RC_PTS,rcNew,rcCur,rcBotBack,rcSetBack,rcOrder,rcScore,rcGuess,rcBotMove,rcPlay,rcRank,rcSim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const rcTie=(S,o)=>{const c=(a,b)=>rcScore(S,b)-rcScore(S,a)||(S.pos[b.back[0]]+S.pos[b.back[1]])-(S.pos[a.back[0]]+S.pos[a.back[1]]),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={rcTie,RC_H,RC_LEN,RC_PTS,rcNew,rcCur,rcBotBack,rcSetBack,rcOrder,rcScore,rcGuess,rcBotMove,rcPlay,rcRank,rcSim};
 // CORE END
 
 const RC_NM=['빨강','파랑','노랑','초록','보라','하양'],RC_C=['#e0574d','#5b9bea','#e3c24a','#5bbf8a','#a291f2','#e8e4da'];
@@ -72,7 +74,7 @@ const rcTok=(h,cls='')=>`<span class="race-tok ${cls}" style="--h:${RC_C[h]}">${
 
 LS.register({
   id:'race',title:'몰래 응원 경주',cat:'main',players:8,range:[3,8],
-  sim(R,players){const S=rcSim(R,players),score={};for(const p of S.P)score[p.id]=rcScore(S,p);return{order:rcRank(S),score}},
+  sim(R,players){const S=rcSim(R,players),score={};for(const p of S.P)score[p.id]=rcScore(S,p);const o=rcRank(S);return{order:o,tie:rcTie(S,o),score}},
   desc:'응원할 말을 숨기고 밀어 주고 끌어내리기.',
   goal:"응원한 말 두 마리가 앞서게",core:["처음에 응원할 말 2마리를 몰래 정해요.","내 차례엔 말 하나를 +2칸, 다른 말 하나를 −1칸 움직여요.","누가 무엇을 움직였는지는 보여요. 응원한 말은 끝까지 비밀이에요."],
   rules:`<ol><li>말 ${RC_H}마리가 ${RC_LEN}칸 결승선으로 달려요.</li>
@@ -216,7 +218,7 @@ LS.register({
     // 끝 순위(동점은 무작위)는 심판 값으로 — 온라인 기기마다 같게. 남이 보낸 순서는 점수·응원 말 칸 순서가 맞는지 검사
     const bs=p=>S.pos[p.back[0]]+S.pos[p.back[1]],cmp=(a,b)=>rcScore(S,b)-rcScore(S,a)||bs(b)-bs(a),o0=rcRank(S),ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===S.n&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.n&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
-    ctx.done({order:ix.map(i=>S.P[i].id),score,unit:'점',review,mine:[['점수',fmt(rcScore(S,me))],['응원 말',me.back.map(h=>RC_NM[h]).join('·')],['응원 등수',rk.join('·')+'등'],['내 차례',S.log.filter(x=>x.id===me.id).length+'번']]});
+    ctx.done({order:ix.map(i=>S.P[i].id),tie:rcTie(S,ix.map(i=>S.P[i].id)),score,unit:'점',review,mine:[['점수',fmt(rcScore(S,me))],['응원 말',me.back.map(h=>RC_NM[h]).join('·')],['응원 등수',rk.join('·')+'등'],['내 차례',S.log.filter(x=>x.id===me.id).length+'번']]});
   }
 });
 })();

@@ -20,7 +20,7 @@ const svSet=(cat,n)=>cat==='main'?SV_SET.main.find(([m])=>n>=m)[1]:SV_SET[cat];
 const svIds=()=>['me',...BOTS.map(b=>b.id)];
 const svType=id=>(BOTS.find(b=>b.id===id)||{}).type||'calc';
 function svNew(){return{v:2,day:1,phase:'day',ps:svIds().map(id=>({id,chips:SV_START,alive:true,out:0,shield:false,firsts:0,buys:0,lastBuy:0})),
-  outs:[],retry:false,back:false,used:{main:[],cliff:[]},seen:[],ghost:{},idol:null,streak:{},split:false}}
+  outs:[],retry:false,back:false,used:{main:[],cliff:[]},seen:[],ghost:{},idol:null,streak:{},split:false,trust:{}}}
 const svP=(st,id)=>st.ps.find(p=>p.id===id);
 const svAlive=st=>st.ps.filter(p=>p.alive);
 // 우승 상금 = 치워진 의자들의 칩(탈락자는 칩이 그대로 멈춰 있다)
@@ -63,7 +63,9 @@ function svCrit(st,id,order,puts,R){
 }
 // 봇 저녁 표: 25%는 무작위, 아니면 오늘 기준대로(같으면 무작위 — '나'를 따로 보지 않음)
 function svVoteBot(st,id,nom,order,puts,hint,R){
-  const T=shuffle(svTargets(st,nom).filter(x=>x!==id),R);if(!T.length)return null;
+  let T=shuffle(svTargets(st,nom).filter(x=>x!==id),R);if(!T.length)return null;
+  T=svSoc(st,id,T,R)||T; // 사람과 한 말·믿음(심리전 12-19). 상관없으면 그대로
+  T=svClaimSee(st,id,T,R)||T; // 숨은 방패 선언(심리전 2차). 선언이 없으면 그대로
   if(R()<SV_RAND)return T[0];
   const f=svCrit(st,id,order,puts,R);if(f)return T.reduce((a,b)=>f(b)>f(a)?b:a);
   return hint&&T.includes(hint.shown)?hint.shown:T[0]; // 허세·겁쟁이: 속마음에 나온 사람을 따라감
@@ -79,15 +81,18 @@ function svVotes(st,nom,order,puts,hint,R,mine){const v={},T=svTargets(st,nom);
   for(const p of svAlive(st)){const t=p.id==='me'&&mine?mine(st,T.filter(x=>x!=='me')):hint&&p.id===hint.id?hint.real:svVoteBot(st,p.id,nom,order,puts,hint,R);
     if(t&&t!==p.id&&T.includes(t))v[p.id]=t}
   return v}
-// 표 + 빈 의자 표(한 사람에게 2장까지) → 순위. 같으면 추첨
+// 표 + 빈 의자 표(한 사람에게 2장까지) → 순위. 같으면 추첨(rank). 후보 두 자리 경계에 동점이 걸리면 tie로 알려 줌(오늘 1등이 정함 — svTieBot·svTieSet)
 function svTally(st,nom,order,votes,R){const T=svTargets(st,nom),cnt={},gh={};
   for(const t of T){cnt[t]=0;gh[t]=0}
   for(const t of Object.values(votes))if(T.includes(t))cnt[t]++;
   for(const[o,t]of Object.entries(st.ghost))if(T.includes(t)&&!svP(st,o).alive&&gh[t]<SV_GHOST)gh[t]++;
   const rank=shuffle(T.slice(),R).sort((a,b)=>cnt[b]+gh[b]-cnt[a]-gh[a]);
-  return{cnt,gh,rank}}
+  return{cnt,gh,rank,tie:svTieOf(rank,x=>cnt[x]+gh[x])}}
+// 동점 묶음: {ids:2위와 표가 같은 사람(순위 차례), n:그중 후보에 오를 자리 수}. 3위가 2위와 같을 때만, 아니면 null
+const svTieOf=(rank,sc)=>rank.length>2&&sc(rank[2])===sc(rank[1])?{ids:rank.filter(x=>sc(x)===sc(rank[1])),n:2-rank.filter(x=>sc(x)>sc(rank[1])).length}:null;
 // 봇 지목(후보 c 중에서, 그날 표 기준과 같음). 의리는 투표한 밤엔 표를 더 받은 사람, 허세·겁쟁이는 무작위
 function svNominate(st,nom,order,R,c=svCands(st,nom),puts=[],ranked=false){
+  c=svSoc(st,nom,c,R)||c; // 사람과 한 말·믿음(약속한 사람은 빼 주기 등)
   const c0=c[0];c=shuffle(c.slice(),R);if(ranked&&svType(nom)==='loyal')return c0;
   const f=R()<SV_RAND?null:svCrit(st,nom,order,puts,R);return f?c.reduce((a,b)=>f(b)>f(a)?b:a):c[0];
 }
@@ -97,14 +102,30 @@ function svPickCands(st,nom,rank,use){const rk=rank.slice(),i=rk.slice(0,2).find
   const c=rk.slice(0,2);for(const p of svAlive(st))st.streak[p.id]=c.includes(p.id)?(st.streak[p.id]||0)+1:0;
   return{c,idol}}
 // 저녁·밤: 5명 이상이면 투표(1·2위가 후보), 4명 이하면 꼴찌가 바로 지목. 후보가 숨은 방패를 꺼내면 다음 사람이 올라온다
+// 시험용 '나'의 심리전: my.talk(st,{nom,order,puts})→[[봇,말,대상]] 투표 전 2개까지, my.plead(st,봇,후보들)→[말,대상] 동점·지목 전, my.tie(st,tie)→고른 사람들(null=돌림판)
+// 2차: my.claim(st)→숨은 방패 선언할지, my.doubt(st,선언)→봇 선언을 의심할지, my.bribe(st,꼴찌,후보들)→내밀 칩 수, my.nom(st,후보들,{봇:칩})→내가 꼴찌일 때 지목
 function svEvening(st,nom,order,puts,R,my={}){
-  const vote=svAlive(st).length>=5,use=(id,r)=>svCanIdol(st,id,nom)&&(id==='me'&&my.idol?my.idol(st,r):svIdolBot(st,id,r));
-  let hint=null,votes={},tl=null,idol=null,c;
-  if(vote){hint=svHint(st,nom,order,puts,R);votes=svVotes(st,nom,order,puts,hint,R,my.vote);tl=svTally(st,nom,order,votes,R);({c,idol}=svPickCands(st,nom,tl.rank,use))}
+  const vote=svAlive(st).length>=5,use=(id,r)=>svCanIdol(st,id,nom)&&(id==='me'&&my.idol?my.idol(st,r):svIdolBot(st,id,r)),me=svP(st,'me');
+  const plead=(b,o)=>{if(my.plead&&me&&me.alive&&svBot(b)&&o.includes('me')){const s=my.plead(st,b,o);if(s)svSay(st,'me',b,s[0],s[1],R)}};
+  let hint=null,votes={},tl=null,idol=null,c,pacts=[],tie=null,claims=[];
+  if(vote){
+    const bc=svClaimBot(st,R);if(bc){claims.push(bc);if(my.doubt&&me&&me.alive&&my.doubt(st,bc))svDoubt(st,bc,'me')} // 허세 선언(2차): 봇 1명까지 → 내가 의심
+    if(my.claim&&me&&me.alive&&my.claim(st)){const r=svClaim(st,'me');claims.push(r);svDoubtBot(st,r,R)}
+    if(my.talk&&me&&me.alive)for(const[b,k,x]of(my.talk(st,{nom,order,puts})||[]).slice(0,2))if(svBot(b)&&svP(st,b).alive)svSay(st,'me',b,k,x,R);
+    hint=svHint(st,nom,order,puts,R);votes=svVotes(st,nom,order,puts,hint,R,my.vote);tl=svTally(st,nom,order,votes,R);pacts=svVoteAfter(st,votes);
+    if(tl.tie){const dec=order[0];plead(dec,tl.tie.ids);
+      const pk=dec==='me'&&my.tie?my.tie(st,tl.tie):svTieBot(st,dec,tl.tie,order,puts,R);if(pk)svPicked(st,dec,pk);
+      tl.rank=svTieSet(tl.rank,tl.tie,pk);tie={dec,pk}}
+    ({c,idol}=svPickCands(st,nom,tl.rank,use))}
   else c=svCands(st,nom);
-  let t=svNominate(st,nom,order,R,c,puts,vote);
-  if(!vote&&use(t,0)){idol=t;svUseIdol(st,t);c=svCands(st,nom);t=svNominate(st,nom,order,R,c,puts)}
-  return{t,c,hint,votes,tl,idol,vote}}
+  plead(nom,c);
+  const offers={},pick=(c,v)=>!svBot(nom)&&my.nom?my.nom(st,c,offers):svNominate(st,nom,order,R,c,puts,v); // 뒷거래(2차): 내가 후보면 꼴찌 봇에게 칩, 내가 꼴찌면 후보 봇들이 칩
+  if(c.length>1){if(!svBot(nom))for(const b of c){const n=svBotDeal(st,b,nom,R);if(n)offers[b]=n}
+    else if(my.bribe&&me&&me.alive&&c.includes('me')){const n=my.bribe(st,nom,c);if(n)svDeal(st,'me',nom,n,R)}}
+  let t=pick(c,vote);
+  if(!vote&&use(t,0)){idol=t;svUseIdol(st,t);c=svCands(st,nom);t=pick(c,false)}
+  svPicked(st,nom,[t]);
+  return{t,c,hint,votes,tl,idol,vote,pacts,tie,claims,deals:svDealDone(st,nom,t)}}
 // 빈 의자 표: 탈락자가 남은 1명에게. 60%는 자기를 이긴 사람, 30%는 자기에게 표를 준 사람, 10%는 무작위
 function svGhostBot(st,id,w,votes,R){const al=svAlive(st).map(p=>p.id);if(!al.length)return null;
   const r=R(),vs=Object.keys(votes||{}).filter(x=>votes[x]===id&&al.includes(x));
@@ -133,7 +154,91 @@ function svFinal(st,a,b,gameFn,fav){let wa=0,wb=0;
   for(let k=0;k<5&&wa<2&&wb<2;k++){const w=gameFn(k);if(w===a)wa++;else if(w===b)wb++}
   return wa!==wb?(wa>wb?a:b):fav||(svP(st,a).chips>=svP(st,b).chips?a:b)}
 function svRanking(st){return[...svAlive(st).map(p=>p.id),...st.outs.slice().reverse()]}
-const EXPORT={SV_CRIT,svCrit,SV_START,SV_JP,SV_SHIELD,SV_GHOST,SV_SET,svSet,svNew,svP,svAlive,svPot,svJackpot,svJpBot,svIdolDraw,svCanIdol,svUseIdol,svMain,svPrice,svCanBuy,svBuy,svBuyBot,svCands,svTargets,svVoteBot,svHint,svVotes,svTally,svNominate,svPickCands,svEvening,svGhostBot,svGhostSet,svOut,svSplitBot,svSimDay,svJury,svFinal,svRanking};
+// ── 심리전(12-19 대표 '추천대로 끝까지'): 한마디(정해진 말 고르기)·약속·믿음 ──
+// 사람 id는 인자로만 받는다('me'에 묶지 않음 — 온라인 일곱 밤도 같은 함수). 봇 = BOTS에 있는 id, 그 밖은 사람
+// 믿음 st.trust[봇][사람] 0~3(없으면 2 — 옛 저장도 그대로). 오늘 한 말 st.talk={day,ls:[{f:사람,to:봇,k,x,ok,keep}]}(날이 바뀌면 새로)
+const SV_TR0=2,svBot=id=>BOTS.some(b=>b.id===id);
+const svTr=(st,b,h)=>{const v=st.trust&&st.trust[b]&&st.trust[b][h];return Number.isInteger(v)?v:SV_TR0};
+function svTrAdd(st,b,h,d){if(!svBot(b)||svBot(h)||!d)return;const m=(st.trust||(st.trust={}))[b]||(st.trust[b]={});m[h]=Math.max(0,Math.min(3,svTr(st,b,h)+d))}
+function svTalk(st){if(!st.talk||st.talk.day!==st.day)st.talk={day:st.day,ls:[]};return st.talk}
+// 성격마다 말을 받아 주는 비율(믿음 1칸마다 ±0.1): pact 약속 받기·keep 약속 지키기·beg 부탁 들어주기·push 같이 찍기 따르기·warn 경고에 움츠러듦(+)/맞섬(−)
+const SV_SOC={pact:{loyal:.85,coward:.8,fox:.75,safe:.65,bluff:.6,calc:.5,greedy:.4},keep:{loyal:.95,safe:.9,coward:.85,calc:.8,bluff:.7,greedy:.6,fox:.45},
+  beg:{coward:.3,loyal:.25,safe:.25,fox:.15,bluff:.15,calc:.1,greedy:.05},push:{coward:.4,bluff:.3,loyal:.25,safe:.25,fox:.25,greedy:.15,calc:.1},
+  warn:{coward:.45,safe:.3,calc:.1,loyal:0,fox:-.2,bluff:-.3,greedy:-.35}};
+// 사람 h가 봇 b에게 한마디. k: pact 「우리 서로 찍지 말아요」·push 「오늘은 x 찍어요」·beg 「저 좀 봐주세요」·warn 「저 찍으면 기억할게요」
+// 받았는지(ok — warn은 1 움츠러듦/0/−1 맞섬)와 약속을 지킬지(keep, 몰래)를 정해 오늘 기록에 넣고 돌려줌. 믿음 0이면 약속은 늘 거절, 경고는 믿음 −1
+function svSay(st,h,b,k,x,R){const t=svType(b),v=svTr(st,b,h),p=q=>R()<(SV_SOC[q][t]??.3)+.1*(v-SV_TR0);let ok=false,keep=false;
+  if(k==='pact'){ok=v>0&&p('pact');keep=ok&&R()<(SV_SOC.keep[t]??.8)}
+  else if(k==='beg'||k==='push')ok=p(k);
+  else if(k==='warn'){const w=SV_SOC.warn[t]||0;ok=R()<Math.abs(w)?Math.sign(w):0;svTrAdd(st,b,h,-1)}
+  const r={f:h,to:b,k,x:k==='push'?x:null,ok,keep};svTalk(st).ls.push(r);return r}
+// 봇 b가 opts(표·지목·동점 후보) 중에서 고를 때: 빼 줄 사람(약속 지킴·부탁 들어줌·움츠러든 경고·믿음 3이면 가끔)을 빼고,
+// 몰아줄 사람(같이 찍기·맞선 경고·믿음 0~1이면 가끔)이 있으면 그 사람만. 상관없으면 null(난수도 안 씀 — 봇끼리 판은 예전과 같음)
+function svSoc(st,b,opts,R){if(!svBot(b))return null;
+  const ls=st.talk&&st.talk.day===st.day?st.talk.ls.filter(r=>r.to===b):[],hs=opts.filter(x=>!svBot(x));
+  if(!ls.length&&hs.every(h=>svTr(st,b,h)===SV_TR0))return null;
+  const ex=new Set();let go=null;
+  for(const r of ls){if(r.k==='pact'&&r.keep||r.k==='beg'&&r.ok||r.k==='warn'&&r.ok>0||r.k==='bribe'&&r.keep)ex.add(r.f);
+    else if(r.k==='warn'&&r.ok<0||r.k==='push'&&r.ok)go=go||(r.k==='push'?r.x:r.f)}
+  for(const h of hs){const v=svTr(st,b,h);if(v>=3&&R()<.1)ex.add(h);else if(v<2&&R()<(v?.1:.25))go=go||h}
+  const o=opts.filter(x=>!ex.has(x));
+  return go&&o.includes(go)?[go]:o.length?o:null}
+// 사람 h가 약속한 봇 b를 찍음(깸): b는 믿음 −2, 다른 봇도 모두 봤으니 −1(약속만 하고 깨는 전략 막기)
+function svBroke(st,h,b){svTrAdd(st,b,h,-2);for(const p of svAlive(st))if(p.id!==b)svTrAdd(st,p.id,h,-1)}
+// 개표 뒤 믿음: 사람이 봇을 찍으면 −1(약속한 봇이면 깸 — svBroke), 서로 약속을 지키면 +1. 돌려줌: 약속마다 {h,b,hk:사람이 지킴,bk:봇이 지킴}
+function svVoteAfter(st,votes){const ps=svTalk(st).ls.filter((r,i,a)=>r.k==='pact'&&r.ok&&a.findIndex(q=>q.k==='pact'&&q.ok&&q.f===r.f&&q.to===r.to)===i),res=[];
+  for(const[h,t]of Object.entries(votes))if(!ps.some(r=>r.f===h&&r.to===t))svTrAdd(st,t,h,-1);
+  for(const r of ps){const hk=votes[r.f]!==r.to,bk=votes[r.to]!==r.f;if(!hk)svBroke(st,r.f,r.to);else if(bk)svTrAdd(st,r.to,r.f,1);res.push({h:r.f,b:r.to,hk,bk})}
+  return res}
+// 사람 h가 동점 결정·밤 지목으로 봇들 xs를 고름: 믿음 −1(약속한 봇이면 깸). h가 봇이면 아무 일 없음
+function svPicked(st,h,xs){const ls=st.talk&&st.talk.day===st.day?st.talk.ls:[];for(const x of xs||[])if(ls.some(r=>r.k==='pact'&&r.ok&&r.f===h&&r.to===x))svBroke(st,h,x);else svTrAdd(st,x,h,-1)}
+// 동점 결정(오늘 1등 dec가 tie.ids 중 tie.n명을 후보로): 봇은 그날 표 기준·말·믿음대로 고름. 가끔은 돌림판(null — 순위의 무작위 그대로)
+const SV_WHEEL={bluff:.3,coward:.3,safe:.15,loyal:.15,greedy:.1,calc:.1,fox:.1};
+function svTieBot(st,dec,tie,order,puts,R){if(R()<(SV_WHEEL[svType(dec)]??.15))return null;
+  let o=tie.ids.slice();const pk=[];
+  while(pk.length<tie.n&&o.length){const so=svSoc(st,dec,o,R)||o,f=svCrit(st,dec,order,puts,R),s=shuffle(so.slice(),R),x=f?s.reduce((a,b)=>f(b)>f(a)?b:a):s[0];pk.push(x);o=o.filter(y=>y!==x)}
+  return pk}
+// 동점 결정 반영: 고른 사람(picks)을 동점 묶음 맨 앞으로(나머지 차례는 그대로). picks가 없으면 그대로
+function svTieSet(rank,tie,picks){if(!tie||!picks)return rank;const p=picks.filter(x=>tie.ids.includes(x)),i=rank.indexOf(tie.ids[0]);
+  return[...rank.slice(0,i),...p,...tie.ids.filter(x=>!p.includes(x)),...rank.slice(i+tie.ids.length)]}
+// 사람 h가 동점 결정·지목할 때 후보 봇 b가 먼저 거는 말(성격·믿음대로): {k:'beg'|'warn'|'push'|'deal',x}. deal 「봐주면 저도 봐줄게요」는 봐주면 믿음 +1(svAskDone)
+const SV_ASK={coward:'beg',safe:'beg',loyal:'deal',greedy:'warn',bluff:'warn',fox:'push',calc:'push'};
+function svBotAsk(st,b,h,opts,R){const o=opts.filter(x=>x!==b&&x!==h);let k=SV_ASK[svType(b)]||'beg';
+  if(k==='push'&&!o.length)k='beg';if(k!=='warn'&&svTr(st,b,h)<=0)k='warn';return{k,x:k==='push'?o[Math.floor(R()*o.length)]:null}}
+function svAskDone(st,h,asks,picked){for(const a of asks||[])if(a.k==='deal'&&!(picked||[]).includes(a.b))svTrAdd(st,a.b,h,1)}
+// ── 심리전 2차(12-19): ③ 뒷거래 · ④ 허세 선언. 1차처럼 사람 id는 인자로만, 봇끼리 판에선 난수도 안 씀 ──
+// ③ 뒷거래: 밤 지목 직전 후보 h가 지목하는 봇 b에게 칩 n개(1~3)를 내밀며 「나 말고요」. 받는 비율은 성격 + 칩 1개마다 ±.1 + 믿음 1칸마다 ±.1,
+// 받은 봇이 지킬지(keep)는 따로 정함(여우는 잘 안 지킴). 칩은 지목이 끝난 뒤 약속대로 됐을 때만 건너감(svDealDone). 기록 {f,to,k:'bribe',x:칩,ok,keep}
+const SV_DEAL={take:{greedy:.45,fox:.4,calc:.35,bluff:.3,coward:.2,safe:.15,loyal:.1},keep:{loyal:.95,safe:.9,coward:.9,calc:.85,greedy:.75,bluff:.7,fox:.5},
+  pay:{coward:.55,safe:.45,loyal:.3,calc:.3,fox:.25,bluff:.25,greedy:.15}};
+function svDeal(st,h,b,n,R){n=Math.min(3,n|0,svP(st,h).chips);if(n<1||!svBot(b))return null;const t=svType(b);
+  const ok=R()<(SV_DEAL.take[t]??.3)+.1*(n-2)+.1*(svTr(st,b,h)-SV_TR0),keep=ok&&R()<(SV_DEAL.keep[t]??.8);
+  const r={f:h,to:b,k:'bribe',x:n,ok,keep};svTalk(st).ls.push(r);return r}
+// 사람 h가 지목할 때 후보 봇 b가 칩을 내밂(성격대로, 1~2개 · 겁쟁이는 1개 더). 돌려줌 칩 수(0이면 안 냄)
+function svBotDeal(st,b,h,R){const c=svP(st,b).chips;if(!svBot(b)||svBot(h)||c<1||R()>=(SV_DEAL.pay[svType(b)]??.3))return 0;
+  const n=Math.min(c,3,1+Math.floor(R()*2)+(svType(b)==='coward'?1:0));svTalk(st).ls.push({f:b,to:h,k:'bribe',x:n,ok:true,keep:true});return n}
+// 지목(t)이 정해진 뒤 정산: 지목한 사람 nom에게 칩을 내밀고 받아들여진 사람 중 지목되지 않은 사람만 칩을 냄. 돌려줌 [{f,n,kept}](kept=false: 받고도 지목 — 칩은 안 건너감)
+function svDealDone(st,nom,t){const res=[];for(const r of st.talk&&st.talk.day===st.day?st.talk.ls:[])if(r.k==='bribe'&&r.to===nom&&r.ok){
+  const p=svP(st,r.f),n=r.f===t?0:Math.min(r.x,p.chips);p.chips-=n;svP(st,nom).chips+=n;res.push({f:r.f,n,kept:r.f!==t})}return res}
+// ④ 허세 선언: 저녁 투표 전 「저 숨은 방패 있어요」(거짓도 됨). 한 사람이 「의심」하면 바로 확인 — 거짓이면 선언한 쪽이, 진짜면 의심한 쪽이 칩 SV_DOUBT개를 상대에게.
+// 거짓이 드러나면 봇 모두 믿음 −1. 기록 {f,to:null,k:'claim',ok:진짜인지,by:의심한 사람,res:1 진짜로 드러남/−1 거짓으로 드러남/0 의심 안 받음}
+const SV_DOUBT=2,SV_CLAIM={believe:{coward:.5,loyal:.45,safe:.4,bluff:.3,greedy:.3,calc:.2,fox:.15},doubt:{fox:.35,calc:.3,greedy:.25,bluff:.2,safe:.1,loyal:.05,coward:.05},
+  lie:{bluff:.15,fox:.12,greedy:.06,calc:.03,safe:.03,coward:.02,loyal:0}};
+function svClaim(st,id){const r={f:id,to:null,k:'claim',ok:st.idol===id,by:null,res:0,n:0};svTalk(st).ls.push(r);return r}
+function svDoubt(st,r,by){if(!r||r.by||by===r.f)return r;const p=svP(st,r.f),q=svP(st,by),lo=r.ok?q:p,hi=r.ok?p:q,n=Math.min(SV_DOUBT,lo.chips);
+  lo.chips-=n;hi.chips+=n;r.by=by;r.res=r.ok?1:-1;r.n=n;if(!r.ok)for(const b of svAlive(st))svTrAdd(st,b.id,r.f,-1);return r}
+// 봇 선언(사람이 살아 있을 때만 — 봇끼리 판은 그대로): 봇 1명까지. 숨은 방패가 있으면 .3, 없으면 성격대로 거짓말. 돌려줌 선언 기록 또는 null
+function svClaimBot(st,R){const al=svAlive(st);if(!al.some(p=>!svBot(p.id)))return null;
+  const b=shuffle(al.filter(p=>svBot(p.id)).map(p=>p.id),R).find(x=>R()<(st.idol===x?.3:SV_CLAIM.lie[svType(x)]??.05));return b?svClaim(st,b):null}
+// 사람의 선언 r에 봇 1명(무작위)이 의심할지(성격 + 믿음이 낮을수록 더). 돌려줌 의심한 봇 또는 null
+function svDoubtBot(st,r,R){const bs=svAlive(st).filter(p=>svBot(p.id)&&p.id!==r.f).map(p=>p.id);if(!bs.length||r.by)return null;
+  const b=bs[Math.floor(R()*bs.length)];return R()<(SV_CLAIM.doubt[svType(b)]??.15)+.1*(SV_TR0-svTr(st,b,r.f))?(svDoubt(st,r,b),b):null}
+// 봇 b가 표를 고를 때 오늘 선언을 봄: 거짓이 드러난 사람이 있으면 가끔(.3) 그쪽으로, 의심 안 받은 선언(믿는 비율만큼)·진짜로 드러난 사람(.8)은 뺌. 선언이 없으면 null(난수 안 씀)
+function svClaimSee(st,b,opts,R){const cs=st.talk&&st.talk.day===st.day?st.talk.ls.filter(r=>r.k==='claim'&&r.f!==b&&opts.includes(r.f)):[];if(!cs.length)return null;
+  const liar=cs.find(r=>r.res<0);if(liar&&R()<.3)return[liar.f];
+  const ex=cs.filter(r=>r.res>0?R()<.8:!r.res&&R()<(SV_CLAIM.believe[svType(b)]??.3)).map(r=>r.f),o=opts.filter(x=>!ex.includes(x));return o.length<opts.length&&o.length?o:null}
+const EXPORT={SV_DEAL,svDeal,svBotDeal,svDealDone,SV_DOUBT,SV_CLAIM,svClaim,svDoubt,svClaimBot,svDoubtBot,svClaimSee,SV_CRIT,svCrit,SV_START,SV_JP,SV_SHIELD,SV_GHOST,SV_SET,svSet,svNew,svP,svAlive,svPot,svJackpot,svJpBot,svIdolDraw,svCanIdol,svUseIdol,svMain,svPrice,svCanBuy,svBuy,svBuyBot,svCands,svTargets,svVoteBot,svHint,svVotes,svTally,svNominate,svPickCands,svEvening,svGhostBot,svGhostSet,svOut,svSplitBot,svSimDay,svJury,svFinal,svRanking,
+  SV_TR0,SV_SOC,svBot,svTr,svTrAdd,svTalk,svSay,svSoc,svBroke,svVoteAfter,svPicked,svTieOf,svTieBot,svTieSet,svBotAsk,svAskDone};
 // CORE END
 
 const SURV=(()=>{
@@ -168,8 +273,10 @@ function load(){try{
   // 아침이 끝나고 뽑힌 메인 게임(am): 메인 게임 도중 나갔다 이어 하면 금고를 건너뛰고 이 게임부터(대표 12-18 '같은 게임부터')
   const am=obj(o.am);if(o.phase==='day'&&am.day===o.day&&(am.id===null||gid.includes(am.id))&&Array.isArray(am.puts))x.am={day:am.day,id:am.id,puts:am.puts.filter((id,i,a)=>al.includes(id)&&a.indexOf(id)===i)};
   if(o.phase==='final'&&al.length===2&&isN(fi.wa,0,1)&&isN(fi.wb,0,1)&&isN(fi.k,0,4)&&al.includes(fi.fav))x.fin={wa:fi.wa,wb:fi.wb,k:fi.k,fs:L(fi.fs),fav:fi.fav,on:fi.on===true&&live('me')};
+  // 믿음(12-19 새 칸 — 옛 저장엔 없으면 모두 2): 봇마다 나에 대한 0~3만 받음
+  const trust={};for(const[b,m]of Object.entries(obj(o.trust)))if(ids.includes(b)&&b!=='me'&&isN(obj(m).me,0,3))trust[b]={me:m.me};
   return{...x,v:2,day:o.day,phase:o.phase,ps,outs,retry:o.retry===true,back:o.back===true&&!ps[0].alive,rec:o.rec===true,used:{main:L(o.used&&o.used.main),cliff:L(o.used&&o.used.cliff)},seen:L(o.seen),
-    ghost,idol:ids.includes(o.idol)&&live(o.idol)?o.idol:null,streak,split:o.split===true};
+    ghost,idol:ids.includes(o.idol)&&live(o.idol)?o.idol:null,streak,split:o.split===true,trust};
 }catch(e){return null}}
 function save(o=st){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
 // 이어 할 수 없는 판(내가 탈락했고 재도전 성공도 아님, 또는 결승까지 끝남) → 남은 승부를 봇끼리 계산해 결과로
@@ -239,6 +346,9 @@ const CSS=`.sv-btns{display:flex;gap:8px}.sv-btns .btn{flex:1;font-size:15px;pad
 .sv-js{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border:1px solid rgba(203,165,94,.2);border-radius:5px;background:rgba(0,0,0,.25);min-width:0}
 .sv-js b{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sv-js em{font-style:normal;font-size:26px;font-weight:900;color:var(--gold2)}
 .sv-jm{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;min-height:20px}.sv-js.on{border-color:var(--gold2);box-shadow:0 0 20px -8px var(--gold)}
+.sv-pc{white-space:nowrap}.sv-tr{font-style:normal;margin-left:2px;font-size:11px;letter-spacing:-1.5px;color:#e0566a}.sv-tr s{text-decoration:none;color:rgba(255,255,255,.18)}
+.sv-vr.sv-tie{border-style:dashed;border-color:rgba(241,219,166,.75);background:rgba(214,170,92,.07)}
+.sv-one .sv-opts{grid-template-columns:1fr}
 @media (max-width:359px){.sv-tw{display:none}}
 @media (max-height:700px){.sv-grid{gap:4px;margin:8px 0}.sv-p{padding:5px 2px 4px}.sv-hud{margin-bottom:6px}.sv-vr{padding:4px 8px}}`;
 let cssOn=false;
@@ -265,7 +375,8 @@ function render(step){
   tl.innerHTML=fin?'<div class="sv-st on"><small>FINAL</small>결승 · 세 판 중 두 판</div>':STEPS.map(([k,a],i)=>`<div class="sv-st${i===cur?' on':i<cur?' done':''}"><small>${SUB[k]}</small>${a}</div>`).join('');
   const gh={};for(const[o,t]of Object.entries(st.ghost))if(!svP(st,o).alive)gh[t]=(gh[t]||0)+1;
   q('.sv-grid').innerHTML=st.ps.map(p=>{const c=info(p.id),me=p.id==='me',g=p.alive?Math.min(gh[p.id]||0,SV_GHOST):0;
-    return`<div class="sv-p${p.alive?'':' out'}${me?' me frame':''}${hot.includes(p.id)?' hot':''}">${mono(c)}<b>${esc(c.name)}</b><span>${p.alive?p.chips+'칩':'OUT · '+p.out+'일'}</span>`+
+    const tr=p.alive&&!me?svTr(st,p.id,'me'):-1; // 믿음 하트(나를 얼마나 믿는지 0~3, 심리전 12-19)
+    return`<div class="sv-p${p.alive?'':' out'}${me?' me frame':''}${hot.includes(p.id)?' hot':''}">${mono(c)}<b>${esc(c.name)}</b><span class="sv-pc">${p.alive?p.chips+'칩':'OUT · '+p.out+'일'}${tr<0?'':`<i class="sv-tr" title="나를 믿는 마음 ${tr}/3">${'♥'.repeat(tr)}<s>${'♥'.repeat(3-tr)}</s></i>`}</span>`+
       (g?`<em class="sv-gd" title="빈 의자 표 ${g}장">${'<i></i>'.repeat(g)}</em>`:'')+
       (p.alive&&p.shield?'<i class="sv-sh" title="방패">🛡</i>':me&&idol==='me'?'<i class="sv-sh sv-hid" title="숨은 방패">🛡</i>':'')+'</div>'}).join('');
 }
@@ -313,22 +424,24 @@ function pick(cat,n){const id=pool(cat,n)[0];if(id)st.used[cat].push(id);return 
 function norm(order,ids){const o=(Array.isArray(order)?order:[]).filter((id,i,a)=>ids.includes(id)&&a.indexOf(id)===i);for(const id of ids)if(!o.includes(id))o.push(id);return o}
 // 내가 하는 판: 이번 서바이벌에서 처음 나온 게임이면 딜러 소개부터
 // cam: 관전할 때 내 자리에 앉힐 봇(그 봇 시점, index.html spectOn). 결과의 'me'는 cam으로 되돌린다
-function play(id,ids,cam){const R=run;return new Promise(res=>{let fin=false;
+// drawOk: 무승부를 그대로 쓰는 판(결승 — 비긴 판은 세지 않음) → index.html이 무승부 돌림판을 안 띄움(디자인 12-19)
+function play(id,ids,cam,drawOk){const R=run;return new Promise(res=>{let fin=false;
   const end=r=>{if(fin||R.dead)return;fin=true;spectOff();res(r||{})},
     then=r=>end(cam&&r?{...r,order:(Array.isArray(r.order)?r.order:[]).map(x=>x==='me'?cam:x)}:r),
     seat=cam&&{name:nm(cam),c:info(cam).c,type:svType(cam)},
     go=()=>{if(R.dead)return;
       if(cam)spectOn({name:seat.name,skip:()=>{if(fin)return;stopGame();end(simRes(id,ids))},quit:svP(st,'me').alive?null:quitWatch},id==='chair'?'game':'play');
       if(id==='chair')start({ids:cam?ids.map(x=>x===cam?'me':x):ids,then,spect:seat});
-      else startGame(id,{players:cam?[{...seat,id:'me',me:true},...ids.filter(x=>x!==cam).map(PL)]:['me',...ids.filter(x=>x!=='me')].map(PL),then,spect:!!cam})};
+      else startGame(id,{players:cam?[{...seat,id:'me',me:true},...ids.filter(x=>x!==cam).map(PL)]:['me',...ids.filter(x=>x!=='me')].map(PL),then,spect:!!cam,drawOk:!!drawOk})};
   // 요약까지 본 게임(index.html markSum·sumSeen)은 판이 바뀌어도 설명 생략
   if(AUTO||st.seen.includes(id)||sumSeen()[id]||!INTRO[id])go();else{st.seen.push(id);openIntro('start',id,go)}})}
 // 마지막 의자 한 바퀴를 봇끼리(index.html CORE 함수)
 function simChair(ids){const S=newGame(Math.random,null,ids);for(let r=0;r<ROUNDS;r++){startRound(S);playRound(S)}
-  return shuffle(S.P.slice(),Math.random).sort((a,b)=>b.stage-a.stage).map(p=>p.id)}
+  const o=shuffle(S.P.slice(),Math.random).sort((a,b)=>b.stage-a.stage).map(p=>p.id),sg=x=>S.P.find(p=>p.id===x).stage;
+  return{order:o,tie:[o[0],o[o.length-1]].map(x=>o.filter(y=>sg(y)===sg(x))).filter((g,i,a)=>g.length>1&&!(i&&g[0]===a[0][0])).map(ids=>({ids}))}} // tie: 1등·꼴찌 자리 동점(돌림판용)
 // 봇끼리 하는 판: 게임의 sim으로 {order, draw}
-function simRes(id,ids){if(id==='chair')return{order:simChair(ids)};
-  try{const r=GAMES[id].sim(Math.random,ids.map(x=>({id:x,type:svType(x)})));return{order:norm(r&&r.order,ids),draw:!!(r&&r.draw)}}
+function simRes(id,ids){if(id==='chair')return simChair(ids);
+  try{const r=GAMES[id].sim(Math.random,ids.map(x=>({id:x,type:svType(x)})));return{order:norm(r&&r.order,ids),draw:!!(r&&r.draw),tie:r&&r.tie}}
   catch(e){console.error('sim 실패',id,e);return{order:shuffle(ids.slice(),Math.random)}}}
 const simGame=(id,ids)=>simRes(id,ids).order;
 const coin=(a,b)=>Math.random()<.5?a:b;
@@ -354,6 +467,95 @@ const GHOST_LINE={greedy:t=>`${t}, 이 빚은 갚는다.`,safe:t=>`${t}, 조심�
   loyal:t=>`${t}, 잊지 않을게요.`,fox:t=>`다음은 ${t} 차례야.`,coward:t=>`${t}… 미워할 거예요.`};
 const SPLIT_LINE={greedy:'나눠? 난 혼자 다 가져.',safe:'셋이 나누면 확실하죠.',calc:'칩부터 세 보겠습니다.',bluff:'나눠도 좋고, 이겨도 좋고!',
   loyal:'셋이 같이 내려가요.',fox:'좋아, 나누자. 진심이야.',coward:'나눠요… 제발요.'};
+// 한마디(정해진 말 고르기만 — 대표 12-19 '채팅을 직접 치는 방식이 아니라 선택지중 고르는거지??', '말이 어렵지 않게': 쉬운 말 한 줄 15자 안팎)
+const MY_LINE={pact:()=>'우리 서로 찍지 말아요.',push:(x,pm)=>pm?`오늘은 ${x} 찍어요.`:`${x} 쪽을 골라요.`,beg:()=>'저 좀 봐주세요.',warn:(x,pm)=>pm?'저 찍으면 기억할게요.':'저 고르면 기억할게요.'};
+const PACT_YES={loyal:'좋아요, 약속해요.',coward:'네… 약속할게요.',safe:'좋아요, 서로 조심해요.',calc:'좋습니다. 서로 이득이죠.',greedy:'좋아, 이번만이야.',fox:'물론이죠. 믿어요.',bluff:'콜! 약속이다!'};
+const PACT_NO={loyal:'오늘은 원칙대로 할게요.',coward:'저, 약속은 좀…',safe:'약속은 안 할래요.',calc:'지금은 안 됩니다.',greedy:'약속? 난 안 해.',fox:'글쎄, 생각해 볼게.',bluff:'약속 같은 건 안 해!'};
+// 봇 대답. 여우·허세는 부탁·같이 찍기에 늘 좋다고 함(진짜로 들어줄지는 따로 — 믿을지는 내가 판단)
+function reply(b,r){const t=svType(b),liar=t==='fox'||t==='bluff';
+  if(r.k==='pact')return!r.ok&&svTr(st,b,r.f)<=0?'당신은 못 믿어요.':(r.ok?PACT_YES:PACT_NO)[t]||'글쎄요.';
+  if(r.k==='push')return r.ok||liar?`좋아요, ${who(r.x)} 쪽으로요.`:'제 생각은 달라요.';
+  if(r.k==='beg')return r.ok||liar?'알겠어요, 봐줄게요.':'그건 어렵겠어요.';
+  return r.ok>0?'아, 알겠어요…':r.ok<0?'협박이야? 두고 봐.':'기억해 둘게요.'}
+// 내가 동점 결정·지목할 때 후보 봇이 먼저 거는 말(svBotAsk)
+const ASK_LINE={beg:b=>svType(b)==='coward'?'제발 저는 빼 주세요…':'저 좀 봐주세요.',warn:b=>svType(b)==='greedy'?'날 고르면 후회할걸.':svType(b)==='bluff'?'나 고르면 두고 봐!':'저 고르면 기억할게요.',
+  push:(b,x)=>`${x} 쪽이 낫죠.`,deal:()=>'봐주면 저도 봐줄게요.'};
+const heart=v=>'♥'.repeat(v)+'♡'.repeat(3-v);
+// 2차(12-19) 뒷거래·허세 선언 말(쉬운 말, 한 줄 15자 안팎). 여우·허세는 거래를 받고도 안 지킬 수 있음(속은 CORE keep)
+const DEAL_YES={greedy:'좋아, 거래 성립.',fox:'좋아요, 믿어 봐요.',calc:'좋습니다. 거래하죠.',bluff:'콜! 거래다!',coward:'네… 알겠어요.',safe:'좋아요, 이번만요.',loyal:'이번만 받을게요.'};
+const DEAL_NO={greedy:'그걸로는 부족해.',fox:'글쎄, 안 할래.',calc:'안 맞는 거래네요.',bluff:'싫은데?',coward:'저, 그런 건 좀…',safe:'그런 건 안 받아요.',loyal:'칩으로는 안 돼요.'};
+const DOUBT_LINE={fox:'의심! 거짓말이지?',calc:'의심합니다. 확인하죠.',greedy:'의심! 보여 줘 봐.',bluff:'의심! 허세 같은데?',safe:'의심할게요.',loyal:'확인해 봐도 될까요?',coward:'혹시… 의심해도 돼요?'};
+const claimOf=id=>svTalk(st).ls.find(r=>r.k==='claim'&&r.f===id);
+const claimTag=id=>{const r=claimOf(id);return!r?'':r.res<0?' · 🤥 거짓 선언':r.res>0?' · 🛡 숨은 방패 있음':' · 📢 방패 있대요'};
+const pacted=b=>svTalk(st).ls.some(r=>r.k==='pact'&&r.ok&&r.f==='me'&&r.to===b);
+// 내 한마디 → 봇 대답(받았는지는 CORE svSay). pm=저녁 투표 전(말 모양이 조금 다름)
+async function talkTo(b,k,x,pm){const R=run,r=svSay(st,'me',b,k,x,Math.random);
+  say('me',`${nm(b)}, ${MY_LINE[k](x&&who(x),pm)}`);await wait(900);if(R.dead)return null;
+  say(b,reply(b,r));render();await wait(1200);return R.dead?null:r}
+// 저녁 투표 전 한마디(2번까지, 한 번에 한 사람): 누구에게 → 무슨 말 → (같이 찍기면) 누구를. tg=오늘 표를 받을 수 있는 사람
+async function talks(tg){const R=run,done=[];
+  for(let i=0;i<2;i++){const bs=alive().map(p=>p.id).filter(x=>x!=='me'&&!done.includes(x)),cl=!claimOf('me');if(!bs.length)return;
+    const b=await ask(`<div class="kick">EVENING · TALK</div><h3>투표 전에 한마디 할까요?</h3><p class="mu">한 사람을 골라 정해진 말을 해요(${2-i}번 남음). ♥는 나를 믿는 마음이에요.</p>`,
+      [...bs.map(id=>({t:nm(id),sub:'믿음 '+heart(svTr(st,id,'me'))+claimTag(id),v:id})),...(cl?[{t:'📢 다 같이: 숨은 방패 있어요',sub:`허세도 돼요 · 의심받아 거짓이면 칩 ${SV_DOUBT}개`,v:'claim'}]:[]),
+        {t:i?'이제 투표하기':'그냥 투표하기',v:0,ghost:1}],AUTO?(cl&&Math.random()<.15?'claim':Math.random()<.6?one(bs):0):0);
+    if(R.dead||!b)return;
+    if(b==='claim'){await myClaim();if(R.dead)return;continue}
+    const pt=tg.filter(x=>x!=='me'&&x!==b),L=[{t:'🤝 우리 서로 찍지 말아요',sub:'약속 · 오늘 밤 서로 안 찍기',v:'pact'},...(pt.length?[{t:'👉 오늘은 ○○ 찍어요',sub:'같이 찍을 사람을 골라요',v:'push'}]:[]),
+      {t:'🙏 저 좀 봐주세요',sub:'부탁',v:'beg'},{t:'😠 저 찍으면 기억할게요',sub:'경고 · 믿음이 줄어요',v:'warn'}];
+    const k=await ask(`<div class="kick">EVENING · TALK</div><h3>${esc(nm(b))}에게 뭐라고 할까요?</h3>`,L,one(L).v,'sv-one');if(R.dead)return;
+    let x=null;if(k==='push'){x=await ask(`<div class="kick">EVENING · TALK</div><h3>누구를 같이 찍자고 할까요?</h3>`,pt.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),one(pt));if(R.dead)return}
+    done.push(b);if(!await talkTo(b,k,x,1))return}}
+// 동점 결정·밤 지목 전 한마디(내가 후보, 정하는 사람 b가 봇): 1번
+async function plead(b,opts,tie){const R=run,o=opts.filter(x=>x!=='me'&&x!==b),kick=tie?'EVENING · TIE':'NIGHT · TALK',ch=svP(st,'me').chips;
+  const L=[{t:'🙏 저 좀 봐주세요',v:'beg'},...(o.length?[{t:'👉 ○○ 쪽을 골라요',v:'push'}]:[]),{t:'😠 저 고르면 기억할게요',v:'warn'},
+    ...(!tie&&ch>0?[{t:'🪙 칩 드릴게요. 저 말고요',sub:'뒷거래 · 약속대로 되면 칩이 건너가요',v:'bribe'}]:[]),{t:'말 안 하기',v:0,ghost:1}];
+  const k=await ask(`<div class="kick">${kick}</div><h3>${esc(nm(b))}에게 한마디 할까요?</h3><p class="mu">${esc(jo(nm(b),'이','가'))} ${tie?'동점인 사람 중에서':'후보 중에서'} 골라요. 정해진 말 하나를 할 수 있어요.</p>`,L,AUTO?one(L).v:0,'sv-one');
+  if(R.dead||!k)return;let x=o[0]||null;
+  if(k==='bribe'){const ns=[1,2,3].filter(n=>n<=ch),n=await ask(`<div class="kick">NIGHT · DEAL</div><h3>칩을 몇 개 줄까요?</h3><p class="mu">${esc(jo(nm(b),'이','가'))} 받고 나를 안 고르면 그때 칩이 건너가요. 지금 칩 ${ch}개.</p>`,
+      ns.map(n=>({t:`칩 ${n}개`,v:n})),one(ns),'sv-one');if(R.dead)return;
+    const r=svDeal(st,'me',b,n,Math.random);say('me',`${nm(b)}, 칩 ${n}개 드릴게요. 저 말고요.`);await wait(900);if(R.dead)return;
+    say(b,r&&r.ok?DEAL_YES[svType(b)]:DEAL_NO[svType(b)]);await wait(1200);return}
+  if(k==='push'&&o.length>1){x=await ask(`<div class="kick">${kick}</div><h3>누구를 고르라고 할까요?</h3>`,o.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),o[0]);if(R.dead)return}
+  await talkTo(b,k,x,0)}
+// 내가 동점 결정·지목할 때: 후보 봇들(3명까지)이 먼저 말을 걸어옴. 돌려줌: 건 말(svAskDone — 약속을 건 봇을 봐주면 믿음 +1)
+async function botAsks(opts,night){const R=run,asks=[];
+  for(const b of opts.filter(svBot).slice(0,3)){const n=night?svBotDeal(st,b,'me',Math.random):0; // 밤엔 칩을 내밀기도(뒷거래 2차 — 내가 이 봇 말고 다른 사람을 고르면 칩이 들어옴)
+    const a=n?{k:'bribe',x:n}:svBotAsk(st,b,'me',opts,Math.random);asks.push({b,...a});await wait(800);if(R.dead)return asks;say(b,n?`칩 ${n}개 드릴게요. 저 말고요.`:ASK_LINE[a.k](b,a.x&&who(a.x)))}
+  await wait(900);return asks}
+// 허세 선언(2차): 봇 1명까지 「저 숨은 방패 있어요」 → 내가 의심하거나 믿기. 의심하면 바로 확인
+async function botClaim(){const R=run,r=svClaimBot(st,Math.random);if(!r)return;
+  say(r.f,'저 숨은 방패 있어요.');await wait(1100);if(R.dead||!svP(st,'me').alive)return;
+  const v=await ask(`<div class="kick">EVENING · BLUFF</div><h3>${esc(jo(nm(r.f),'이','가'))} 숨은 방패가 있대요</h3><p class="mu">의심하면 바로 확인해요. 거짓이면 ${esc(jo(nm(r.f),'이','가'))}, 진짜면 내가 칩 ${SV_DOUBT}개를 내요.</p>`,
+    [{t:'🤨 의심하기',v:1},{t:'믿기',v:0,ghost:1}],AUTO&&Math.random()<.4?1:0,'sv-one');
+  if(R.dead||!v)return;svDoubt(st,r,'me');say('me','의심! 보여 주세요.');await wait(900);if(R.dead)return;await claimShow(r)}
+// 내 선언: 봇 1명(무작위)이 의심할 수도
+async function myClaim(){const R=run,r=svClaim(st,'me');say('me','저 숨은 방패 있어요.');await wait(1100);if(R.dead)return;
+  const d=svDoubtBot(st,r,Math.random);if(!d){say(null,'아무도 의심하지 않았습니다.');await wait(900);return}
+  say(d,DOUBT_LINE[svType(d)]||'의심할게요.');await wait(1000);if(R.dead)return;await claimShow(r)}
+// 의심받은 선언 결과: 거짓이면 선언한 쪽이, 진짜면 의심한 쪽이 칩을 냄
+async function claimShow(r){const liar=r.res<0,pay=liar?r.f:r.by,get=liar?r.by:r.f,bad=pay==='me';render();
+  flash(liar?'거짓말':'진짜',bad?'bad':get==='me'?'good':'',`${who(r.f)} · 숨은 방패 ${liar?'없음':'있음'}`);
+  say(null,`${liar?'거짓말이었습니다':'진짜였습니다'}. ${r.n?`${jo(who(pay),'이','가')} ${who(get)}에게 칩 ${r.n}개를 냅니다.`:`${jo(who(pay),'은','는')} 낼 칩이 없습니다.`}`);await wait(1500)}
+// 돌림판(디자인 부서 wheel.js의 WHEEL.spin — 아직 없으면 그냥 넘어감). 결과는 이미 정해진 pick, 돌림판은 보여 주기만
+async function spin(title,ids,pick,note){const W=window.WHEEL;if(run.dead||!W||typeof W.spin!=='function')return;
+  try{await W.spin({title,names:ids.map(id=>({id,name:nm(id),c:info(id).c})),pick,note})}catch(e){console.error('돌림판',e)}}
+// 게임 끝 순위를 무작위로 가른 동점(r.tie — 1등·꼴찌 자리) → 돌림판. 순서(order)는 그대로. shortcut: 모두 동점이면 1등만 돌림
+async function spinTie(r){const o=r&&Array.isArray(r.order)?r.order:[];if(!o.length||!Array.isArray(r.tie))return;
+  for(const g of r.tie){const ids=(g&&Array.isArray(g.ids)?g.ids:[]).filter((x,i,a)=>o.includes(x)&&a.indexOf(x)===i);if(ids.length<2)continue;
+    const top=ids.includes(o[0]);await spin(top?'1등 동점':'꼴찌 동점',ids,top?o[0]:o[o.length-1],top?'점수가 같아 돌림판으로 1등을 정해요':'점수가 같아 돌림판으로 꼴찌를 정해요');if(run.dead)return}}
+// 저녁 투표 동점(후보 두 자리 경계): 오늘 1등(방패 — 늘 후보 밖)이 정함. 내가 1등이면 고르기·돌림판, 봇이면 성격·말·믿음대로(가끔 돌림판)
+async function tieDecide(tl,order,puts){const R=run,T=tl.tie,dec=order[0];let left=T.ids.slice(),pk=[],wheel=false;
+  say(null,`동점입니다. 오늘 1등 ${jo(who(dec),'이','가')} 후보 ${T.n}명을 정합니다.`);await wait(1300);if(R.dead)return;
+  if(dec==='me'){const asks=await botAsks(left);if(R.dead)return;
+    while(pk.length<T.n){const v=await ask(`<div class="kick">EVENING · TIE</div><h3>동점이에요. 오늘 1등인 당신이 정해요</h3><p class="mu">표가 같은 ${left.length}명 가운데 <b>${T.n-pk.length}명</b>을 후보에 올려요. 고른 사람은 나를 덜 믿게 돼요.</p>`,
+        [...left.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개 · 믿음 ${heart(svTr(st,id,'me'))}`,v:id})),{t:'돌림판에 맡기기',v:0,ghost:1}],AUTO&&Math.random()<.4?0:one(left));
+      if(R.dead)return;if(!v){wheel=true;break}pk.push(v);left=left.filter(x=>x!==v)}
+    svPicked(st,'me',pk);svAskDone(st,'me',asks,wheel?T.ids:pk)} // 돌림판에 맡기면 봐준 게 아니라 약속 믿음 +1 없음
+  else{if(T.ids.includes('me')&&svP(st,'me').alive){await plead(dec,T.ids,1);if(R.dead)return}
+    const b=svTieBot(st,dec,T,order,puts,Math.random);await wait(700);if(R.dead)return;
+    if(b){pk=b;say(dec,`${pk.map(who).join(', ')} 쪽으로 할게요.`)}else{wheel=true;say(dec,'돌림판에 맡길게요.')}}
+  while(pk.length<T.n){const x=one(left);await spin('누가 후보에 오를까요?',left,x,'돌림판이 멈춘 사람이 후보에 올라요');if(R.dead)return;pk.push(x);left=left.filter(y=>y!==x);say(null,`돌림판이 ${who(x)}에게 멈췄습니다.`)}
+  tl.rank=svTieSet(tl.rank,T,pk);render();await wait(1200)}
 
 // ── 하루 ──
 function comeback(){if(!st.back)return;const m=svP(st,'me');m.alive=true;m.out=0;st.outs=st.outs.filter(id=>id!=='me');delete st.ghost.me;st.back=false;
@@ -406,7 +608,7 @@ async function mainGame(id){
     const cam=svP(st,'me').alive?null:one(ids);
     if(cam?await next2('관전하기','결과만 보기',`${T(id)} · ${n}명`):(await next('메인 게임 시작',`${T(id)} · ${n}명`),true)){if(R.dead)return;
       const r=await play(id,ids,cam);if(R.dead)return;order=norm(r.order,ids)}
-    else{if(R.dead)return;order=simGame(id,ids)}}
+    else{if(R.dead)return;const r=simRes(id,ids);order=r.order;await spinTie(r);if(R.dead)return}}
   const gains=svMain(st,order);show('surv');render('day');
   const nom=order[order.length-1];
   await ask(`<div class="kick">MAIN GAME · RESULT</div><h3>${id?esc(T(id)):'추첨'} 결과</h3><div class="rows">${order.map((x,i)=>
@@ -415,7 +617,7 @@ async function mainGame(id){
   return order;
 }
 // 저녁 투표 개표: 한 표씩 공개(0.5~0.8초), 빈 의자 표, 1·2위 표시. 내 이름이 후보권이면 빨갛게
-async function count(tg,votes,tl){const R=run;
+async function count(tg,votes,tl,dec){const R=run;
   openDlg(`<div class="kick">EVENING · COUNT</div><h3>저녁 투표 개표</h3>
 <div class="sv-vt">${tg.map(id=>`<div class="sv-vr" data-v="${id}">${mono(info(id),1)}<span class="n">${esc(nm(id))}</span><span class="sv-pips"></span><b>0</b></div>`).join('')}</div>
 <div class="sv-cur mu">${Object.keys(votes).length}표를 하나씩 공개합니다</div><div class="sv-cta"></div>`);
@@ -425,9 +627,9 @@ async function count(tg,votes,tl){const R=run;
     if(tg.includes('me'))row('me').classList.toggle('sv-mec',!!n.me&&tg.filter(x=>x!=='me'&&(n[x]||0)>n.me).length<2)};
   for(const[v,t]of shuffle(Object.entries(votes),Math.random)){await wait(500+Math.random()*300);if(R.dead)return;add(t);cur.innerHTML=`${mono(info(v),1)}<span>${esc(who(v))} → <b>${esc(who(t))}</b></span>`}
   for(const t of tg)for(let k=0;k<tl.gh[t];k++){await wait(650);if(R.dead)return;add(t,1);cur.innerHTML=`<span class="sv-red">빈 의자 표 +1 → <b>${esc(who(t))}</b></span>`}
-  const top=tl.rank.slice(0,2);
-  tl.rank.forEach((id,i)=>{const r=row(id);r.style.order=i;r.classList.remove('sv-mec','sv-hit');if(i<2)r.classList.add(id==='me'?'sv-mec':'sv-c')});
-  cur.innerHTML=top.includes('me')?'<b class="sv-red">당신의 이름이 후보에 올랐습니다</b>':`후보 <b>${top.map(id=>esc(who(id))).join(' · ')}</b>`;
+  const top=tl.rank.slice(0,2),T=tl.tie; // T: 후보 두 자리 경계 동점(점선 — 오늘 1등이 정함)
+  tl.rank.forEach((id,i)=>{const r=row(id);r.style.order=i;r.classList.remove('sv-mec','sv-hit');if(T&&T.ids.includes(id))r.classList.add('sv-tie');else if(i<2)r.classList.add(id==='me'?'sv-mec':'sv-c')});
+  cur.innerHTML=T?`<span><b>동점!</b> 오늘 1등 ${esc(jo(who(dec),'이','가'))} 정해요</span>`:top.includes('me')?'<b class="sv-red">당신의 이름이 후보에 올랐습니다</b>':`후보 <b>${top.map(id=>esc(who(id))).join(' · ')}</b>`;
   await wait(1300);if(R.dead)return;await btn('계속');
 }
 async function evening(order,puts){
@@ -441,15 +643,21 @@ async function evening(order,puts){
     if(R.dead)return null;if(b){svBuy(st,'me');say('me','방패를 사겠습니다.');render()}}
   for(const p of shuffle(alive().filter(p=>p.id!=='me'),Math.random))if(svBuyBot(st,nom,p.id,order,Math.random)){svBuy(st,p.id);render();say(p.id,['greedy','bluff','fox'].includes(svType(p.id))?'방패, 내가 산다.':'방패, 제가 사겠습니다.');await wait(700)}
   if(!vote)return{vote:false,votes:{},c:svCands(st,nom),puts};
+  const tg=svTargets(st,nom),mt=tg.filter(x=>x!=='me'),rest=svCands(st,nom).filter(x=>!tg.includes(x));
+  if(me.alive){await botClaim();if(R.dead)return null;await talks(tg);if(R.dead)return null} // 허세 선언(2차)·투표 전 한마디(12-19) — 속마음보다 먼저(봇 속마음이 들은 말을 반영)
   const hint=svHint(st,nom,order,puts,Math.random);
   if(hint){say(null,`${nm(hint.id)}의 속마음을 엿보겠습니다.`);await wait(1000);const ty=svType(hint.id),hl=HINT[ty],ck=SV_CRIT[ty]&&st.pick&&st.pick.day===st.day?SV_CRIT[ty][st.pick[hint.id]]:null;say(hint.id,one(Array.isArray(hl)?hl:hl[ck]||Object.values(hl)[0])(who(hint.shown)));await wait(1600)}
-  const tg=svTargets(st,nom),mt=tg.filter(x=>x!=='me'),rest=svCands(st,nom).filter(x=>!tg.includes(x));
   let mine=null;
   if(svP(st,'me').alive&&mt.length){mine=await ask(`<div class="kick">EVENING · VOTE</div><h3>누구의 의자가 위태로울까요?</h3>
 <p class="mu">한 사람에게 몰래 한 표를 줍니다. 빈 의자 표까지 더해 <b>1·2위</b>가 오늘 밤 후보가 됩니다. 방패가 있는 사람과 꼴찌는 표를 받지 않습니다.${rest.length?`<br>이틀 연속 후보였던 ${esc(jo(rest.map(who).join(', '),'은','는'))} 오늘 쉽니다.`:''}</p>`,
-    mt.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),svVoteBot(st,'me',nom,order,puts,hint,Math.random));if(R.dead)return null}
-  const votes=svVotes(st,nom,order,puts,hint,Math.random,()=>mine),tl=svTally(st,nom,order,votes,Math.random);
-  await count(tg,votes,tl);if(R.dead)return null;
+    mt.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개${pacted(id)?' · 🤝 약속':''}${claimTag(id)}`,v:id})),svVoteBot(st,'me',nom,order,puts,hint,Math.random));if(R.dead)return null}
+  const votes=svVotes(st,nom,order,puts,hint,Math.random,()=>mine),tl=svTally(st,nom,order,votes,Math.random),pacts=svVoteAfter(st,votes);
+  await count(tg,votes,tl,order[0]);if(R.dead)return null;
+  for(const p of pacts){if(p.h!=='me')continue;await wait(500);if(R.dead)return null; // 약속 결과(표는 모두 공개라 다들 봄)
+    if(!p.bk){flash('약속 깸','bad',`${jo(nm(p.b),'이','가')} 약속을 깼어요!`);say(null,`${jo(nm(p.b),'이','가')} 약속을 깨고 당신을 찍었습니다.`)}
+    else say(p.b,p.hk?'약속 지켰어요.':'약속했잖아요! 다들 봤어요.')}
+  render();
+  if(tl.tie){await tieDecide(tl,order,puts);if(R.dead)return null}
   const top=tl.rank.slice(0,2);let myUse=false;
   if(top.includes('me')&&svCanIdol(st,'me',nom)){const r=top.indexOf('me');
     myUse=await ask(`<div class="kick">EVENING · HIDDEN SHIELD</div><h3>숨은 방패를 꺼낼까요?</h3><p class="mu">지금 표 ${r+1}위입니다. 꺼내면 오늘 밤 지목되지 않고, 다음 순위가 후보에 오릅니다. 꺼내는 순간 모두가 알게 되고 숨은 방패는 사라집니다.</p>`,
@@ -470,8 +678,11 @@ async function night(order,ev){
   say(null,`밤입니다. 꼴찌 ${jo(who(nom),'이','가')} ${ev.vote?'후보 가운데':'방패 없는'} 한 사람을 지목합니다.`);
   await wait(1900);
   const choose=async c=>{if(nom==='me'){const v=await ask(`<div class="kick">NIGHT · NOMINATE</div><h3>누구와 붙을까요?</h3><p class="mu">이긴 사람은 남고 진 사람의 의자가 치워집니다. 지목당한 사람이 벼랑 끝 게임을 고릅니다.</p>`,
-      c.map(id=>({t:nm(id),sub:`칩 ${svP(st,id).chips}개`,v:id})),svNominate(st,'me',order,Math.random,c,ev.puts,ev.vote&&c===ev.c));if(!R.dead)say('me',`${nm(v)}, 나와 주세요.`);return v}
+      c.map(id=>{const o=asks.find(a=>a.b===id&&a.k==='bribe');return{t:nm(id),sub:`칩 ${svP(st,id).chips}개${o?` · 🪙 ${o.x}개 준대요`:''}`,v:id}}),svNominate(st,'me',order,Math.random,c,ev.puts,ev.vote&&c===ev.c));if(!R.dead)say('me',`${nm(v)}, 나와 주세요.`);return v}
     const v=svNominate(st,nom,order,Math.random,c,ev.puts,ev.vote&&c===ev.c);await wait(700);say(nom,NOM_LINE[svType(nom)](who(v)));return v};
+  // 심리전(12-19): 내가 지목하면 후보 봇들이 먼저 말을 걸고, 내가 후보이고 꼴찌가 봇이면 한마디 1번
+  let asks=[];if(nom==='me'&&c.length>1){asks=await botAsks(c,1);if(R.dead)return}
+  else if(nom!=='me'&&me.alive&&c.length>1&&c.includes('me')){await plead(nom,c,0);if(R.dead)return}
   let t=await choose(c);if(R.dead)return;
   // 투표 없는 밤: 지목당한 사람이 숨은 방패를 꺼내면 꼴찌가 다시 지목
   if(!ev.vote&&svCanIdol(st,t,nom)){
@@ -480,6 +691,12 @@ async function night(order,ev){
     if(R.dead)return;
     if(u){svUseIdol(st,t);render();flash('숨은 방패','good',`${who(t)} · 지목을 피합니다`);say(t,t==='me'?'숨은 방패를 꺼내겠습니다.':'숨은 방패, 여기!');await wait(1600);
       c=svCands(st,nom);t=await choose(c);if(R.dead)return}}
+  if(nom==='me'){svPicked(st,'me',[t]);svAskDone(st,'me',asks,[t]);if(pacted(t))say(t,'약속했잖아요!')}
+  else if(t==='me'&&pacted(nom)){flash('약속 깸','bad',`${jo(nm(nom),'이','가')} 약속을 깼어요!`);say(null,`${jo(nm(nom),'이','가')} 약속을 깨고 당신을 지목했습니다.`)}
+  for(const d of svDealDone(st,nom,t)){await wait(700);if(R.dead)return; // 뒷거래 정산(2차): 약속대로 됐을 때만 칩이 건너감
+    if(d.f==='me'&&d.kept)say(null,`약속대로 당신이 ${nm(nom)}에게 칩 ${d.n}개를 건넸습니다.`);
+    else if(d.f==='me'){flash('거래 깸','bad',`${jo(nm(nom),'이','가')} 거래를 깼어요!`);say(null,`${jo(nm(nom),'이','가')} 거래를 깨고 당신을 지목했습니다. 칩은 건너가지 않습니다.`)}
+    else if(d.kept&&d.n)say(d.f,`약속대로 칩 ${d.n}개 드릴게요.`);render()}
   hot=[t];render('cliff');
   const pair=cliffPair();let gid=pair[0]||null;
   if(pair.length>1){
@@ -503,7 +720,7 @@ async function night(order,ev){
       [{t:nm(nom),sub:'지목한 사람',v:nom},{t:nm(t),sub:'지목당한 사람',v:t},{t:'걸지 않기',v:0,ghost:1}],Math.random()<.5?nom:0);if(R.dead)return}
     if(gid&&await next2('관전하기','결과만 보기',`${nm(nom)} vs ${nm(t)} · ${T(gid)}`)){if(R.dead)return;
       const r=await play(gid,[nom,t],bet||t);if(R.dead)return;w=norm(r.order,[nom,t])[0];show('surv');render('cliff')}
-    else{if(R.dead)return;say(null,'라운지에서 승부를 지켜봅니다.');await wait(1600);w=gid?simGame(gid,[nom,t])[0]:coin(nom,t)}
+    else{if(R.dead)return;say(null,'라운지에서 승부를 지켜봅니다.');await wait(1600);if(gid){const r=simRes(gid,[nom,t]);await spinTie(r);if(R.dead)return;w=r.order[0]}else w=coin(nom,t)}
     if(bet){const hit=bet===w;me.chips+=hit?SV_BET:-SV_BET;render();say('me',hit?`맞혔다! 칩 ${SV_BET}개 더.`:`틀렸네… 칩 ${SV_BET}개 잃었다.`)}
   }
   const lo=w===nom?t:nom,mine=!!st.duel;delete st.duel;svOut(st,lo);
@@ -590,7 +807,7 @@ async function final(){
     if(gone)w=opp; // 내 판 도중 ←·새로 고침·탭 닫기로 나갔다 들어옴: 그 판은 진 것(대표 12-18)
     else{const see=watch?await next2('관전하기','결과만 보기',`${nm(a)} vs ${nm(b)}${lab?' · '+lab:''}`):(await next(`결승 ${k+1}판 시작`,lab),true);if(R.dead)return;
       st.fin={wa,wb,k,fs,fav:j.fav,on:!watch};save(); // 판이 시작되는 순간 저장: 내 판 도중 나가면 이 판은 진 것
-      if(id){const r=see?await play(id,two,watch?j.fav:null):simRes(id,two);if(R.dead)return;w=r.draw?null:norm(r.order,two)[0]}else w=coin(...two)}
+      if(id){const r=see?await play(id,two,watch?j.fav:null,1):simRes(id,two);if(R.dead)return;if(!see&&!r.draw){await spinTie(r);if(R.dead)return}w=r.draw?null:norm(r.order,two)[0]}else w=coin(...two)}
     if(w===a)wa++;else if(w===b)wb++;
     // 판마다 점수 저장(새로 고침해도 결승을 처음부터 다시 하지 않음). 결승이 정해지는 순간엔 기록도(이 창에서 새로 고침하면 결과로)
     st.fin={wa,wb,k:k+1,fs,fav:j.fav};ch=finCh(wa,wb,k,a,b,j.fav);if(ch){svOut(st,ch===a?b:a);book()}save();
@@ -665,6 +882,10 @@ function rules(){SUMS.survival=SV_SUM;INTRO.survival=INTRO.survival||INTRO_SV();
 <li><b>아침 공동 금고</b>: 칩 ${SV_JP}개를 넣을지 몰래 정해요. 절반 넘게 넣으면 넣은 사람은 칩 ${SV_JP+1}개를 돌려받고(+1) 모두가 보너스를 똑같이 받으며, 넣은 사람 중 한 명이 <b>숨은 방패</b>를 받아요. 모자라면 넣은 칩은 사라져요.</li>
 <li><b>낮 메인 게임</b>: 1·2·3등은 칩 4·2·1개, 1등은 그날 밤 <b>방패</b>. 방패는 칩 ${SV_SHIELD}개부터 살 수 있고, 살 때마다 3개씩 비싸지며 이틀 연속은 안 돼요.</li>
 <li><b>저녁 투표</b>(5명 이상): 방패 없는 사람에게 한 표씩. 빈 의자 표를 더해 1·2위가 후보예요. 후보가 숨은 방패를 꺼내면 다음 순위가 올라와요. 이틀 연속 후보였던 사람은 하루 쉬어요.</li>
+<li><b>동점</b>: 표가 같아 후보가 안 갈리면 그날 1등이 정해요. 돌림판에 맡길 수도 있어요.</li>
+<li><b>한마디</b>: 투표 전에 봇에게 정해진 말을 해요(2번까지). 약속한 봇은 대개 나를 안 찍어요. ♥는 그 봇이 나를 믿는 마음이에요. 약속을 지키면 오르고, 찍거나 약속을 깨면 내려가요.</li>
+<li><b>허세 선언</b>: 투표 전에 「숨은 방패 있어요」라고 할 수 있어요(거짓도 돼요). 누가 의심하면 바로 확인해요. 거짓이면 선언한 사람이, 진짜면 의심한 사람이 칩 ${SV_DOUBT}개를 내요.</li>
+<li><b>뒷거래</b>: 밤 지목 전에 후보는 꼴찌에게 칩을 내밀 수 있어요. 꼴찌가 다른 사람을 고르면 그때 칩이 건너가요.</li>
 <li><b>밤</b>: 꼴찌가 후보 중 한 명을 지목하고(4명 이하면 투표 없이), 지목당한 사람이 게임을 골라 1:1 벼랑 끝. 진 사람은 떠나며 <b>빈 의자 표</b>를 남기고, 칩은 우승 상금이 돼요.</li>
 <li><b>셋이 남은 아침</b>: 셋 다 찬성하면 공동 우승(상금을 셋이 나눔).</li>
 <li><b>재도전 방</b>: 내가 탈락하면 퍼즐을 풀어 한 번 돌아올 수 있어요.</li>

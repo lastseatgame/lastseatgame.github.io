@@ -75,7 +75,9 @@ function blReview(S,nm){
   L.push('남은 카드: '+S.P.map(p=>nm(p.id)+' '+p.hand.map(v=>v||'?').join(' ')).join(' · ')); // 0 = 이 기기가 모르는 카드(온라인)
   return L.slice(0,40);
 }
-const EXPORT={BL_ROUNDS,blReview,BL_START,BL_HAND,BL_PAY,blNew,blWho,blResp,blOver,blTrue,blBotDoubt,blBotClaim,blPlay,blRank};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const blTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.lies-b.lies,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={blTie,BL_ROUNDS,blReview,BL_START,BL_HAND,BL_PAY,blNew,blWho,blResp,blOver,blTrue,blBotDoubt,blBotClaim,blPlay,blRank};
 // CORE END
 
 const LINES={greedy:['이번엔 크게 부른다.','내 카드는 늘 높지.'],safe:['있는 그대로 말할게요.','정직이 제일 싸요.'],calc:['숫자는 거짓말을 안 하죠.','남은 카드를 세 봤습니다.'],
@@ -86,7 +88,7 @@ const PAYTXT='3·4는 1칩, 5·6은 2칩, 7·8은 3칩, 9는 4칩';
 LS.register({
   id:'bluff',title:'허세 카드',cat:'main',players:8,range:[3,8],
   sim(R,players){const S=blNew(R,players);while(!blOver(S)){const c=S.P[blWho(S)],q=S.P[blResp(S)],cl=blBotClaim(S,c);blPlay(S,cl.card,cl.N,blBotDoubt(S,q,c,cl.N))}
-    const score={};for(const p of S.P)score[p.id]=p.chips;return{order:blRank(S),score}},
+    const score={};for(const p of S.P)score[p.id]=p.chips;const o=blRank(S);return{order:o,tie:blTie(S,o),score}},
   desc:'엎은 카드로 큰소리치고, 믿을지 의심할지.',
   goal:"속이고 간파해 칩을 가장 많이",core:["내 차례엔 카드를 엎어 내며 \"N 이상\"이라고 말해요. 거짓말도 돼요.","왼쪽 사람은 믿거나(칩을 줌) 의심해요(카드를 뒤집음).","뒤집었을 때 말이 맞으면 의심한 쪽이, 틀리면 말한 쪽이 2배를 물어요."],
   ref:`<h4>말한 숫자별 칩</h4><table><tr><th>"N 이상"</th><th>믿으면</th><th>뒤집어 이긴 쪽</th></tr>${[3,4,5,6,7,8,9].map(n=>`<tr><td>${n}</td><td>${BL_PAY[n]}칩</td><td>${2*BL_PAY[n]}칩 + 판돈</td></tr>`).join('')}</table>
@@ -226,7 +228,7 @@ LS.register({
     const o0=blRank(S),cmp=(a,b)=>b.chips-a.chips||a.lies-b.lies,ix=await ctx.act(null,'rk',()=>o0.map(id=>S.P.findIndex(p=>p.id===id)),
       {ok:v=>Array.isArray(v)&&v.length===S.P.length&&new Set(v).size===v.length&&v.every((i,j)=>Number.isInteger(i)&&i>=0&&i<S.P.length&&(!j||cmp(S.P[v[j-1]],S.P[i])<=0))});
     const order=ix.map(i=>S.P[i].id),score={};for(const p of S.P)score[p.id]=p.chips;
-    ctx.done({order,score,unit:'칩',mine:[['남은 칩',me.chips],['의심 승부 이김',me.won+'번'],['의심 승부 짐',me.lost+'번'],['거짓 들킴',me.lies+'번']],review:blReview(S,id=>id==='me'?'나':info(id).name)});
+    ctx.done({order,tie:blTie(S,order),score,unit:'칩',mine:[['남은 칩',me.chips],['의심 승부 이김',me.won+'번'],['의심 승부 짐',me.lost+'번'],['거짓 들킴',me.lies+'번']],review:blReview(S,id=>id==='me'?'나':info(id).name)});
   }
 });
 })();

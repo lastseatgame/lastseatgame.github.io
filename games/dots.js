@@ -59,7 +59,9 @@ function dtBot(S,type,plain){
   return pick(g.filter(x=>x[1]===m).map(x=>x[0])); // 가장 짧은 사슬을 내준다
 }
 const dtRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.boxes-a.boxes).map(p=>p.id);
-const EXPORT={DT_SIZE,dtNew,dtMove,dtFree,dtOver,dtTakes,dtSafe,dtGift,dtBot,dtRank,dtSides};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const dtTie=(S,o)=>{const c=(a,b)=>b.boxes-a.boxes,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={dtTie,DT_SIZE,dtNew,dtMove,dtFree,dtOver,dtTakes,dtSafe,dtGift,dtBot,dtRank,dtSides};
 // CORE END
 
 const TAKEL={greedy:'전부 내 땅이다!',safe:'차곡차곡 모읍니다.',calc:'사슬 계산 끝.',bluff:'봐, 다 계획대로야.',loyal:'고마워요, 잘 쓸게요.',fox:'남이 깔아 준 길이네.',coward:'제, 제 땅이에요?'};
@@ -69,7 +71,7 @@ const GIVEL={greedy:'으, 내주기 싫은데.',safe:'조심조심… 여기요.
 LS.register({
   id:'dots',title:'땅 넓히기',cat:'main',players:4,range:[2,6],
   sim(R,players){const S=dtNew(R,players);while(!dtOver(S))dtMove(S,dtBot(S,S.P[S.turn].type));
-    return{order:dtRank(S),score:Object.fromEntries(S.P.map(p=>[p.id,p.boxes]))}},
+    const o=dtRank(S);return{order:o,tie:dtTie(S,o),score:Object.fromEntries(S.P.map(p=>[p.id,p.boxes]))}},
   desc:'점과 선을 이어 칸을 닫으면 내 땅. 닫으면 한 번 더 그어요.',
   goal:"칸을 가장 많이 차지하기",core:["차례대로 이웃한 두 점 사이에 선을 하나 그어요.","칸의 네 번째 변을 그은 사람이 그 칸을 갖고 한 번 더 그어요.","이어진 칸은 한 사람이 줄줄이 닫을 수 있어요."],
   rules:`<ol><li>전통 놀이 <b>점과 선</b>이에요. 차례대로 이웃한 두 점 사이에 선을 하나 그어요.</li>
@@ -184,7 +186,7 @@ LS.register({
     const RN=i=>S.P[i].me?'나':nm(i),wrap=(h,a)=>a.reduce((o,x)=>{const l=o[o.length-1];if((l+' '+x).length>60)o.push('   '+x);else o[o.length-1]=l+' '+x;return o},[h]);
     const review=[...wrap('칸 수:',S.P.map((p,i)=>`${RN(i)} ${p.boxes}`)),...Array.from({length:S.H},(_,r)=>'  '+S.own.slice(r*S.W,r*S.W+S.W).map(o=>o<0?'·':RN(o)[0]).join(' ')),
       ...runs.slice(0,12).map(([m,i,k])=>`${m}번째 선쯤 ${RN(i)} ${k}칸 이어 가져감`)];
-    ctx.done({order,score:Object.fromEntries(S.P.map(p=>[p.id,p.boxes])),unit:'칸',review,
+    ctx.done({order,tie:dtTie(S,order),score:Object.fromEntries(S.P.map(p=>[p.id,p.boxes])),unit:'칸',review,
       mine:[['내 땅',M.boxes+'칸'],['전체',S.W*S.H+'칸'],['순위',order.indexOf('me')+1+'위']]});
   }
 });

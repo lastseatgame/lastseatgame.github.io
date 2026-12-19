@@ -131,7 +131,7 @@ function p21Rank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.wins-a.wins).m
 function p21Sim(R,players){
   const S=p21New(R,players);
   while(!p21Over(S)){p21Deal(S);while(!S.H.res){const p=S.P[S.H.turn],a=p21Bot(S,p);p21Act(S,a)}}
-  const score={};for(const p of S.P)score[p.id]=p.wins;return{order:p21Rank(S),score};
+  const score={};for(const p of S.P)score[p.id]=p.wins;const o=p21Rank(S);return{order:o,tie:p21Tie(S,o),score};
 }
 // 판 기록: 판마다 두 사람의 가진 카드(처음+갖기)·받은 카드(상대가 떠넘김)·엎은 카드(떠넘긴 대가). N(id)=보일 이름
 function p21Review(S,N){
@@ -142,7 +142,9 @@ function p21Review(S,N){
     nm.forEach((n,i)=>o.push(`  ${pad(n)} 가진 ${r.own[i].join(' ')}${r.got[i].length?' · 받은 '+r.got[i].join(' '):''}${r.blind[i].length?' · 엎은 '+r.blind[i].join(' '):''}`))});
   return o;
 }
-const EXPORT={p21Review,P21_BIG,P21_MV,p21Tell,p21StopTell,P21_V,P21_CP,P21_PASS,P21_WIN,P21_MAXH,P21_STY,P21_K,p21Sum,p21Sc,p21New,p21Over,p21Deal,p21Can,p21Act,p21End,p21EGot,p21View,p21AfterStop,p21BotTurn,p21BotCard,p21Bot,p21Rank,p21Sim};
+// 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
+const p21Tie=(S,o)=>{const c=(a,b)=>b.wins-a.wins,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const EXPORT={p21Tie,p21Review,P21_BIG,P21_MV,p21Tell,p21StopTell,P21_V,P21_CP,P21_PASS,P21_WIN,P21_MAXH,P21_STY,P21_K,p21Sum,p21Sc,p21New,p21Over,p21Deal,p21Can,p21Act,p21End,p21EGot,p21View,p21AfterStop,p21BotTurn,p21BotCard,p21Bot,p21Rank,p21Sim};
 // CORE END
 
 // 봇 한마디(15자 안팎): 판 시작, 떠넘길 때(p21Tell 크기 말), 멈출 때(p21StopTell)
@@ -334,7 +336,7 @@ LS.register({
     await ctx.wait(1600);
     if(!ctx.auto)await ctx.input(res=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>res()});
     ctx.bar.innerHTML='';
-    ctx.done({order,score,unit:'판',draw:draw2,mine:[['이긴 판',me.wins+'판'],['진 판',op.wins+'판'],['21 넘은 판',busts[mi]+'판']],note:`${jo(on.name,'이','가')} 21을 넘은 판: ${busts[oi]}번`,review:p21Review(S,id=>id===me.id?'나':on.name)});
+    ctx.done({order,tie:p21Tie(S,order),score,unit:'판',draw:draw2,mine:[['이긴 판',me.wins+'판'],['진 판',op.wins+'판'],['21 넘은 판',busts[mi]+'판']],note:`${jo(on.name,'이','가')} 21을 넘은 판: ${busts[oi]}번`,review:p21Review(S,id=>id===me.id?'나':on.name)});
   }
 });
 })();
