@@ -148,7 +148,8 @@ footer{text-align:center;font-size:11px;color:#55534d;margin-top:22px}
 .hint{font-size:12px;color:var(--mu);text-align:center;margin-top:6px;min-height:17px}
 /* dialog */
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;z-index:50;padding:16px;animation:fin .25s}
-.box{max-width:420px;width:100%;max-height:86vh;overflow:auto;background:#121217;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 20px 60px -10px #000}
+.box{max-width:420px;width:100%;max-height:86vh;max-height:calc(100dvh - 32px);overflow:auto;background:#121217;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 20px 60px -10px #000}
+@media (max-width:340px){.dlg{padding:8px}.box{padding:14px;max-height:calc(100dvh - 16px)}.two .btn{padding-left:10px;padding-right:10px}} /* 12-19: 320×640에서 가입 창이 '손님으로 할게요'까지 한 화면에 */
 .box h3{margin:0 0 10px;font-size:19px;color:var(--gold2)}
 .box ol,.box ul{padding-left:18px;margin:8px 0;line-height:1.6;font-size:14px}
 /* 규칙 창: 목표 한 줄 + 핵심 3줄, 자세한 규칙은 접음(대표 12-07 '설명이 어렵다') */
