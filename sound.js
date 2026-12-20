@@ -1,5 +1,5 @@
 // 효과음·배경음악·소리 설정(12-08). 소리 파일 없이 WebAudio로 합성한다. 다른 파일은 window.SND?.play('이름')만 부른다.
-// 이름: tap(단추) turn(내 차례) hurry(시간 얼마 안 남음) win lose out(탈락) survive(살아남음)
+// 이름: tap(단추) turn(내 차례) hurry(시간 얼마 안 남음) win lose out(탈락) survive(살아남음) wheel(돌림판 멈춤) rumor(소문 속삭임) betray(배신 쿵) keep(약속 지킴 딩)
 // 서바이벌 방송 '느낌'만 빌린다(심장박동 베이스·째깍 타이머·빨라지는 박자·북 굴림 뒤 쿵·낮게 떨어지는 탈락음·밝은 생존 화음). 특정 방송 곡·징글은 흉내 내지 않는다.
 window.SND=(()=>{
 const BGM='b'; // a 심야 라운지 · b 미니멀 신스 · c 따뜻한 로파이
@@ -50,7 +50,11 @@ const FX={
   lose:t=>{roll(t,.4,.18);boom(t+.43,.6);chord(t+.45,[220,262,330],.9,.13);tone(t+.45,165,1,.1,'triangle',140)},
   out:t=>{boom(t,.75);tone(t+.05,330,1.3,.22,'triangle',62);tone(t+.05,165,1.3,.16,'sine',40);noise(t,.9,.06,'lowpass',500)},
   survive:t=>{chord(t,[587,740,880,1175],.6,.26,.05);tone(t+.2,2349,.45,.05,'sine')},
-  wheel:t=>{tick(t,1250,.16);chord(t+.02,[784,1175],.55,.12,.06)}}; // 12-19 돌림판 멈춤(돌 때 틱은 tap)
+  wheel:t=>{tick(t,1250,.16);chord(t+.02,[784,1175],.55,.12,.06)},
+  // 심리전(12-19): 소문 = 잡음 두 번 「스스」 + 낮고 작은 음, 배신 = 쿵 + 반음 부딪는 낮은 화음, 약속 지킴 = 맑은 종 한 번
+  rumor:t=>{noise(t,.18,.05,'bandpass',3400);noise(t+.22,.26,.04,'bandpass',2600);tone(t+.04,392,.5,.035,'sine',370)},
+  betray:t=>{boom(t,.8);chord(t+.03,[196,208],.75,.09)},
+  keep:t=>{tone(t,1568,.9,.15,'sine');tone(t,2352,.45,.04,'sine');tone(t+.06,1047,.7,.06,'sine')}}; // 12-19 돌림판 멈춤(돌 때 틱은 tap)
 function play(n,force){const f=FX[n];if(!f||!cfg.on||cfg.vol<=0||document.hidden||!ac)return;
   // 아직 못 깨웠으면 쌓아 두지 않고 넘긴다(누르는 순간이면 곧 깨어나니 그대로 낸다)
   if(ac.state!=='running'){ac.resume().catch(()=>{});if(!navigator.userActivation?.isActive)return}
