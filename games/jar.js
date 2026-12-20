@@ -180,6 +180,7 @@ LS.register({
 .jar-solo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:110px}.jar-solo .mono{width:40px;height:40px;font-size:16px}.jar-solo small{flex-basis:100%;text-align:center;font-size:12px;color:var(--gold2);font-weight:800}
 @media (max-height:700px){.jar-pot{height:96px}.jar-num b{font-size:34px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 라운드 수(비밀)는 숨긴 무작위 ctx.hs로: 혼자면 ctx.R 그대로, 온라인은 방장 기기만 알고 친구 기기는 null
     const S=jrNew(ctx.R,ctx.players,await ctx.hs('dl')),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=p=>p.me?'당신':nm(p),byId=id=>S.P.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="jar-ps"></div><div class="jar-stage"><div class="jar-num"><small>항아리</small><b></b><em></em></div>${POT(0)}</div><div class="jar-hist"></div>`;
@@ -245,7 +246,7 @@ LS.register({
         setJar(r.J+r.pen,`+${r.pen}`);
         if(!fast&&r.grab.includes(me.id))ctx.flash('쾅','bad','2칩이 항아리로 들어갔습니다');
         await line(null,`${r.grab.length}명이 함께 손을 넣었습니다. 모두 2칩씩 항아리로 들어갑니다.`);
-        const b=r.grab.map(byId).find(p=>!p.me);if(b&&ctx.R()<.6)await line(b.id,HIT[b.type]||'…');
+        const b=r.grab.map(byId).find(p=>!p.me&&p.type!=='human');if(b&&TK(1,k)()<.6)await line(b.id,HIT[b.type]||'…');
       }else await line(null,'아무도 손을 넣지 않았습니다.');
       if(!S.over&&!r.taker){await W(300);setJar(S.jar,`+${JR_ADD}`)}
       if(fast)await W(150);

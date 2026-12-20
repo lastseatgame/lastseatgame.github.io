@@ -182,6 +182,7 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
 .masque-p .masque-bd.masque-v{background:var(--gold2)}
 .masque-p.masque-me{border-color:rgba(236,210,154,.45)}
 .masque-p.masque-out{opacity:.45}
+.masque-key{font-size:11px;color:var(--mu);text-align:center;margin:-4px 0 8px;line-height:1.35}.masque-key:empty{display:none}
 .masque-demo{display:flex;gap:12px;justify-content:center}
 .masque-dm{display:grid;justify-items:center;gap:3px;border:1px solid var(--line);border-radius:12px;padding:10px 10px 8px;min-width:78px;animation:fin .4s backwards;background:linear-gradient(180deg,#18181e,#0f0f13)}
 .masque-dm svg{width:34px;height:34px}
@@ -192,27 +193,28 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
 .masque-flow div{text-align:center}.masque-flow b{display:block;font-size:26px;color:var(--gold2)}.masque-flow span{font-size:12px;color:var(--mu)}
 @media (max-height:740px){.masque-p{min-height:0;padding:5px 2px 3px}.masque-role{padding:4px 10px;margin-bottom:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 가면은 숨긴 값: 방장 기기만 아는 무작위(ctx.hs — 혼자 하기는 ctx.R 그대로)로 나누고 각자 자기 가면만 받는다(see, 0 손님·1 도둑·2 탐정 — 길이가 같아 잠근 값으로 안 샘).
     //  친구 기기는 남의 가면을 손님으로 둔 채(판정에 안 씀) 방장이 알려 주는 라운드 결과로 판을 맞추고, 도둑이 잡히거나 판이 끝나면 공개된다
     const DR=await ctx.hs('dl'),RL=['guest','thief','det'],S=mqNew(DR||ctx.R,ctx.players),n=S.n,six=id=>S.P.findIndex(p=>p.id===id);
     for(const[i,p]of S.P.entries()){const r=await ctx.act(null,'r'+i,()=>RL.indexOf(p.role),{hide:true,see:p.id,ok:v=>v===0||v===1||v===2});if(!DR)p.role=RL[r??0]}
     const me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=id=>info(id).name,dn=id=>{const n=nm(id);return n==='나'?'당신':n}; // dn: 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
-    ctx.body.innerHTML=`<div class="masque-role masque-${me.role}">${MQ_MASK}<div><b></b><span></span></div></div><div class="masque-ps"></div>`;
+    ctx.body.innerHTML=`<div class="masque-role masque-${me.role}">${MQ_MASK}<div><b></b><span></span></div></div><div class="masque-ps"></div><p class="masque-key"></p>`;
     ctx.body.appendChild(ctx.talk);
-    const roleBox=ctx.body.querySelector('.masque-role'),ps=ctx.body.querySelector('.masque-ps');
+    const roleBox=ctx.body.querySelector('.masque-role'),ps=ctx.body.querySelector('.masque-ps'),key=ctx.body.querySelector('.masque-key');
     const hot={}; // 내가 털린 라운드에 나를 찾아온 횟수(내 의심 메모)
     const role=()=>{roleBox.querySelector('b').textContent=`당신은 ${MQ_ROLE[me.role]}`+(me.role==='thief'?` · 훔친 칩 ${me.pouch}`:'');
       roleBox.querySelector('span').textContent=MQ_TIP[me.role]};
     // marks: {id:[글, 색]} 위 오른쪽 표시, pick: 고를 수 있으면 선택한 id(없으면 '')
-    const draw=(marks={},pick=null,reveal=false)=>{ps.innerHTML=S.P.map(p=>{const q=info(p.id),k=S.know.me[p.id],tg=[];
+    const draw=(marks={},pick=null,reveal=false)=>{const keys=new Set();ps.innerHTML=S.P.map(p=>{const q=info(p.id),k=S.know.me[p.id],tg=[];
       if(reveal||p.me&&p.role!=='guest')tg.push([MQ_ROLE[p.role],p.role==='thief'?'masque-bad':p.role==='det'?'masque-gd':'']);
       else if(p.out)tg.push(['잡힌 도둑','masque-bad']);
       else if(!p.me){if(k)tg.push([k==='thief'?'도둑!':'손님 확인',k==='thief'?'masque-bad':'masque-ok']);else if(p.clear)tg.push(['손님 확인','masque-ok']);
-        if(S.book.me[p.id])tg.push(['왔음 '+S.book.me[p.id],'']);if(hot[p.id])tg.push(['의심 '+hot[p.id],'masque-bad'])}
-      const m=marks[p.id],inner=`${m?`<span class="masque-bd ${m[1]||''}">${m[0]}</span>`:''}${mono(q,1)}<div class="masque-nm">${esc(nm(p.id))}</div><div class="masque-c">${ctx.ico('chip',null,'칩')} <b>${p.chips}</b></div><div class="masque-tg">${tg.map(([t,c])=>`<i class="${c}">${t}</i>`).join('')}</div>`;
+        if(S.book.me[p.id])tg.push(['왔음 '+S.book.me[p.id],'','왔음 N = 나를 찾아온 횟수']);if(hot[p.id])tg.push(['의심 '+hot[p.id],'masque-bad','의심 N = 털린 라운드에 찾아온 횟수'])}
+      const m=marks[p.id],inner=`${m?`<span class="masque-bd ${m[1]||''}">${m[0]}</span>`:''}${mono(q,1)}<div class="masque-nm">${esc(nm(p.id))}</div><div class="masque-c">${ctx.ico('chip',null,'칩')} <b>${p.chips}</b></div><div class="masque-tg">${tg.map(([t,c,d])=>(d&&keys.add(d),`<i class="${c}"${d?` title="${d}"`:''}>${t}</i>`)).join('')}</div>`;
       const cls='masque-p'+(p.me?' masque-me':'')+(p.out?' masque-out':'');
-      return pick!==null&&!p.me&&!p.out?`<button class="${cls}" data-id="${p.id}" aria-pressed="${pick===p.id}">${inner}</button>`:`<div class="${cls}">${inner}</div>`}).join('')};
+      return pick!==null&&!p.me&&!p.out?`<button class="${cls}" data-id="${p.id}" aria-pressed="${pick===p.id}">${inner}</button>`:`<div class="${cls}">${inner}</div>`}).join('');key.textContent=[...keys].sort().join(' · ')};
     // 카드 하나 고르기 → 단추(들) 중 하나 누르기. btns: [[글, 값, ghost]]
     const choose=(hint,btns)=>ctx.input(res=>{let sel='';
       const set=()=>{draw({},sel);ctx.bar.querySelectorAll('button').forEach(b=>b.disabled=!sel)};
@@ -278,7 +280,7 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
         const cl=await ctx.act(null,'c'+k,()=>{const c=mqClaims(S);return S.P.map(p=>p.type!=='human'&&c[p.id]?six(c[p.id]):-1)},{ok:v=>Array.isArray(v)&&v.length===n&&v.every((x,j)=>x===-1||Number.isInteger(x)&&x>=0&&x<n&&x!==j&&!S.P[x].out)});
         const c={},said={};S.P.forEach((p,j)=>{if(!p.me&&!p.out&&p.type!=='human')c[p.id]=cl[j]<0?null:S.P[cl[j]].id});
         for(const id in c)if(c[id])said[c[id]]=(said[c[id]]||0)+1;
-        const talkers=shuffle(Object.keys(c),S.R).slice(0,2);
+        const talkers=shuffle(Object.keys(c),TK(1,k)).slice(0,2);
         await ctx.wait(900);
         for(const id of talkers){const p=S.P.find(x=>x.id===id);await line(id,c[id]?MQ_SAY[p.type](nm(c[id])):MQ_IDK[p.type])}
         const sm={};for(const id in said)sm[id]=['지목 '+said[id],'masque-v'];draw(sm);

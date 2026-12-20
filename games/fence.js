@@ -194,7 +194,7 @@ LS.register({
     check();say('점과 점 사이를 눌러 선을 그으십시오. 숫자에 맞는 고리 하나를 만듭니다.');
     ctx.card({kick:'PUZZLE 04',big:'울타리',sm:`${n}×${n} · 제한 시간 4분`});
     await ctx.wait(1900);
-    const t0=ctx.now(),left=()=>Math.max(0,Math.ceil(FC_T-(ctx.now()-t0)/1000));
+    const t0=ctx.now(),left=()=>Math.max(0,Math.ceil(FC_T*(ctx.players[0].tm||1)-(ctx.now()-t0)/1000)); // tm: 일곱 밤 재도전 방은 짧게(12-20)
     ctx.bar.innerHTML='<button class="btn ghost">지우기</button><button class="btn">힌트 1번</button>';
     const [bClr,bHint]=ctx.bar.querySelectorAll('button');
     bClr.onclick=()=>{if(fin)return;st=E.map(()=>0);check()};

@@ -74,7 +74,7 @@ LS.register({
   sim(R,players){const S=auNew(R,players);while(S.round<AU_ROUNDS){const b={};for(const p of S.P)b[p.id]=auBotBid(S,p);auPlay(S,b)}
     const score={};for(const p of S.P)score[p.id]=auScore(p);const o=auRank(S);return{order:o,tie:auTie(S,o),score}},
   desc:'보물 상자를 몰래 입찰. 1등이 갖고, 1등이 낸 칩은 2등에게.',
-  goal:"보물 점수 + 남은 칩을 가장 많이",core:["상자마다 모두 몰래 칩을 걸어요(0칩도 돼요).","가장 많이 건 사람이 상자를 가져가요.","1등이 건 칩은 2등이 받아요. 2등을 노려도 돼요."],
+  goal:"보물 점수 + 남은 칩을 가장 많이",core:["상자마다 모두 몰래 칩을 걸어요(0칩도 돼요).","가장 많이 건 사람이 상자를 가져가요. 1등끼리 같으면 다음 상자로 이월돼요.","1등이 건 칩은 2등이 공짜로 받아요. 아슬아슬한 2등이 짭짤해요."],
   // 연습 한 판(공용 틀: index.html prStep — 「?」 규칙 창에서 시작, 기록 안 남음). 늘 같은 시드로 상자 두 개
   practice:{seed:7,steps:[
     ['[data-q="h"]','가진 칩의 절반을 걸어 볼게요. 「절반」을 누르세요.'],
@@ -86,6 +86,7 @@ LS.register({
   rules:`<ol><li>상자 6개가 차례로 나옵니다. 상자 숫자가 보물 점수예요.</li>
 <li>모두 칩 15개로 시작해 <b>몰래</b> 입찰해요(0칩도 됨).</li>
 <li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요(나머지는 버림, 0칩을 낸 2등은 못 받아요).</li>
+<li>2등은 칩을 하나도 안 내고 1등 칩을 받아요. 1등 바로 아래 <b>아슬아슬한 2등</b>이 제일 짭짤해요.</li>
 <li>1등이 동점이면 아무도 못 가져가고 보물은 <b>다음 상자에 더해져요</b>.</li>
 <li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요(같으면 보물이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 02',slides:[
@@ -95,7 +96,7 @@ LS.register({
     {art:`<div class="auction-demo">${['gold','fox','salt'].map(id=>{const p=BOTS.find(b=>b.id===id);return`<div>${mono(p)}<span class="auction-env">?</span></div>`}).join('')}</div>`,
      line:'모두 몰래 입찰합니다. 가장 많이 낸 사람이 상자를 가져갑니다.',memo:'0칩을 내도 됩니다.'},
     {art:`<div class="auction-flow">${mono(BOTS.find(b=>b.id==='gold'))}<div><b>9칩</b><span>1등 → 2등</span></div>${mono(BOTS.find(b=>b.id==='fox'))}</div>`,
-     line:'1등이 낸 칩은 은행이 아니라 2등에게 넘어갑니다.',memo:'2등이 여럿이면 똑같이 나눕니다. 1등을 노릴지, 2등을 노릴지.'},
+     line:'1등이 낸 칩은 은행이 아니라 2등에게 넘어갑니다.',memo:'2등은 칩을 잃지 않고 받기만 합니다. 1등을 노릴지, 아슬아슬한 2등을 노릴지.'},
     {art:`<div class="auction-carry"><div class="auction-bx dim"><b>+7</b><i>동점</i></div><div class="auction-arrow">→</div><div class="auction-bx on"><b>+11</b><i>7 + 4</i></div></div>`,
      line:'1등이 동점이면 아무도 못 가져가고, 보물은 다음 상자에 더해집니다.'},
     {art:`<div class="tlw"><div class="castrow">${CAST.map(p=>mono(p)).join('')}</div><div class="kick">PLAYERS 8</div></div>`,line:'그럼, 게임을 시작하겠습니다.'},
@@ -109,6 +110,8 @@ LS.register({
 .auction-bx i{display:block;font-style:normal;font-size:11px;color:var(--mu);min-height:14px}
 .auction-bx.on{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,210,154,.3),0 0 18px rgba(201,164,92,.3)}
 .auction-bx.dim{opacity:.45}
+.auction-bx.grow b{color:#fff;font-size:19px;text-shadow:0 0 10px rgba(236,210,154,.8);animation:auction-grow .6s}
+@keyframes auction-grow{0%{transform:scale(.4);opacity:.2}}
 .auction-bx .mono{margin:1px auto 0}
 .auction-carry{display:flex;align-items:center;gap:12px}.auction-carry .auction-bx{width:78px}.auction-arrow{color:var(--gold);font-weight:900;font-size:20px}
 .auction-ps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
@@ -137,6 +140,7 @@ LS.register({
 .auction-flow div{text-align:center}.auction-flow b{display:block;font-size:22px;color:var(--gold2)}.auction-flow span{font-size:12px;color:var(--mu)}
 @media (max-height:740px){.auction-bx svg{display:none}.auction-bx{min-height:46px}.auction-pm{width:46px;height:46px}.auction-v{font-size:30px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=auNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n}; // 내 이름은 닉네임(없으면 '당신')
     ctx.body.innerHTML=`<div class="auction-strip"></div><div class="auction-ps"></div>`;
@@ -144,12 +148,15 @@ LS.register({
     const bidBox=document.createElement('div');ctx.body.appendChild(bidBox);
     const strip=ctx.body.querySelector('.auction-strip'),ps=ctx.body.querySelector('.auction-ps');
     const hist=[];
+    // 지금까지 잇달아 이월된 상자 수(12-20 고칠 목록 30번: 이월이 쌓여 커진 걸 보이게)
+    const cc=()=>{let n=0;for(let i=hist.length-1;i>=0&&hist[i].carry;i--)n++;return n};
     // 말 한 줄 뒤엔 읽을 틈(0.9초 + 글자당 0.04초), 봇은 0.7~2초 생각
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
     const drawStrip=()=>{strip.innerHTML=S.boxes.map((v,i)=>{const h=hist[i];let cls='auction-bx',sub='';
       if(i===S.round&&!h)cls+=' on';else if(i>S.round)cls+=' dim';
-      if(h){sub=h.carry?'<i>이월</i>':mono(info(h.winner),1)}else if(i===S.round&&S.carry)sub=`<i>+${S.carry} 이월</i>`;else sub='<i></i>';
-      return`<div class="${cls}">${BOX()}<b>+${v}</b>${sub}</div>`}).join('')};
+      const g=!h&&i===S.round&&S.carry;
+      if(h){sub=h.carry?'<i>이월</i>':mono(info(h.winner),1)}else if(g){cls+=' grow';sub=`<i>이월 ${cc()}번</i>`}else sub='<i></i>';
+      return`<div class="${cls}"${g?` title="${v} + 이월 ${S.carry}"`:''}>${BOX()}<b>+${g?v+S.carry:v}</b>${sub}</div>`}).join('')};
     const drawPs=(r)=>{ps.innerHTML=S.P.map(p=>{const q=info(p.id);let cls='auction-p'+(p.me?' auction-me':''),bd='';
       if(r){const b=r.bids.find(x=>x.id===p.id).b;bd=`<span class="bd">${b}</span>`;if(r.winner===p.id)cls+=' auction-win';else if(r.to.includes(p.id))cls+=' auction-two'}
       return`<div class="${cls}">${bd}${mono(q,1)}<div class="nm">${esc(q.name)}</div><div class="st">${ctx.ico('chip',null,'칩')} <b>${p.chips}</b><br>${ctx.ico('gem',null,'보물')} <b>${p.tre}</b></div></div>`}).join('')};
@@ -159,14 +166,14 @@ LS.register({
     while(S.round<AU_ROUNDS){
       const V=auValue(S),k=S.round+1;
       ctx.pill(`${k}/${AU_ROUNDS} 상자`);drawStrip();drawPs();ctx.picked(null);
-      await line(null,`${k}번째 상자, ${S.carry?'이월을 더해 ':''}보물 ${V}개입니다.`);
-      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
+      await line(null,S.carry?`${k}번째 상자, 이월 ${cc()}번으로 커져 보물 ${V}개입니다(${S.boxes[S.round]} + 이월 ${S.carry}).`:`${k}번째 상자, 보물 ${V}개입니다.`);
+      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),TK(1,k)).slice(0,TK(2,k)()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
       for(const t of talkers)await line(t.id,LINES[t.type]||'…');
       // 봇 입찰은 내 입찰을 보기 전에 정한다(지난 입찰 기록만 씀). 온라인: 입찰은 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const BR=await ctx.hs('ap'+S.round),bids={},pre={},bk='b'+S.round,bok=p=>v=>Number.isInteger(v)&&v>=0&&v<=p.chips;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=auBotBid(S,p,BR); // 친구 기기(BR=null)는 봇 입찰을 정하지 않음
       const mine=await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return auBotBid(S,me)}:()=>ctx.input(res=>{ // 복사본을 넘기면 봇이 자기 자신을 '남'으로 셈(q!==p) → 판 안의 me 그대로(관전: 그 봇 성격 — 12-18 점검 17번)
         let b=Math.min(me.chips,Math.round(V*.5));
-        bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 받아요</div>`;
+        bidBox.innerHTML=`<div class="auction-bid"><button class="auction-pm" data-d="-1" aria-label="1칩 빼기">−</button><div><b class="auction-v"></b><small>입찰 칩 · 가진 ${ctx.ico('chip',null,'칩')} ${me.chips}</small></div><button class="auction-pm" data-d="1" aria-label="1칩 더하기">+</button></div><div class="auction-q"><button data-q="0">0칩</button><button data-q="h">절반</button><button data-q="a">전부</button></div><div class="auction-tip">1등은 상자를, 2등은 1등이 낸 칩을 공짜로 받아요<br>아슬아슬한 2등이 짭짤해요</div>`;
         const draw=()=>{bidBox.querySelector('.auction-v').textContent=b;const [m,p]=bidBox.querySelectorAll('.auction-pm');m.disabled=b<=0;p.disabled=b>=me.chips};
         bidBox.onclick=e=>{const t=e.target.closest('button');if(!t)return;
           if(t.dataset.d)b+=+t.dataset.d;else if(t.dataset.q)b=t.dataset.q==='0'?0:t.dataset.q==='h'?Math.floor(me.chips/2):me.chips;
@@ -183,9 +190,10 @@ LS.register({
       await ctx.wait(500);
       const r=auPlay(S,bids),last=S.round>=AU_ROUNDS;hist.push(r);
       drawStrip();drawPs(r);ctx.turn(null,r.carry?'1등 없음':`${NM(r.winner)} 낙찰`);
-      if(r.carry){ctx.flash(r.bids[0].b===0?'입찰 없음':'1등 동점','bad',last?'보물이 사라집니다':'보물은 다음 상자로');
+      if(r.carry){const z=r.bids[0].b===0,nb=last?0:S.boxes[S.round],n=cc();
+        ctx.flash(z?'입찰 없음':'1등 동점','bad',last?'보물이 사라집니다':`다음 상자 +${nb} → +${nb+r.V} (이월 ${n}번째)`);
         await ctx.wait(600);
-        await line(null,(r.bids[0].b===0?'아무도 입찰하지 않았습니다.':`1등이 칩 ${r.bids[0].b}개로 동점입니다.`)+(last?' 보물은 사라집니다.':` 보물 ${r.V}개는 다음 상자로 넘어갑니다.`))}
+        await line(null,(z?'아무도 입찰하지 않았습니다.':`1등이 칩 ${r.bids[0].b}개로 동점입니다.`)+(last?' 보물은 사라집니다.':` 보물 ${r.V}개가 다음 상자로 넘어가 ${nb+r.V}개로 커집니다(이월 ${n}번째).`))}
       else{
         ctx.flash('낙찰',r.winner==='me'?'good':'',`${NM(r.winner)} · 칩 ${r.pay}개`);await ctx.wait(600);
         await line(null,`${jo(NM(r.winner),'이','가')} 칩 ${r.pay}개로 보물 ${r.V}개를 가져갑니다.`);

@@ -60,7 +60,7 @@ function rvThink(S,lv,R){
   for(const i of root){const v=-rvNega(rvPut(b,p,i),3-p,d-1,-1e9,-(a-tol-1));vs.push([i,v]);if(v>a)a=v}
   const ok=vs.filter(x=>x[1]>=a-tol);return ok[Math.floor(R()*ok.length)][0]}
 // 봇끼리 한 판. side={1:검은 돌(먼저), 2:흰 돌} {id,type}
-function rvGame(R,side){const S=rvNew();while(!S.over)rvPlay(S,rvThink(S,rvLevel(side[S.turn].type||'calc'),R));return S}
+function rvGame(R,side){const S=rvNew();while(!S.over)rvPlay(S,rvThink(S,side[S.turn].lv||rvLevel(side[S.turn].type||'calc'),R));return S}
 // 판 기록(결과 화면 '정답·숨은 수' 칸): 끝 판 글자 격자 + 4수마다 돌 수(320폭에서 안 꺾이게 줄당 2개 — 3개면 32자라 꺾임). nm={1:검은 돌 이름, 2:흰 돌 이름}
 function rvReview(S,nm){const c=rvCount(S.b),L=[`● ${nm[1]}(먼저) · ○ ${nm[2]}`,`끝 판 ● ${c[1]} : ○ ${c[2]}${c[0]?` · 빈 칸 ${c[0]}`:''}`,'   a b c d e f'];
   for(let r=0;r<RV_N;r++)L.push(` ${r+1} `+S.b.slice(r*RV_N,r*RV_N+RV_N).map(v=>'·●○'[v]).join(' '));
@@ -148,7 +148,8 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
 .reversi-vs .reversi-st{width:64px;height:64px;animation:fin .5s backwards}.reversi-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.reversi-wrap{gap:6px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
     // 돌 색: 심판 값(자리 0의 색, 온라인이면 방장 기기가 정함) → 내 색
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,who=p=>p===mine?me:op,S=rvNew();
     const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,f,{ok:v=>rvMoves(S.b,S.turn).includes(v)});
@@ -188,7 +189,7 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
       const r=rvPlay(S,i);if(!r)continue;
       if(p===mine)myFlips+=r.f.length;
       last=i;draw({put:i,f:r.f});await ctx.wait(450+70*r.f.length);
-      if(p!==mine&&r.f.length>=4&&S.ply-spoke>6&&ctx.R()<.5){spoke=S.ply;await say(op.id,T.big)}
+      if(p!==mine&&r.f.length>=4&&S.ply-spoke>6&&op.type!=='human'&&TK(1,S.ply)()<.5){spoke=S.ply;await say(op.id,T.big)}
       if(r.pass){draw();await say(null,`${r.pass===mine?'당신은':jo(op.name,'은','는')} 둘 곳이 없어 차례를 넘깁니다.`);
         if(r.pass===mine&&!passTalk++)await say(op.id,T.pass);await ctx.wait(400)}
     }

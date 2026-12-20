@@ -150,6 +150,7 @@ LS.register({
 .duel9-back{color:#b9a0f5!important;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px)!important}
 @media (max-width:359px){.duel9-fan{grid-template-columns:repeat(9,26px);gap:4px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=d9New(await ctx.rs('s'),ctx.players,(await ctx.hs('pz'))||(()=>0)),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 참고표 창: 아직 안 가져간 상금(지금 판 포함). 1~9 중 지난 상금을 뺀 것이라 순서 없이 숫자만 보여 준다
     ctx.live(()=>{const r=S.prizes.slice(S.round).sort((a,b)=>a-b);return r.length?`<h4>남은 상금 (지금 판 포함)</h4><p>${r.join(' · ')} → 합 ${r.reduce((a,b)=>a+b,0)}${S.carry?` + 이월 ${S.carry}`:''}</p>`:''});
@@ -179,7 +180,7 @@ LS.register({
       ctx.pill(`${k}/${D9_N}판`);drawMid();ctx.picked(null);
       const dl=`${k}번째 상금은 ${S.prizes[S.round]}점입니다.`+(S.carry?` 이월을 더해 ${V}점.`:'');ctx.say(null,dl);
       // 말 사이엔 읽을 시간(0.9초+글자당 0.04초)
-      if(ctx.R()<.4){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
+      if(op.type!=='human'&&TK(1,k)()<.4){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(TK(2,k)()*L.length)])}
       // 몰래 동시에: 내 카드부터(온라인이면 방장이 둘 다 낸 뒤 공개), 그다음 상대 카드
       let mine;const ck='c'+S.round;
       if(ctx.auto)mine=await ctx.act(me.id,ck,async()=>{await ctx.wait(150);return d9Bot(S,{...me,type:me.type||'calc'})},{secret:true,ok:v=>me.hand.includes(v)});

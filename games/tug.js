@@ -112,22 +112,22 @@ function tgVals(S,i,type){
   const xs=Array.from({length:tgCap(v.a)},(_,k)=>k+1),k=st.skill,V=(p,a,b,L)=>k*tgV(p,a,b,L)+(1-k)*tgH(p,a,b,L);
   return{xs,val:xs.map(x=>tgEv(V,v,x,q)+st.big*x)};
 }
-function tgBot(S,i,type){
+function tgBot(S,i,type,R=S.R){
   const G=S.G,p=S.P[i],ty=type||p.type,st=tgSt(S,i,ty),a=G.ch[i],b=G.ch[1-i];
   if(!a)return 0;if(!b)return 1; // 상대 칩이 없으면 1개로 충분
   // 막판 셈: 한 칸 남았고 상대 칩보다 하나 더 걸 수 있으면 확실히 끝낸다(겁쟁이·허풍선은 가끔 놓친다)
   const pos=i?-G.pos:G.pos,bm=tgCap(b);
-  if(pos===TG_END-1&&bm+1<=tgCap(a)&&S.R()<(ty==='coward'||ty==='bluff'?.6:.95))return bm+1;
+  if(pos===TG_END-1&&bm+1<=tgCap(a)&&R()<(ty==='coward'||ty==='bluff'?.6:.95))return bm+1;
   // 막기: 상대가 한 칸 남았으면 상대가 걸 수 있는 최대보다 하나 더(안 되면 같은 수로 비겨 줄을 돌린다)
-  if(pos===1-TG_END&&bm<=tgCap(a)&&S.R()<({calc:.9,fox:.9,safe:.8,loyal:.8,greedy:.5,coward:.4,bluff:.3}[ty]||.8))return Math.min(tgCap(a),bm+1);
-  if(ty==='bluff'&&S.R()<.07)return tgCap(Math.min(a,3+Math.floor(S.R()*3))); // 허세: 가끔 크게 지른다
+  if(pos===1-TG_END&&bm<=tgCap(a)&&R()<({calc:.9,fox:.9,safe:.8,loyal:.8,greedy:.5,coward:.4,bluff:.3}[ty]||.8))return Math.min(tgCap(a),bm+1);
+  if(ty==='bluff'&&R()<.07)return tgCap(Math.min(a,3+Math.floor(R()*3))); // 허세: 가끔 크게 지른다
   const{xs,val}=tgVals(S,i,ty),top=Math.max(...val),ws=val.map(v=>Math.exp((v-top)/st.t));
-  return xs[pickW(ws,S.R)];
+  return xs[pickW(ws,R)];
 }
 // 봇 한마디(걸기 전). 의리는 걸 칩 수를 대개 정직하게, 허풍선은 들쭉날쭉 크게 부르고, 여우는 반반. n=말한 칩 수(없으면 null)
 // 의리: 말한 수를 상대가 바로 위로 넘겨 당긴 적(공개된 지난 차례)이 쌓일수록 가끔 말과 다르게 건다(loy=[처음, 한 번마다 더함, 최대])
-function tgTalk(S,i,bid){
-  const p=S.P[i],R=S.R,a=S.G.ch[i],o=1-i,said=S.said;
+function tgTalk(S,i,bid,R=S.R){
+  const p=S.P[i],a=S.G.ch[i],o=1-i,said=S.said;
   if(!a)return{t:R()<.5?'칩이 바닥났네…':'버티는 수밖에.',n:null};
   switch(p.type){
     case'loyal':{if(R()>=.5)return{t:'정직하게 갑니다.',n:null};
@@ -223,6 +223,7 @@ LS.register({
 .tug-b[aria-pressed="true"]{border-color:var(--gold2);background:#2a2314;box-shadow:0 0 0 2px rgba(236,210,154,.35)}
 @media (max-height:700px){.tug-rope{height:64px}.tug-ln{top:31px}.tug-rib{top:21px}.tug-b{min-height:40px}.tug-bt{height:44px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tgNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const I=id=>ctx.players.find(p=>p.id===id),mI=I(me.id),oI=I(op.id),nm=oI.name;
     ctx.body.innerHTML=`<div class="tug-sc"></div>${TG_ROPE(0,esc(mI.name)+' 쪽',esc(nm)+' 쪽')}<div class="tug-rv"><div class="tug-bt tug-bm"></div><div class="tug-log"></div><div class="tug-bt tug-bo"></div></div><div class="tug-gd"></div>`;
@@ -262,8 +263,9 @@ LS.register({
       while(!S.G.end){
         const t=S.G.t+1;ctx.picked(null);ctx.pill(`${k}판 · ${t}차례`);drawRv(null);
         // 봇은 지금까지 공개된 것만 보고 먼저 정해 둔다(몰래 동시에). 상대가 사람(온라인)이면 그 사람 값을 기다린다
-        const hum=oI.type==='human',y0=hum?null:tgBot(S,oi),talk=hum?null:tgTalk(S,oi,y0);
-        if(talk&&(talk.n!=null||ctx.R()<.35))ctx.say(op.id,talk.t);
+        // 봇 칩 수·대사의 무작위는 판 시드+판·차례 번호로(TK) — 방장 기기만 ctx.R을 더 써서 관전 기기 대사가 달랐음(12-21)
+        const hum=oI.type==='human',y0=hum?null:tgBot(S,oi,null,TK(3,k,t)),talk=hum?null:tgTalk(S,oi,y0,TK(4,k,t));
+        if(talk&&(talk.n!=null||TK(1,k,t)()<.35))ctx.say(op.id,talk.t);
         const bk='b'+S.g+'t'+S.G.t,mok={secret:true,ok:v=>tgOk(ch(mi),v)};
         let x;
         if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,me.type):0},mok); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
@@ -296,7 +298,7 @@ LS.register({
           else{
             ctx.flash(W===mi?'판 승리':'판 패배',W===mi?'good':'bad',`${me.wins} 대 ${op.wins}`);
             await line(null,e.why==='end'?`줄이 끝까지 넘어갔습니다. ${who(W)}의 승리입니다.`:e.why==='chips'?`둘 다 칩이 떨어졌습니다. 줄이 넘어간 ${who(W)}의 승리입니다.`:`칩이 떨어졌고 줄은 가운데. 마지막으로 당긴 ${who(W)}의 승리입니다.`);
-            if(W===oi&&ctx.R()<.6)await line(op.id,TG_WINL[op.type]||'…');
+            if(W===oi&&TK(2,k)()<.6)await line(op.id,TG_WINL[op.type]||'…');
           }
           drawSc();
         }

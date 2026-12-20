@@ -14,10 +14,21 @@ function accMerge(L,R,gameIds){
   const mx=(a,b,ks,best)=>Object.fromEntries(ks.map(k=>{const x=n(a&&a[k]),y=n(b&&b[k]);return[k,k===best?(x&&y?Math.min(x,y):x||y):Math.max(x,y)]}));
   const A=obj(L.lastseat_games),B=obj(R.lastseat_games),g={};
   for(const id of new Set([...Object.keys(A),...Object.keys(B)]))if(gameIds.includes(id))g[id]=mx(A[id],B[id],['p','w','b'],'b');
-  const sv=typeof L.lastseat_surv==='string'&&L.lastseat_surv!=='null'?L.lastseat_surv:typeof R.lastseat_surv==='string'&&R.lastseat_surv.length<15000?R.lastseat_surv:null;
+  // 하던 서바이벌(12-20 대표 「추천대로 고쳐줘」 — 기기 두 대로 진 판 되돌리기 막기): 판마다 id가 있고, 끝난 판 id는 서바이벌 기록 f(최근 20개)에 남는다.
+  //  끝난 판은 어느 쪽 것이든 버린다. 같은 판이 양쪽에 있으면 끝에 더 가까운 쪽(재도전 씀 > 내가 탈락 > 날짜 > 결승 > 떠난 사람 > 결승 판 수, 같으면 이 기기 것)
+  const SR=obj(L.lastseat_surv_rec),SR2=obj(R.lastseat_surv_rec),IDR=/^[a-z0-9]{6,16}$/,fl=o=>Array.isArray(o.f)?o.f.filter(x=>IDR.test(x)):[];
+  const f=[...new Set([...fl(SR2),...fl(SR)])].slice(-20);
+  const run=x=>{if(typeof x!=='string'||x==='null'||x.length>=15000)return null;let o={};try{const y=JSON.parse(x);if(y&&typeof y==='object'&&!Array.isArray(y))o=y}catch(e){}
+    return IDR.test(o.id)&&f.includes(o.id)?null:{s:x,o}}; // 끝난 판이면 없는 것으로(읽을 수 없는 글은 예전처럼 그대로 — 서바이벌이 읽을 때 검사)
+  // 재도전(retry)은 한 판에 한 번 false→true라 맨 앞(게임 부서 12-20: 없으면 벼랑 끝 탈락 저장이 재도전 성공 저장을 덮음). 1:1 도중(duel)·결승 판 도중(fin.on) 저장은 나가면 진 것으로 치는 판이라(survival.js forfeit) 탈락·한 판 더로 본다
+  const key=o=>{const m=Array.isArray(o.ps)&&o.ps[0]||{},fi=o.fin&&typeof o.fin==='object'?o.fin:{};
+    return[o.retry===true?1:0,m.alive===false&&o.back!==true||!!o.duel?1:0,n(o.day),o.phase==='final'?1:0,Array.isArray(o.outs)?o.outs.length:0,n(fi.k)+(fi.on===true?1:0)]};
+  const ahead=(x,y)=>{const a=key(x),b=key(y);for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]>b[i];return false};
+  const lr=run(L.lastseat_surv),rr=run(R.lastseat_surv);
+  const sv=lr&&rr&&IDR.test(lr.o.id)&&lr.o.id===rr.o.id&&ahead(rr.o,lr.o)?rr.s:(lr||rr||{s:null}).s;
   return{lastseat_rec:JSON.stringify(mx(obj(L.lastseat_rec),obj(R.lastseat_rec),['plays','wins','best'],'best')),
     lastseat_games:JSON.stringify(g),
-    lastseat_surv_rec:JSON.stringify(mx(obj(L.lastseat_surv_rec),obj(R.lastseat_surv_rec),['p','w','c','b'],'b')), // c 공동 우승(12-07 전엔 빠져서 로그인 때 0이 됐음)
+    lastseat_surv_rec:JSON.stringify({...mx(SR,SR2,['p','w','c','b'],'b'),...(f.length?{f}:{})}), // c 공동 우승(12-07 전엔 빠져서 로그인 때 0이 됐음)
     lastseat_surv:sv,
     lastseat_nick:NICK_RE.test(R.lastseat_nick||'')?R.lastseat_nick:NICK_RE.test(L.lastseat_nick||'')?L.lastseat_nick:null};
 }
@@ -59,7 +70,7 @@ function ui(msg){$('#acTx').textContent=msg||(uid?`${CAST[0].name!=='나'?CAST[0
 
 // 바뀐 기록만 계정에 쓴다(15초마다·화면을 떠날 때). 같은 글이면 안 쓴다 → 무료 한도 아낌
 // 올리기 전에 서버 기록을 읽어 합친다(12-18 점검: 두 기기로 로그인하면 늦게 쓴 기기가 d를 통째로 덮어 기록이 줄었음). 못 읽으면 이번엔 안 씀(이 기기 기록은 남음)
-// 진행 중 저장(lastseat_surv)은 이 기기 것 그대로(끝낸 판이 서버 옛 저장으로 되살아나지 않게), 닉네임도 이 기기 것이 새것(바꾼 이름이 되돌아가지 않게). 겹쳐 불려도 차례로
+// 진행 중 저장(lastseat_surv)은 이 기기에 판이 있을 때만 합친다(같은 판이면 끝에 가까운 쪽, 끝난 판은 버림 — 다른 기기에서 진 판을 여기서 다시 못 하게), 닉네임은 이 기기 것이 새것(바꾼 이름이 되돌아가지 않게). 겹쳐 불려도 차례로
 let pq=Promise.resolve();
 function push(){return pq=pq.then(push1,push1)}
 async function push1(){
@@ -68,7 +79,7 @@ async function push1(){
   const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
   if(uid!==u)return;
   let r={};try{const o=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};if(o&&typeof o==='object'&&!Array.isArray(o))r=o}catch(e){}
-  const L=local(),m=accMerge(L,r,PLAN.map(x=>x.id));m.lastseat_surv=L.lastseat_surv;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick;
+  const L=local(),m=accMerge(L,r,PLAN.map(x=>x.id));if(!L.lastseat_surv)m.lastseat_surv=null;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick; // 이 기기에 판이 없으면 서버 것을 안 가져옴(끝낸 판이 되살아나지 않게) — 가져오기는 로그인 때만
   for(const k of ACC_KEYS)put(k,m[k]);
   const d=JSON.stringify(local());nw=!s.exists;
   if(d.length>20000)return;
@@ -126,7 +137,7 @@ ${up?'<small>비밀번호는 잊으면 찾을 수 없어요. 구글 Firebase가 
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('#acBtn,#acAdm,[data-ac]');if(!t)return;const a=t.dataset.ac;
-  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261218d';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
+  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261221a';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
   if(t.id==='acBtn'){if(fa)open(uid?'me':'in');return}
   if(a==='in'||a==='up'||a==='del')return open(a);
   t.disabled=true;

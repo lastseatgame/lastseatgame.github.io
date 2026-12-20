@@ -216,6 +216,7 @@ LS.register({
 .flippoker-rk b{color:var(--gold2)}.flippoker-rk span{color:var(--mu);font-size:11px}
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎 — 섞기를 ctx.hs로 해서. 친구 기기는 ()=>0로 섞은 가짜 카드를 공개 값으로 바꾼다). 8초는 기기마다 따로 센다
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -280,7 +281,7 @@ LS.register({
         fpTake(S,cell);fresh=cell;phase='hide';draw();
         const x=S.cur.grid[cell],said=`${jo(nm(pi),'이','가')} ${SN[x&3]} ${jo(RK((x>>2)+2),'을','를')} 가져갑니다.`;
         msg.textContent=`${nm(pi)}: ${SN[x&3]} ${RK((x>>2)+2)}`;ctx.say(null,said);
-        if(pi!==mi&&S.P[pi].type!=='human'&&ctx.R()<.35){await pace(said);const L=LINES[S.P[pi].type]||LINES.calc;ctx.say(S.P[pi].id,L[Math.floor(ctx.R()*L.length)])}
+        if(pi!==mi&&S.P[pi].type!=='human'&&TK(1,k,kk,pi)()<.35){await pace(said);const L=LINES[S.P[pi].type]||LINES.calc;ctx.say(S.P[pi].id,L[Math.floor(TK(2,k,kk,pi)()*L.length)])}
         await ctx.wait(ctx.auto?150:1100);
       }
       // 4) 결과

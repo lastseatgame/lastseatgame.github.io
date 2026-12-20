@@ -75,7 +75,7 @@ function mlThink(S,lv,R,k=1,seen=null){
 // 봇끼리 한 판. side={1:먼저 두는 쪽, 2:나중 쪽} {id,type}
 function mlGame(R,side,k=1){
   let S=mlNew(),o=null;const seen=new Map();
-  while(!(o=mlOver(S))){S=mlNext(S,mlThink(S,mlLevel(side[S.turn].type),R,k,seen));if((o=mlRep(seen,S)))break}
+  while(!(o=mlOver(S))){S=mlNext(S,mlThink(S,side[S.turn].lv||mlLevel(side[S.turn].type),R,k,seen));if((o=mlRep(seen,S)))break}
   return{S,o}}
 // 끝 순위에서 무작위로 가른 동점 묶음 — 돌림판용(12-19). 비기면 순서를 무작위로 정하므로 두 사람이 한 묶음
 const mlTie=(o,draw)=>draw?[{ids:o.slice()}]:[];
@@ -168,8 +168,9 @@ LS.register({
 .mill-vs .mill-st{width:64px;height:64px;animation:fin .5s backwards}.mill-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.mill-wrap{gap:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인(docs/online-practice.md): 자리 순서는 모든 기기가 같고 '나'만 다르다. 판을 바꾸는 값은 ctx.act — 첫 자리 색은 심판(null), 수는 둘 차례인 사람
-    const P0=ctx.players,me=P0.find(p=>p.me)||P0[0],op=P0.find(p=>p!==me),lv=mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
+    const P0=ctx.players,me=P0.find(p=>p.me)||P0[0],op=P0.find(p=>p!==me),lv=op.lv||mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===P0[0]?c0:3-c0,who=p=>p===mine?me:op;
     let S=mlNew(),view=S,last=null,sel=-1,mv=new Set(),can=new Set(),take=new Set(),hot=new Set(),o=null,myCap=0,myMills=0;const seen=new Map();
     ctx.body.innerHTML=`<div class="mill-wrap"><div class="mill-info"></div><div class="mill-bd">${mlBoard()}<div class="mill-pts"></div></div></div>`;
@@ -233,7 +234,7 @@ LS.register({
         if(m.x>=0&&!o)ctx.flash('밀!',p===mine?'good':'bad',p===mine?'상대 말 하나 잡음':'내 말 하나 잡힘'); // 끝나는 수면 아래 승패 알림 하나만
         const fly=m.x>=0&&!S.hand[3-p]&&mlCount(S,3-p)===3;
         await say(null,m.x>=0?`밀! ${p===mine?'당신이':jo(op.name,'이','가')} 상대 말을 하나 잡았습니다.`:'밀! 잡을 상대 말이 없습니다.');
-        if(m.x>=0&&!fly&&!o&&S.ply!==ML_PIECES*2&&ctx.R()<.6)await say(op.id,line(p===mine?2:1)); // 한 차례 대사 3줄 이하
+        if(m.x>=0&&!fly&&!o&&S.ply!==ML_PIECES*2&&op.type!=='human'&&TK(1,S.ply)()<.6)await say(op.id,line(p===mine?2:1)); // 한 차례 대사 3줄 이하
         if(fly)await say(null,`${3-p===mine?'당신의':op.name+'의'} 말이 셋 남았습니다. 이제 날 수 있습니다.`);
       }
       view=S;draw();

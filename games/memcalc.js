@@ -147,6 +147,7 @@ LS.register({
 .tlw .memcalc-tg{margin-bottom:10px}
 @media (max-height:740px){.memcalc-c{height:50px}.memcalc-ig{grid-template-columns:repeat(4,40px)}.memcalc-ic{height:34px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인: 판은 두 기기가 같은 공개 무작위, 문제는 심판 값, 버저는 기기마다 잰 시각을 주고받는다(통신 지연과 상관없이 빠른 쪽)
     const S=mcNew(await ctx.rs('b'),ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const solOf=(op,t)=>{const o=[];for(let i=0;i<MC_N;i++)for(let j=i+1;j<MC_N;j++)if(mcVal(op,S.b[i],S.b[j])===t)o.push([i,j]);return o};
@@ -224,7 +225,7 @@ LS.register({
         const ok=mcTry(S,bz,pr,true);drawSc();
         ctx.flash(ok?(bz===mi?'정답!':`${nm(bz)} 정답`):bz===mi?'오답':`${nm(bz)} 오답`,ok===(bz===mi)?'good':'bad',ok?`${nm(bz)} +1점`:`${nm(bz)} −${MC_PEN}점`);
         ctx.say(null,!pr?`시간이 지났습니다. ${MC_PEN}점 감점.`:ok?`정답입니다. ${sum(pr)}. ${nm(bz)} 1점.`:`틀렸습니다. ${sum(pr)}. ${MC_PEN}점 감점.`);
-        if(bz!==mi&&S.P[bz].type!=='human'&&ctx.R()<.45)ctx.say(S.P[bz].id,(ok?HIT:MISS)[S.P[bz].type]||'…');
+        if(bz!==mi&&S.P[bz].type!=='human'&&TK(1,k)()<.45)ctx.say(S.P[bz].id,(ok?HIT:MISS)[S.P[bz].type]||'…');
         await reveal(pr,ok);
         if(!ok){
           const o=1-bz;ctx.say(null,`${nm(o)}에게 기회가 넘어갑니다. 6초입니다.`);
@@ -235,7 +236,7 @@ LS.register({
             return pr2||0},pk)||null;
           const ok2=mcTry(S,o,pr2,false);drawSc();
           ctx.say(null,!pr2?`${o===mi?'넘겼습니다':'넘깁니다'}. 다음 문제로 갑니다.`:ok2?`정답입니다. ${sum(pr2)}. ${nm(o)} 1점.`:`이번에도 틀렸습니다. ${sum(pr2)}.`);
-          if(ok2&&o!==mi&&S.P[o].type!=='human'&&ctx.R()<.5)ctx.say(S.P[o].id,HIT[S.P[o].type]||'맞혔다.');
+          if(ok2&&o!==mi&&S.P[o].type!=='human'&&TK(2,k)()<.5)ctx.say(S.P[o].id,HIT[S.P[o].type]||'맞혔다.');
           await reveal(pr2,ok2);
         }
       }

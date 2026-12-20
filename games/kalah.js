@@ -45,8 +45,8 @@ function kaNega(b,p,d,a,bt,fin=true){
     if(v>best){best=v;if(v>a){a=v;if(a>=bt)break}}}
   return best}
 // 12-06 가장 좋은 수와 1알 차이 안의 수 중 무작위: 늘 같은 응수면 사람이 이긴 수순을 되풀이할 수 있다
-function kaBot(S,type){
-  const R=S.R,p=S.turn,lv=KA_LV[type]||2,mv=shuffle(kaMoves(S.b,p),R);
+function kaBot(S,type,L){ // L: 이 판만 단계(1~3, 일곱 밤 결승) — 없으면 성격대로
+  const R=S.R,p=S.turn,lv=L||KA_LV[type]||2,mv=shuffle(kaMoves(S.b,p),R);
   if(mv.length===1||(lv===1&&R()<.25))return mv[0]; // 약한 봇의 실수: 아무 구멍
   const D=KA_DEPTH[lv],vs=[],fin=S.game===2;let a=-Infinity;
   for(const k of mv){const nb=S.b.slice(),r=kaSow(nb,p,k),lo=a-1.5; // 1알 차이 안이면 정확한 값(점수는 정수라 .5를 둬야 경계값이 안 섞인다)
@@ -146,8 +146,9 @@ button.kalah-pit:disabled{cursor:default}
 .kalah-pile{display:flex;flex-wrap:wrap;gap:4px;width:150px;justify-content:center}.kalah-pile i{width:16px;height:16px;border-radius:50%;box-shadow:inset -2px -2px 3px rgba(0,0,0,.45),inset 2px 2px 2px rgba(255,255,255,.4);animation:fin .4s backwards}
 /* 누를 곳 40px 이상: 짧은 폰에서 38→40 */@media (max-height:740px){.kalah-pit{height:40px}.kalah-store{height:40px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1;
-    const S=kaNew(ctx.R,[me,op]),lv=KA_LV[op.type]||2,T=TALK[op.type]||TALK.calc,on=esc(op.name);
+    const S=kaNew(ctx.R,[me,op]),lv=({s:3,m:2,w:1})[op.lv]||KA_LV[op.type]||2,T=TALK[op.type]||TALK.calc,on=esc(op.name);
     // 선: 심판 값(자리 0 기준, 온라인이면 방장 기기가 정함). 혼자면 kaNew가 정한 그대로
     S.first=S.turn=fl^await ctx.act(null,'c',()=>S.first^fl,{ok:v=>v===0||v===1});
     const lab=['내 창고',`${on} 창고${op.type==='human'?'':' · '+KA_LVN[lv]}`,'내 구멍',`${on} 구멍`];
@@ -192,12 +193,12 @@ button.kalah-pit:disabled{cursor:default}
         bd.onclick=e=>{const t=e.target.closest('button.kalah-pit');if(!t||t.disabled)return;const k=+t.dataset.c;
           if(!Number.isInteger(k)||k<0||k>5||!S.b[k])return;bd.onclick=null;ctx.hint('');res(k)}}),ok);
       else if(mine){draw();k=await ctx.act(me.id,key,async()=>{await ctx.wait(150);return kaBot(S,S.P[p].type)},ok)} // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
-      else{draw();k=await ctx.act(op.id,key,()=>think(()=>kaBot(S,op.type)),ok)}
+      else{draw();k=await ctx.act(op.id,key,()=>think(()=>kaBot(S,op.type,lv)),ok)}
       const r=kaPlay(S,k);if(!r)continue;
       await anim(r);
       // 한 번 더: 처음엔 딜러가 규칙을 짚고, 그 뒤엔 내 차례일 때만 짧게
       if(r.extra&&(extras++<1||mine))await say(null,extras===1?'창고에서 끝나 한 번 더 둡니다.':'한 번 더 두십시오.');
-      if(!mine&&(r.cap||r.extra)&&S.moves-spoke>4&&ctx.R()<.55){spoke=S.moves;await say(op.id,r.cap?T.cap:T.extra)}
+      if(!mine&&(r.cap||r.extra)&&S.moves-spoke>4&&op.type!=='human'&&TK(1,S.moves)()<.55){spoke=S.moves;await say(op.id,r.cap?T.cap:T.extra)}
     }
     ctx.pill('끝');
     const s0=S.b[6],s1=S.b[13],w=kaWinner(S),iWin=w===0,dr=w<0;

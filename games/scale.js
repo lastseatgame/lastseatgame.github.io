@@ -164,7 +164,7 @@ LS.register({
 @keyframes scale-glow{50%{box-shadow:0 0 0 5px var(--grn),0 0 18px var(--grn)}}
 @keyframes scale-hot{50%{box-shadow:0 0 0 2px var(--red),0 0 18px rgba(224,87,77,.45)}}`,
   async play(ctx){
-    const S=scNew(ctx.R),N=S.st.length;let left=SC_T,hints=1,showC=false,lock=true,over=false,hold=false,fin=null,pos=[],mode='weigh',picks=[],last=null;
+    const S=scNew(ctx.R),N=S.st.length;let left=Math.round(SC_T*(ctx.players[0].tm||1)),hints=1,showC=false,lock=true,over=false,hold=false,fin=null,pos=[],mode='weigh',picks=[],last=null;
     ctx.body.innerHTML=`<div class="scale-st"><span class="scale-lv"></span><span class="scale-tg"></span></div><div class="scale-dir"></div><div class="scale-box"></div><div class="scale-res"></div><div class="scale-chips"></div><div class="scale-recs"></div><div class="scale-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),chips=q('.scale-chips');
     q('.scale-talk').appendChild(ctx.talk);

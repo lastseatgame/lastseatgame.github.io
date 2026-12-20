@@ -150,6 +150,7 @@ LS.register({
 .market-lr .market-ok{border-color:var(--grn);background:rgba(91,191,138,.12)}.market-lr .market-no{border-color:var(--red);opacity:.6}.market-lr .market-sh{border-color:var(--gold);background:rgba(201,164,92,.14)}
 @media (max-height:740px){.market-cell{min-height:40px}.market-g{margin-bottom:5px}.market-ps{margin-bottom:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=mkNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="market-ps"></div><div class="market-info"></div><div class="market-gs"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -181,8 +182,8 @@ LS.register({
       ctx.pill(`${k}/${MK_ROUNDS} 라운드`);drawPs();drawG({});ctx.picked(null);
       inf.innerHTML=`<span>손님 수를 보고 값을 정하세요</span>`;
       await line(null,`${k}라운드 장이 섰습니다. 손님: ${MK_NAME.map((n,g)=>n+' '+S.cust[g]).join(', ')}.`);
-      const t=S.P.filter(p=>!p.me&&p.type!=='human'),tk=t[Math.floor(S.R()*t.length)];// 사람 자리(온라인)는 봇 대사 없음
-      if(tk&&(k===1||S.R()<.5))await line(tk.id,MK_SAY[tk.type]);
+      const t=S.P.filter(p=>!p.me&&p.type!=='human'),tk=t[Math.floor(TK(1,k)()*t.length)];// 사람 자리(온라인)는 봇 대사 없음
+      if(tk&&(k===1||TK(2,k)()<.5))await line(tk.id,MK_SAY[tk.type]);
       const max=Math.min(MK_BOX,me.chips),bk='b'+S.round;
       // 몰래 값 정하기: 내 것부터(ctx.act secret), 남은 상인은 모두 낸 뒤 한꺼번에 공개
       const mine=dec(await ctx.act(me.id,bk,ctx.auto?async()=>{await ctx.wait(100);return enc(mkBot(S,me))}:()=>ctx.input(res=>{

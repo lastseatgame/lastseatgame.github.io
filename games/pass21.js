@@ -224,6 +224,7 @@ LS.register({
 .pass21-fan{display:grid;grid-template-columns:repeat(4,38px);gap:8px}.pass21-fan .pass21-cd{width:38px;height:52px;font-size:21px}
 @media (max-height:700px){.pass21-cd{height:38px;font-size:16px}.pass21-cards{min-height:38px}.pass21-big,.pass21-slot,.pass21-empty{height:62px}.pass21-mid{min-height:62px;margin-bottom:6px}.pass21-row{padding:5px 8px;margin-bottom:6px}.pass21-lab{margin-bottom:4px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=p21New(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),mi=S.P.indexOf(me),oi=1-mi;
     const info=id=>ctx.players.find(p=>p.id===id),on=info(op.id),hum=on.type==='human'; // 상대가 사람이면 봇 대사는 뺀다
     ctx.body.innerHTML=`<div class="pass21-sc"></div><div class="pass21-row pass21-o"></div><div class="pass21-mid"></div><div class="pass21-row pass21-m"></div>`;
@@ -236,7 +237,7 @@ LS.register({
       return`<h4>이번 판 남은 카드</h4><table><tr><th>숫자</th><th>남음</th><th>숫자</th><th>남음</th></tr>${[1,2,3,4].map(v=>`<tr><td>${v}</td><td>${c[v]}장</td><td>${v+4}</td><td>${c[v+4]}장</td></tr>`).join('')}</table>
         <p class="mu">${open?'판이 끝나 모든 카드를 뺐어요.':'내 패·내가 떠넘긴 카드·지금 뽑은 카드만 뺐어요. 상대 패와 엎어 받은 카드는 몰라서 남은 쪽에 들어 있어요.'}</p>`});
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
-    const pick=a=>a[Math.floor(ctx.R()*a.length)];
+    const pick=(a,T)=>a[Math.floor(T()*a.length)];
     // 처음 그리는 카드에만 나타나는 움직임(매번 다시 그려도 깜빡이지 않게)
     const cd=(v,c,key)=>{const nw=!seen.has(key);seen.add(key);return P21_CD(v,(c||'')+(nw?' pass21-nw':''))};
     const badge=h=>(h.stop?'<em class="pass21-stp">멈춤</em>':'')+`<em class="${h.pass?'':'pass21-used'}">떠넘기기 ${h.pass}</em>`;
@@ -266,7 +267,7 @@ LS.register({
       for(const j of[0,1])H.h[j].own[0]=await ctx.act(null,'o'+k+'s'+j,()=>H.h[j].own[0],{hide:true,see:S.P[j].id,ok:v=>Number.isInteger(v)&&v>=1&&v<=P21_V})??0;
       ctx.pill(`${k}판 · ${me.wins}:${op.wins}`);draw();
       await line(null,`${k}번째 판입니다. ${jo(H.turn===mi?'당신':on.name,'이','가')} 먼저 합니다.`);
-      if(!hum&&(k===1||ctx.R()<.35))await line(op.id,pick(P21_HI[op.type]||P21_HI.calc));
+      if(!hum&&(k===1||TK(1,k)()<.35))await line(op.id,pick(P21_HI[op.type]||P21_HI.calc,TK(2,k)));
       while(!H.res){
         const t=H.turn,mine=t===mi,P=S.P[t],n=H.acts.length;
         // 1) 뽑기·멈추기: 그 차례 사람이 정함(온라인이면 그 사람 기기, 봇은 방장 기기)

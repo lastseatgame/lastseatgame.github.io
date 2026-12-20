@@ -110,11 +110,12 @@ const LINES={coward:['저는 무난하게 갈게요…','가운데쯤이면 덜 
   bluff:['이번엔 크게 질러 볼까?','높게 내야 재밌지!'],loyal:['지난 1등 따라갑니다!','이긴 숫자가 답이죠.'],fox:['1등보다 살짝 아래로…','다들 따라 할 테니 한 칸 비켜야지.'],safe:['지난 가운데값이면 충분해요.','욕심 안 부려요.']};
 const r1=v=>Math.round(v*10)/10,MUL=m=>'×'+m;
 // 눈금 막대(0~100): 점 = 각자 낸 숫자(겹치면 위로 쌓음), 딜러 50, 평균, 목표
+// 12-20: 점 칸 높이는 늘 5층(44px, CSS) — 라운드마다 높이가 바뀌면 아래 막대·「이 숫자로 내기」가 31px 밀려 단추 대신 막대를 누름(대표 아이폰)
 function gaugeBar(r,info){
-  let dots='',lv=0;
-  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++;at.push([v,l]);lv=Math.max(lv,l); // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이). 12-18: 이 두 명령이 주석 뒤에 붙어 안 돌아 점이 안 쌓였음
+  let dots='';
+  if(r){const at=[];for(const [id,v] of Object.entries(r.x).sort((a,b)=>a[1]-b[1])){let l=0;while(l<4&&at.some(([x,ll])=>ll===l&&Math.abs(x-v)<3.5))l++;at.push([v,l]); // 5층까지만 쌓고 그 위는 겹침(작은 화면 높이). 12-18: 이 두 명령이 주석 뒤에 붙어 안 돌아 점이 안 쌓였음
     const q=info(id);dots+=`<span class="gauge-dot${r.bust.includes(id)?' gauge-x':''}${q.id==='me'?' gauge-dme':''}" style="left:${v}%;bottom:${l*8}px;--c:${q.c}" title="${esc(q.name)} ${v}"></span>`}}
-  return`<div class="gauge-dots" style="height:${r?(lv+1)*8+4:13}px">${dots}</div>
+  return`<div class="gauge-dots">${dots}</div>
 <div class="gauge-trk">${r?`<span class="gauge-fill" style="width:${r.target}%"></span>`:''}<span class="gauge-mk gauge-house" style="left:${GA_HOUSE}%"></span>${r?`<span class="gauge-mk gauge-avg" style="left:${r.mean}%"></span><span class="gauge-mk gauge-tg" style="left:${r.target}%"></span>`:''}</div>
 <div class="gauge-sc"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
 <div class="gauge-lg">${r?`<b>목표 ${r1(r.target)}</b> · 평균 ${r1(r.mean)} · ${MUL(r.mul)}`:'<span>딜러 50</span> · 모두 내면 평균과 목표가 나와요'}</div>`;
@@ -167,7 +168,7 @@ LS.register({
 .gauge-p.gauge-far{border-color:var(--red)}.gauge-p.gauge-far .bd{background:var(--red);color:#fff}
 .gauge-p.gauge-void{opacity:.55}.gauge-p.gauge-void .bd{text-decoration:line-through}
 .gauge-g{border:1px solid var(--line);border-radius:12px;padding:6px 12px 6px;background:#101014;margin-bottom:6px}
-.gauge-dots{position:relative;margin:0 0 2px}
+.gauge-dots{position:relative;height:44px;margin:0 0 2px}
 .gauge-dot{position:absolute;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.5)}
 .gauge-dot.gauge-dme{box-shadow:0 0 0 2px var(--gold2)}
 .gauge-dot.gauge-x{opacity:.35}
@@ -191,7 +192,7 @@ LS.register({
 .gauge-pm:disabled{opacity:.3}
 .gauge-v{display:block;font-size:34px;font-weight:900;color:var(--gold2);text-align:center;min-width:64px;line-height:1.1}
 .gauge-sl{display:block;width:100%;height:40px;margin:2px 0 0;accent-color:#c9a45c}
-.gauge-tip{font-size:11.5px;color:var(--mu);text-align:center}
+.gauge-tip{font-size:11.5px;color:var(--mu);text-align:center;padding-bottom:8px}
 .gauge-demo{display:grid;gap:14px;justify-items:center}
 .gauge-mul.big{font-size:40px;font-weight:900;color:var(--gold2)}
 .gauge-envs{display:flex;gap:22px}.gauge-envs>div{display:grid;gap:8px;justify-items:center}
@@ -232,7 +233,7 @@ LS.register({
       ctx.pill(`${k}/${GA_ROUNDS} · ${MUL(m)}`);drawMuls();ctx.picked(null);
       await line(null,`${k}번째 라운드, 배수는 ${MUL(m)}입니다.`);
       // 봇 한마디: 사람 자리(온라인)는 뺌
-      for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(S.R()*L.length)])}
+      {const TR=rng((ctx.seed^Math.imul(k,0x9E3779B1))>>>0);for(const t of shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),TR).slice(0,TR()<.5?1:2)){const L=LINES[t.type]||['…'];await line(t.id,L[Math.floor(TR()*L.length)])}} // 대사는 판 시드+라운드로 — 온라인 기기마다 같게(12-20 고칠 목록 7번)
       // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const BR=await ctx.hs('gb'+k),picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p,BR); // 친구 기기(BR=null)는 봇 숫자를 정하지 않음
       const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,me)}:()=>ctx.input(res=>{ // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번)
@@ -243,6 +244,8 @@ LS.register({
         sl.oninput=()=>{v=+sl.value;draw()};
         draw();ctx.hint('0~100 숫자 하나를 몰래 내세요.');
         ctx.bar.innerHTML='<button class="btn">이 숫자로 내기</button>';ctx.bar.firstChild.onclick=()=>res(gaClamp(v));
+        // 12-20: 키 작은 화면(아이폰 SE 사파리처럼 세로 약 550px)은 아래에 붙은 단추 줄이 막대를 덮어 단추를 잘못 누름 → 덮이면 그만큼만 내려 막대·단추 사이 틈을 늘 같게
+        const cov=inBox.getBoundingClientRect().bottom-ctx.bar.getBoundingClientRect().top;if(cov>0)scrollBy(0,cov);
       }),{secret:true,ok:gok});
       inBox.innerHTML='';ctx.hint('');ctx.bar.innerHTML='';
       picks.me=gaClamp(mine);ctx.picked('me');

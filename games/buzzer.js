@@ -44,13 +44,16 @@ const bzEase=c=>(c.sol.some(x=>x.length===2)?.8:1.15)*(1+.1*(4-c.n));
 // 봇이 어림한 '나'의 속도: 최근 4문제 기록 중 가장 느린 값(내가 그사이 한 번도 못 맞혔거나 틀렸으면 Infinity = 안 따라감)
 function bzPace(S){const r=S.seen.slice(-4);return r.some(v=>v>0)?Math.max(...r.map(Math.abs)):Infinity}
 // 봇이 이번 판에 누를 시각과 고를 칸. 시간 안에 못 찾으면 t=Infinity
-// 따라오기(필승법 막기): 점수가 나보다 많지 않은 봇은 내 속도 × (1:1 .92, 4명 1.05 + 성격 aim, 내가 8~10초면 +0~.1)를 노려 빨라진다. 평소보다 느려지진 않고 평소의 절반보다 빨라지지도 않음
+// 따라오기(필승법 막기): 점수가 나보다 많지 않은 봇은 내 속도 × (1:1 .89, 4명 1.05 + 성격 aim, 내가 8~10초면 +0~.1)를 노려 빨라진다. 평소보다 느려지진 않고 평소의 절반보다 빨라지지도 않음
 // R: 기본 S.R. 화면 판의 봇 자리는 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
 function bzPlan(S,p,R=S.R){
   const m=BZ_BOT[p.type]||BZ_BOT.calc,c=S.cur,me=S.P.find(q=>q.me),pace=bzPace(S);
-  let sc=1;
-  if(!p.me&&me&&p.score<=me.score&&pace<Infinity){const a=.92+.065*(S.P.length-2)+m.aim+.1*Math.min(1,Math.max(0,(pace-8000)/2000));sc=Math.max(.5,Math.min(1,a*pace/((m.t[0]+m.t[1])/2)))}
-  const t=(m.t[0]+(m.t[1]-m.t[0])*R())*sc*bzEase(c);
+  let sc=1,w=0;
+  // 1:1에서 따라갈 땐 누르는 때를 평균은 비슷하게 두고 ±60%로 넓게(12-20 고칠 목록 28번 「봇이 늘 한발 앞」: 성격 범위 ±30%면 봇이 이기는 문제가 늘 내 바로 앞).
+  //  늘 6초 사람이 1.5초 안쪽 차이로 진 문제 72→39%, 이김 76→77%. 4명 판은 넓히면 사람 1위가 줄어(보통 사람 19→15%) 그대로. 숫자: sim/buzzer.test.js
+  if(!p.me&&me&&p.score<=me.score&&pace<Infinity){const one=S.P.length===2,a=(one?.89:.92)+.065*(S.P.length-2)+m.aim+.1*Math.min(1,Math.max(0,(pace-8000)/2000));sc=Math.max(.5,Math.min(1,a*pace/((m.t[0]+m.t[1])/2)));if(one)w=.6}
+  // 넓혀도 예전에 가장 빠른 값(성격 최소 × .5)보다 빨리 누르진 않음
+  const t=(w?Math.max(.5*m.t[0],(m.t[0]+m.t[1])/2*sc*(1+(2*R()-1)*w)):(m.t[0]+(m.t[1]-m.t[0])*R())*sc)*bzEase(c);
   if(t>BZ_LIMIT)return{t:Infinity,cells:null};
   if(R()>=m.err)return{t,cells:c.sol[Math.floor(R()*c.sol.length)]};
   const no=BZ_CH.filter(ch=>bzSum(c.b,ch)!==c.t),near=no.filter(ch=>Math.abs(bzSum(c.b,ch)-c.t)<=2),bad=near.length?near:no; // 아깝게 틀린 칸
@@ -167,9 +170,10 @@ LS.register({
         ctx.turn(p.id,`${nm}의 버저!`);
         // 화면 가운데 큰 알림은 한 문제에 한 번: 맞힌 순간, 또는 내가 틀린 순간
         if(!fl&&(good||p.me)){fl=true;ctx.flash(good?(p.me?'정답!':`${nm} 정답`):'오답',good&&p.me?'good':'bad',good?(p.me?'1점을 얻습니다':''):`${BZ_PEN}점 감점`)}
-        const bt=!p.me&&p.type!=='human'; // 사람 자리(온라인)는 봇 대사 없음
-        if(good){sel=[];drawG();mark(cells,'buzzer-win');ctx.say(null,`${jo(nm,'이','가')} 맞혔습니다! ${cells.map(i=>cur.b[i]).join(' + ')} = ${cur.t}`);if(bt&&ctx.R()<.5)ctx.say(p.id,HIT[p.type]||'맞혔다.')}
-        else{if(p.me)sel=[];drawG();mark(cells,'buzzer-bad');ctx.say(null,`${jo(nm,'이','가')} 틀렸습니다. ${cells.map(i=>cur.b[i]).join(' + ')} = ${bzSum(cur.b,cells)}, ${BZ_PEN}점 감점.`);if(bt&&ctx.R()<.4)ctx.say(p.id,BAD[p.type]||'…');race()}
+        // 사람 자리(온라인)는 봇 대사 없음. 대사를 할지는 판 시드·문제·자리로 — 온라인 기기마다 같게(ctx.R은 봇 값을 정하는 방장 기기만 더 써서 기기마다 달랐음, 12-20)
+        const bt=!p.me&&p.type!=='human',TR=rng((ctx.seed^Math.imul(k,0x9E3779B1)^Math.imul(S.P.indexOf(p)+1,0x85EBCA6B)^(good?1:2))>>>0);
+        if(good){sel=[];drawG();mark(cells,'buzzer-win');ctx.say(null,`${jo(nm,'이','가')} 맞혔습니다! ${cells.map(i=>cur.b[i]).join(' + ')} = ${cur.t}`);if(bt&&TR()<.5)ctx.say(p.id,HIT[p.type]||'맞혔다.')}
+        else{if(p.me)sel=[];drawG();mark(cells,'buzzer-bad');ctx.say(null,`${jo(nm,'이','가')} 틀렸습니다. ${cells.map(i=>cur.b[i]).join(' + ')} = ${bzSum(cur.b,cells)}, ${BZ_PEN}점 감점.`);if(bt&&TR()<.4)ctx.say(p.id,BAD[p.type]||'…');race()}
         drawPs();
         if(!ctx.auto){const[clr,bz]=ctx.bar.children;if(bz){bz.disabled=me.out||!!ok||sel.length<2;clr.disabled=true}if(p.me&&!good)ctx.hint('틀려서 이번 문제는 더 못 눌러요.')}
       };

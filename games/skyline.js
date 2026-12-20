@@ -127,7 +127,7 @@ LS.register({
 @keyframes skyline-hot{50%{box-shadow:0 0 0 2px var(--red),0 0 18px rgba(224,87,77,.45)}}
 @keyframes skyline-glow{50%{box-shadow:0 0 0 3px var(--grn),0 0 18px var(--grn)}}`,
   async play(ctx){
-    const P=skGen(ctx.R),n=P.n,g=skFresh(P),shown=P.clue.filter(Boolean).length;let left=SK_T,sel=-1,hints=1,lock=true,over=false,fin=null,warned=false;
+    const P=skGen(ctx.R),n=P.n,g=skFresh(P),shown=P.clue.filter(Boolean).length;let left=Math.round(SK_T*(ctx.players[0].tm||1)),sel=-1,hints=1,lock=true,over=false,fin=null,warned=false;
     ctx.body.innerHTML=`<div class="skyline-bd"></div><div class="skyline-pad"></div><div class="skyline-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),bd=q('.skyline-bd'),pad=q('.skyline-pad');
     q('.skyline-talk').appendChild(ctx.talk);

@@ -43,6 +43,9 @@ const brEV=(S,id,w)=>{const d=brDist(S),o=brOdds(S,S.P.filter(q=>q.id!==id).map(
 function brBot(S,p,R=S.R){const d=brDist(S),c=S.P._brd.own;
   if(!c[p.id])c[p.id]=brPick(S,p,brU(S,p,S.P.filter(q=>q.id!==p.id).map(q=>d[q.id]),p.pl==null?1:p.pl));
   const m=c[p.id];return p.left[pickW(p.left.map(w=>m[w]),R)]}
+// 화면 안내용(12-20, 규칙 그대로): p가 추 w를 올리면 남들이 남은 추 중 가장 작은 것만 내도 한계를 넘는지.
+// 0 = 아님, 1 = 무조건 무너짐, 2 = 무너지고 남의 가장 큰 남은 추보다도 무거워 벌점까지 확정
+function brDoom(S,p,w){const o=S.P.filter(q=>q!==p);if(w+o.reduce((a,q)=>a+Math.min(...q.left),0)<=S.limit)return 0;return o.every(q=>w>=Math.max(...q.left))?2:1}
 // 남은 추가 아니면 가장 작은 남은 추로
 const brFix=(p,w)=>p.left.includes(+w)?+w:p.left[0];
 function brPlay(S,ws){
@@ -55,7 +58,7 @@ function brPlay(S,ws){
 function brRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.pts-a.pts||a.fell-b.fell).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
 const brTie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||a.fell-b.fell,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
-const EXPORT={brTie,BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV};
+const EXPORT={brTie,BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV,brDoom};
 // CORE END
 
 const LINES={greedy:['큰 추부터 간다. 버티면 내 거야.','이번엔 무겁게.'],safe:['저는 가볍게 올릴게요.','무너지면 다 손해예요.'],calc:['남은 추를 보면 답이 나옵니다.','합은 한계 바로 아래일 겁니다.'],
@@ -127,9 +130,12 @@ LS.register({
 .bridge-pick button .bridge-wt b{width:34px;height:28px;font-size:16px}
 .bridge-pick button[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 2px rgba(236,210,154,.3),0 0 16px rgba(201,164,92,.3)}
 .bridge-pick button:disabled{opacity:.25}
+.bridge-pick button.bridge-doom,.bridge-pick button.bridge-doom[aria-pressed="true"]{border-color:var(--crim)}
+.bridge-pick button.bridge-doom .bridge-wt b{border-color:var(--crim);color:var(--crim)}
 .bridge-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:6px}
 @media (max-height:740px){.bridge-deck{padding:6px 10px 8px;margin-bottom:6px}.bridge-ps{gap:5px;margin-bottom:6px}.bridge-pick{margin-top:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=brNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 말 한 줄은 0.9초 + 글자당 0.04초 읽을 시간
@@ -150,15 +156,19 @@ LS.register({
       const k=S.round+1,L=S.limit=await ctx.act(null,'L'+S.round,()=>brStart(S),{ok:v=>Number.isInteger(v)&&Math.abs(v-Math.round(S.n*BR_K))<=2});
       ctx.pill(`${k}/${BR_ROUNDS} 라운드`);drawPs();top.innerHTML=DECK(L,null,false,`${k}라운드`);ctx.picked(null);
       await line(null,`${k}라운드, 다리 한계는 ${L}입니다.`);
-      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),S.R).slice(0,S.R()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
-      for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(S.R()*l.length)])}
+      const talkers=shuffle(S.P.filter(p=>!p.me&&p.type!=='human'),TK(1,k)).slice(0,TK(2,k)()<.5?1:2);// 사람 자리(온라인)는 봇 대사 없음
+      for(const t of talkers){const l=LINES[t.type]||['…'];await line(t.id,l[Math.floor(TK(3,k,S.P.indexOf(t))()*l.length)])}
       // 봇 추는 내 추를 보기 전에 정한다(공개된 지난 추만 씀). 온라인: 추는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const BR=await ctx.hs('bw'+S.round),ws={},pre={},wk='w'+S.round,wok=p=>v=>p.left.includes(v);if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=brBot(S,p,BR); // 친구 기기(BR=null)는 봇 추를 정하지 않음
       const mine=await ctx.act(me.id,wk,ctx.auto?async()=>{await ctx.wait(100);return brBot(S,{...me,type:me.type||'calc'})}:()=>ctx.input(res=>{
         let sel=me.left.includes(3)?3:me.left[Math.floor(me.left.length/2)];
-        const draw=()=>{pick.innerHTML=BR_W.map(v=>`<button data-w="${v}" aria-pressed="${v===sel}" ${me.left.includes(v)?'':'disabled'} aria-label="추 ${v}">${WT(v)}</button>`).join('')};
+        // 무조건 무너지는 추(12-20 플레이: 마지막 라운드 1·5 중 5가 확정 붕괴인데 경고 없이 기본 선택이었음) → 빨간 표시·경고 글, 기본 선택은 피함
+        const dm=w=>brDoom(S,me,w),lo=S.P.filter(q=>q!==me).reduce((a,q)=>a+Math.min(...q.left),0),safe=me.left.filter(w=>!dm(w));
+        if(dm(sel)&&safe.length)sel=safe[safe.length-1];
+        const draw=()=>{pick.innerHTML=BR_W.map(v=>{const d=me.left.includes(v)&&dm(v);return`<button data-w="${v}" aria-pressed="${v===sel}" ${me.left.includes(v)?'':'disabled'}${d?' class="bridge-doom"':''} aria-label="추 ${v}${d?', 무조건 무너짐':''}">${WT(v)}</button>`}).join('');
+          const d=dm(sel);tip.textContent=d?`${jo('추 '+sel,'은','는')} 무조건 무너져요${d>1?` · −${BR_PEN}점`:''} (남이 가장 작은 추만 내도 합 ${sel+lo})`:`합이 ${L}보다 크면 무너져요 · ${safe.length<me.left.length?'빨간 추는 무조건 무너져요':`가장 무거운 추는 −${BR_PEN}점`}`};
         pick.onclick=e=>{const t=e.target.closest('button');if(!t||t.disabled)return;const v=+t.dataset.w;if(me.left.includes(v)){sel=v;draw()}};
-        draw();tip.textContent=`합이 ${L}보다 크면 무너져요 · 가장 무거운 추는 −${BR_PEN}점`;ctx.hint(`추 하나를 골라 올리세요. 합이 ${L}보다 크면 무너져요.`);
+        draw();ctx.hint(`추 하나를 골라 올리세요. 합이 ${L}보다 크면 무너져요.`);
         ctx.bar.innerHTML='<button class="btn">올리기</button>';ctx.bar.firstChild.onclick=()=>res(sel);
       }),{secret:true,ok:wok(me)});
       pick.innerHTML='';tip.textContent='';ctx.hint('');ctx.bar.innerHTML='';
@@ -174,7 +184,7 @@ LS.register({
       if(!r.over)await line(null,`합 ${r.total}, 한계 ${L} 이하! 모두 올린 만큼 점수를 받습니다.`);
       else{const hv=r.heavy.map(NM).join(', ');
         await line(null,`합 ${r.total}, 무너졌습니다! 가장 무거운 추를 올린 ${jo(hv,'이','가')} ${BR_PEN}점을 잃습니다.`);
-        const v=r.heavy.find(id=>!info(id).me&&info(id).type!=='human');if(v)await line(v,S.R()<.5?'내 탓이라고? …맞네.':'이렇게 무너질 줄이야.')}
+        const v=r.heavy.find(id=>!info(id).me&&info(id).type!=='human');if(v)await line(v,TK(4,k)()<.5?'내 탓이라고? …맞네.':'이렇게 무너질 줄이야.')}
       if(ctx.auto)await ctx.wait(150);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<BR_ROUNDS?'다음 라운드':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';

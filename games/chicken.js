@@ -200,6 +200,7 @@ LS.register({
 .chicken-bang{font-weight:900;color:#fff;background:var(--crim);border-radius:10px;padding:3px 10px;animation:thud .5s}
 @media (max-height:740px){.chicken-road{height:94px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=ckNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=id=>id===me.id?'당신':info(id).name;
     ctx.body.innerHTML=`<div class="chicken-ps"></div><div class="chicken-road"><div class="chicken-car chicken-l"></div><div class="chicken-car chicken-r"></div><div class="chicken-boom">충돌!</div></div><div class="chicken-stk"></div><div class="chicken-lf"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -253,9 +254,9 @@ LS.register({
       got(a,1,wa);
       const wb=await cAct(b,'c'+ck,async()=>{await think(b.id);return ckCard(S,b)}),M=mk(a,b,wa,wb);got(b,2,wb);
       car(cl,a,M,false);car(cr,b,M,false);drawLf(a,b,M);
-      const bt=mine?b:ctx.R()<.5?a:b,tk=bt.type!=='human',taunt=tk?ckLine(bt,M.w[bt.id],ctx.R):''; // 사람 자리(온라인)는 봇 대사 없음
+      const bt=mine?b:TK(1,r,x0)()<.5?a:b,tk=bt.type!=='human',taunt=tk?ckLine(bt,M.w[bt.id],TK(2,r,x0)):''; // 사람 자리(온라인)는 봇 대사 없음
       if(mine&&r===0){if(tk)await line(bt.id,taunt);ctx.say(null,`당신은 무게 ${M.w[me.id]} 카드를 냈습니다. 피할지 버틸지 고르십시오.`)}
-      else if(tk&&(mine||ctx.R()<.5))ctx.say(bt.id,taunt);
+      else if(tk&&(mine||TK(3,r,x0)()<.5))ctx.say(bt.id,taunt);
       let res=null;
       while(!res){
         const k=M.t,hk=ck+'t'+k;drawStk(k);ctx.picked(null);

@@ -149,6 +149,7 @@ LS.register({
 .halves-piles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .halves-pile{min-width:0;border:1px solid var(--line);border-radius:12px;padding:6px 5px 8px;background:rgba(255,255,255,.02);transition:border-color .2s,box-shadow .2s,opacity .2s}
 .halves-pile.halves-tap{cursor:pointer}
+.halves-pile.halves-all{grid-column:1/-1}
 .halves-pile.halves-got{border-color:var(--gold2);box-shadow:0 0 0 1px rgba(236,210,154,.3),0 0 18px -4px rgba(236,210,154,.6)}
 .halves-pile.halves-left{opacity:.75}
 .halves-ph{display:flex;flex-direction:column;align-items:center;gap:1px;padding:0 3px 5px;text-align:center}
@@ -170,6 +171,7 @@ LS.register({
 .halves-msg{font-size:13px;color:var(--gold2);text-align:center;min-height:20px}
 @media (max-height:700px){.halves-wrap{gap:6px}.halves-gs{min-height:62px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',ag=hvAgent(op.type),line=k=>(HV_TALK[op.type]||HV_TALK.calc)[k];
     const nm=i=>i?op.name:'당신',ga=i=>i?jo(op.name,'이','가'):'당신이';
     const tot=[0,0],hist=[],log=[];let d=ctx.R()<.5?0:1,r=0,g=null,m=0,kn=null,phase='',got=null,left=null,lastCh=-1;
@@ -188,11 +190,13 @@ LS.register({
       info.innerHTML=side(0)+`<div class="halves-mid">${Math.min(r+1,HV_RN)}/${HV_RN}판</div>`+side(1);
       if(!g){piles.innerHTML='';return}
       const shown=i=>phase==='show'?g.v[i]:i in kn[0]?kn[0][i]:null;
+      const gem=i=>hvGem(i,shown(i),{mine:i in kn[0],op:phase==='show'&&i in kn[1],c:op.c,dis:phase!=='div'||d!==0});
       const pile=lf=>{const ids=[];for(let i=0;i<HV_G;i++)if(hvIn(m,i)===lf)ids.push(i);
         const who=phase==='show'?(left===lf?1-d:d):-1,cls=phase==='show'?(who===0?' halves-got':' halves-left'):phase==='ch'&&d===1?' halves-tap':'';
         const sm=phase==='show'?`${nm(who)} ${fmt(hvSum(g.v,m,lf))}`:est(lf);
-        return`<div class="halves-pile${cls}" data-s="${lf?1:0}"><div class="halves-ph"><b>${lf?'왼쪽':'오른쪽'}</b><small>${esc(sm)}</small></div><div class="halves-gs">${ids.map(i=>hvGem(i,shown(i),{mine:i in kn[0],op:phase==='show'&&i in kn[1],c:op.c,dis:phase!=='div'||d!==0})).join('')}</div></div>`};
-      piles.innerHTML=pile(true)+pile(false);
+        return`<div class="halves-pile${cls}" data-s="${lf?1:0}"><div class="halves-ph"><b>${lf?'왼쪽':'오른쪽'}</b><small>${esc(sm)}</small></div><div class="halves-gs">${ids.map(gem).join('')}</div></div>`};
+      // 36번(12-20): 상대가 나누는 동안엔 가짜 3:3(기본 m) 대신 한 무더기로. 다 나눈 뒤에만 두 무더기가 보인다
+      piles.innerHTML=d===1&&(phase==='wait'||phase==='div')?`<div class="halves-pile halves-all"><div class="halves-ph"><b>${esc(ga(1))} 나누는 중…</b><small>다 나누면 고를 수 있어요</small></div><div class="halves-gs">${[...Array(HV_G).keys()].map(gem).join('')}</div></div>`:pile(true)+pile(false);
       ctx.pill(`${Math.min(r+1,HV_RN)}/${HV_RN}판 · ${fmt(tot[0])} : ${fmt(tot[1])}`)};
     // 내가 나누기: 보석을 누르면 반대 무더기로. '이대로 나누기'
     const myDivide=()=>ctx.input(res=>{
@@ -219,13 +223,14 @@ LS.register({
       if(!sv[1]){g={v:Array(HV_G).fill(null),see:[sv[0].slice(0,2),[]]};g.see[0].forEach((i,q)=>g.v[i]=sv[0][2+q])}
       kn=[hvKn(g,0),hvKn(g,1)];m=0b000111;phase=d?'wait':'div';draw();
       await say(null,`${r+1}판. ${ga(d)} 나누고 ${ga(1-d)} 고릅니다.`);
-      if(d===1){phase='div';draw()}
+      // 상대가 나누는 동안 가져가기 단추는 꺼진 채로 보여 두고, 다 나눈 뒤 잠깐 있다 myChoose에서 켠다(36번)
+      if(d===1){phase='div';draw();if(!ctx.auto)ctx.bar.innerHTML='<button class="btn" disabled>왼쪽 가져가기</button><button class="btn" disabled>오른쪽 가져가기</button>'}
       m=await ctx.act((d?op:me).id,'m'+r,async()=>d===0?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).div(kn[0],ctx.R):hvDivMC(kn[0],ctx.R)):await myDivide()):think(()=>ag.div(kn[1],ctx.R)),{ok:hvOk});
-      if(d===1&&!hum&&ctx.R()<.5)await say(op.id,line(1));
+      if(d===1&&!hum&&TK(1,r)()<.5)await say(op.id,line(1));
       const c=hvCnt(m);phase='ch';draw();
       await say(null,`${c}개와 ${HV_G-c}개로 나눴습니다.`);
-      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).ch(kn[0],m,ctx.R):hvChInf(kn[0],m,ctx.R)):await myChoose()):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
-      if(d===0&&!hum&&ctx.R()<.5)await say(op.id,line(2));
+      left=await ctx.act((d?me:op).id,'l'+r,async()=>!!(d===1?(ctx.auto?(await ctx.wait(200),me.type?hvAgent(me.type).ch(kn[0],m,ctx.R):hvChInf(kn[0],m,ctx.R)):(await ctx.wait(400),await myChoose())):await think(()=>ag.ch(kn[1],m,ctx.R))),{ok:v=>typeof v==='boolean'});
+      if(d===0&&!hum&&TK(2,r)()<.5)await say(op.id,line(2));
       // 공개(심판): 보석 값 6개, 두 사람이 본 보석 번호 [자리0 2개, 자리1 2개]. 아는 값은 같은지 확인
       const vv=await ctx.act(null,'v'+r,()=>g.v,{ok:v=>Array.isArray(v)&&v.length===HV_G&&v.every((x,i)=>Number.isInteger(x)&&x>=HV_LO&&x<=HV_HI&&(g.v[i]==null||g.v[i]===x))});
       const ww=await ctx.act(null,'w'+r,()=>[...g.see[fl],...g.see[1^fl]],{ok:v=>Array.isArray(v)&&v.length===4&&v.every(i=>Number.isInteger(i)&&i>=0&&i<HV_G)&&v.slice(2*fl,2*fl+2).every((i,q)=>i===g.see[0][q])});
@@ -234,7 +239,7 @@ LS.register({
       got=hvRound(g,d,m,left);phase='show';tot[0]+=got[0];tot[1]+=got[1];lastCh=1-d;hist.push(got);log.push({d,m,left,got,g});draw();
       ctx.flash(`${fmt(got[0])} : ${fmt(got[1])}`,got[0]>got[1]?'good':got[0]<got[1]?'bad':'',`${r+1}판 공개`);
       await say(null,`공개합니다. 당신 ${fmt(got[0])}, ${op.name} ${fmt(got[1])}.`);
-      if(got[0]!==got[1]&&!hum&&ctx.R()<.6)await say(op.id,line(got[1]>got[0]?3:4));
+      if(got[0]!==got[1]&&!hum&&TK(3,r)()<.6)await say(op.id,line(got[1]>got[0]?3:4));
       await ctx.wait(ctx.auto?300:1600);
       d=1-d;
     }

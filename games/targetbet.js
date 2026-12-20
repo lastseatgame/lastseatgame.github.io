@@ -61,6 +61,15 @@ function tbDraw(S,p,hit){
 function tbReveal(S){S.tShow=2;tbRound(S,'bet2')}
 // 판정: 목표를 넘으면 짐. 안 넘은 사람 중 목표에 가까운(합이 큰) 쪽 → 카드 수가 적은 쪽 → 나눔
 const tbBetter=(a,b)=>a.s!==b.s?a.s>b.s:a.n<b.n;
+// ── 화면 안내용(12-20, 규칙·판정은 그대로) ──
+// 올리기가 막힌 까닭(올릴 수 있으면 '')
+const tbNoUp=(S,p)=>{const o=tbOpts(S,p);return o.canRaise?'':S.raises>=TB_CAP?'이번 베팅은 이미 한 번 올려서 더 못 올려요':o.up<1?'칩이 모자라 올릴 수 없어요':'남은 사람이 모두 칩을 다 걸어 올릴 수 없어요'};
+// 판 시작(tbStart 직후)에 불러, 남은 판(이번 판 포함)을 다 크게 이겨도 1등 칩에 못 닿으면 true.
+// 한 사람이 한 판에 내는 칩 ≤ 판돈1+올리기3×2 → 내가 얻는 칩 ≤ 남이 낸 칩+이월, 1등이 잃는 칩 ≤ 1등이 낸 칩. 같아지면 동점 추첨이라 '못 닿음'이 아님
+function tbFar(S,p){const a=S.P.filter(q=>q.inh),c=q=>q.chips+q.put,o=a.filter(q=>q!==p);if(!p.inh||!o.length)return false;
+  return Math.max(...o.map(c))-c(p)>(TB_ANTE+2*TB_UP)*a.length*(TB_HANDS-S.hand)+S.carry}
+// 이 몫(ids)을 '합이 같아 카드 수로' 가져갔는지: 같은 합에 카드가 더 많은 사람이 있었음
+const tbByCount=(res,ids)=>{const h=res.hands[ids[0]];return!!(res.show&&h)&&Object.entries(res.hands).some(([id,x])=>!ids.includes(id)&&!x.bust&&x.s===h.s&&x.n>h.n)};
 // 정산: 낸 칩 높이별로 판돈을 나눠(모자라 전부 낸 사람은 낸 만큼만 겨룸) 그 높이까지 낸 사람 중 이긴 사람이 가져간다. 그 높이 사람이 모두 넘으면 다음 판으로
 function tbSettle(S){
   const live=tbLive(S),res={pots:[],show:live.length>1,T:tbT(S),hands:{},carry:0,lost:0};
@@ -161,7 +170,7 @@ function tbReview(S,N){
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
 const tbTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
-const EXPORT={tbTie,tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
+const EXPORT={tbTie,tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbNoUp,tbFar,tbByCount,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
 // CORE END
 
 const LINES={
@@ -263,6 +272,7 @@ LS.register({
 .targetbet-big .targetbet-tg{width:62px;height:84px;font-size:38px;padding-top:12px}.targetbet-big .targetbet-tg i{font-size:12px;top:6px}
 @media (max-height:740px){.targetbet-ops{margin-bottom:6px}.targetbet-me{margin:6px 0;padding:6px 8px 9px}.targetbet-tb{padding:5px 10px}.targetbet-tg{width:36px;height:48px;font-size:21px}.targetbet-n{width:34px;height:47px;font-size:20px}.targetbet-me .targetbet-cs{min-height:47px}.targetbet-sm{width:22px;height:30px;font-size:13px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tbNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 참고표 창: 봇과 같은 tbPool(32장 − 내 카드 − 남의 공개 카드)로 숫자별 남은 장수, 목표 카드는 열린 것만
@@ -274,8 +284,8 @@ LS.register({
     ctx.body.appendChild(ctx.talk);
     const tip=document.createElement('div');tip.className='targetbet-tip';ctx.body.appendChild(tip);
     const upBox=document.createElement('div');ctx.body.appendChild(upBox);
-    const q=s=>ctx.body.querySelector(s),ops=q('.targetbet-ops'),eq=q('.targetbet-eq'),pot=q('.targetbet-pot'),rng=q('.targetbet-rng'),mb=q('.targetbet-me');
-    let show=null,wins=[],turn=null,fast=false;
+    const q=s=>ctx.body.querySelector(s),ops=q('.targetbet-ops'),eq=q('.targetbet-eq'),pot=q('.targetbet-pot'),rgEl=q('.targetbet-rng'),mb=q('.targetbet-me');
+    let show=null,wins=[],turn=null,fast=false,far=false;
     const seen=new Set(),nw=k=>!seen.has(k)&&!!seen.add(k); // 새로 받은 카드만 움직인다
     const W=ms=>fast?null:ctx.wait(ms);
     // 말 한 줄은 0.9초 + 글자당 0.04초 읽을 시간, 봇은 0.7~2초 고민(내가 빠진 뒤엔 짧게)
@@ -296,8 +306,8 @@ LS.register({
       eq.innerHTML=S.tg.length?`${TG(t1,nw('T1'))}<b>+</b>${TG(t2,t2!=null&&nw('T2'))}<b>=</b><span class="targetbet-eqv">${t2!=null?t1+t2:'?'}</span>`:`${TG(null)}<b>+</b>${TG(null)}`;
       pot.innerHTML=`판돈<b>${tbPot(S)}</b>${S.carry?`이월 ${S.carry} 포함`:''}`;
       if(S.tg.length){const ms=tbSum(me.cards),vals=TB_TG.filter(x=>x!==t1).map(x=>t1+x);
-        rng.innerHTML=`<span>목표 후보</span>`+vals.map(v=>`<i class="${t2!=null?(v===t1+t2?'targetbet-hit':'targetbet-gone'):me.inh&&ms>v?'targetbet-over':''}">${v}</i>`).join('')}
-      else rng.innerHTML='';
+        rgEl.innerHTML=`<span>목표 후보</span>`+vals.map(v=>`<i class="${t2!=null?(v===t1+t2?'targetbet-hit':'targetbet-gone'):me.inh&&ms>v?'targetbet-over':''}">${v}</i>`).join('')}
+      else rgEl.innerHTML='';
       const ms=tbSum(me.cards);
       mb.className=cls(me);
       mb.innerHTML=`${act(me)}<div class="targetbet-cs${me.cards.length>=4?' targetbet-many':''}">${me.cards.length?me.cards.map((c,i)=>NUM(c,{hid:i===0,nw:nw('m'+i)})).join(''):BACK()+BACK()}</div><div class="targetbet-mi"><div class="targetbet-hd">${mono(info('me'),1)}<span>${esc(info('me').name)}</span></div><div class="targetbet-sum">${me.inh?`<small>내 합</small>${ms}`:'<small>칩 없음</small>'}</div><div class="targetbet-st">${ctx.ico('chip',null,'칩')} <b>${me.chips}</b>${me.put?` · 낸 칩 ${me.put}`:''}</div></div>`;
@@ -313,13 +323,15 @@ LS.register({
         upBox.onclick=e=>{const t=e.target.closest('button');if(t&&!t.disabled){k=Math.max(1,Math.min(o.up,+t.dataset.u||1));paint()}};
         ctx.bar.onclick=e=>{const t=e.target.closest('button');if(t&&!t.disabled&&t.dataset.a)res({a:t.dataset.a,k})};
         paint();
-        tip.textContent=o.toCall>0?`포기하면 낸 칩을 잃어요 · 따라가기 ${o.toCall}칩 · 올리기는 ${o.toCall}칩 + 올릴 칩`:'그대로는 칩 없이 넘기기 · 올리기는 올릴 칩만큼';
-        ctx.hint(o.toCall>0?`포기·따라가기·올리기 중 고르세요. 따라가기는 ${o.toCall}칩.`:'그대로 넘기거나 올리세요.');
+        // 올리기가 막혔으면 그 까닭을 보여 준다(12-20 플레이: 남이 먼저 올려 못 올리는데 안내가 없었음)
+        const no=tbNoUp(S,me);
+        tip.textContent=no?(o.toCall>0?`따라가기 ${o.toCall}칩 · `:'')+no:o.toCall>0?`포기하면 낸 칩을 잃어요 · 따라가기 ${o.toCall}칩 · 올리기는 ${o.toCall}칩 + 올릴 칩`:'그대로는 칩 없이 넘기기 · 올리기는 올릴 칩만큼';
+        ctx.hint(o.toCall>0?`${no?'포기·따라가기':'포기·따라가기·올리기'} 중 고르세요. 따라가기는 ${o.toCall}칩.`:no?'그대로 넘기세요.':'그대로 넘기거나 올리세요.');
       })};
     const myDraw=()=>ctx.input(res=>{
       ctx.bar.innerHTML=`<button class="btn ghost" data-h="0">그만</button><button class="btn" data-h="1">한 장 더</button>`;
       ctx.bar.onclick=e=>{const t=e.target.closest('button');if(t&&t.dataset.h)res(t.dataset.h==='1')};
-      tip.textContent=`내 합 ${tbSum(me.cards)} · 받은 카드는 모두에게 보여요 (${2+TB_MORE-me.cards.length}장 더 가능)`;
+      tip.textContent=`내 합 ${tbSum(me.cards)} · 받은 카드는 모두에게 보여요 (${2+TB_MORE-me.cards.length}장 더 가능) · 합이 같으면 카드 적은 쪽이 이겨요`;
       ctx.hint('한 장 더 받을지, 여기서 그만할지 고르세요.');
     });
     const betting=async()=>{let i;
@@ -331,7 +343,7 @@ LS.register({
           else{await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));d=tbBot(S,p)}
           return d.a==='r'?'r'+d.k:d.a},{ok:v=>v==='c'||v==='f'&&o.toCall>0||/^r[1-3]$/.test(v)&&o.canRaise&&+v[1]<=o.up});
         const r=tbAct(S,p,v[0],+v[1]||0);turn=null;draw();
-        if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label==='따라감'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
+        if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&TK(1,hk,n)()<.5)||(r.a==='c'&&r.label==='따라감'&&TK(1,hk,n)()<.25)))say(p.id,LINES[r.a][p.type]||'…');
       }};
     // 온라인: 섞기는 방장 기기만(숨긴 무작위 ctx.hs). 숨긴 첫 카드는 그 사람에게만(see), 공개 카드·받은 카드·목표 카드는 열 때, 남은 숨긴 카드는 판 끝에 심판 값으로
     const nOk=v=>Number.isInteger(v)&&v>=1&&v<=8;let hk=0,n=0;
@@ -346,6 +358,8 @@ LS.register({
       S.tg[0]=u[0];ins.forEach((p,j)=>p.cards[1]=u[j+1]);
       ctx.pill(`${k}/${TB_HANDS}판`);draw();
       await line(null,`${k}번째 판입니다. 모두 판돈 1개를 냅니다.`+(cr?` 이월 칩 ${cr}개가 더해집니다.`:''));
+      // 역전이 수학적으로 끝났으면 한 번만 알린다(12-20 플레이: 마지막 판 전에 이미 못 따라잡는데 안내가 없었음)
+      if(!far&&tbFar(S,me)){far=true;await line(null,'남은 판을 모두 크게 이겨도 1등 칩에는 닿을 수 없습니다.')}
       await line(null,`첫 목표 카드는 ${S.tg[0]}입니다. 첫 베팅을 시작합니다.`);
       await betting();
       if(tbLive(S).length>1){
@@ -357,7 +371,7 @@ LS.register({
           const nc=p.cards.length;tbDraw(S,p,h);
           if(p.cards.length>nc)p.cards[nc]=await ctx.act(null,'x'+k+'n'+(n++),()=>p.cards[nc],{ok:nOk}); // 받은 카드(공개)
           turn=null;draw();
-          if(!p.me&&p.type!=='human'&&!fast&&S.R()<.3)say(p.id,LINES[h?'h':'s'][p.type]||'…');
+          if(!p.me&&p.type!=='human'&&!fast&&TK(2,k,n)()<.3)say(p.id,LINES[h?'h':'s'][p.type]||'…');
         }
       }
       S.tg[1]=await ctx.act(null,'r'+k,()=>S.tg[1],{ok:v=>TB_TG.includes(v)&&v!==S.tg[0]});tbReveal(S);draw();
@@ -374,9 +388,10 @@ LS.register({
         if(!me.chips&&me.out)ctx.flash('탈락','bad','칩이 모두 떨어졌습니다');
         if(!res.pots.length)await line(null,res.lost?'모두 목표를 넘었습니다. 마지막 판이라 판돈은 사라집니다.':`모두 목표를 넘었습니다. 판돈 ${res.carry}개는 다음 판으로 넘어갑니다.`);
         for(const x of res.pots.slice(0,2)){const nm=jo(x.ids.map(NM).join(', '),'이','가'),h=res.hands[x.ids[0]];
-          await line(null,res.show?`${nm} 합 ${h.s}로 판돈 ${x.amt}개를 가져갑니다.`:`모두 포기했습니다. ${nm} 판돈 ${x.amt}개를 가져갑니다.`)}
+          // 합이 같아 카드 수로 갈렸으면 동점 규칙을 같이 말한다
+          await line(null,!res.show?`모두 포기했습니다. ${nm} 판돈 ${x.amt}개를 가져갑니다.`:tbByCount(res,x.ids)?`합이 같으면 카드가 적은 쪽이 이깁니다. ${nm} 합 ${h.s}, 카드 ${h.n}장으로 판돈 ${x.amt}개를 가져갑니다.`:`${nm} 합 ${h.s}로 판돈 ${x.amt}개를 가져갑니다.`)}
         if(res.pots.length&&res.carry)await line(null,res.lost?`남은 판돈 ${res.lost}개는 사라집니다.`:`남은 판돈 ${res.carry}개는 다음 판으로 넘어갑니다.`);
-        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&S.R()<.5)await line(bw.id,LINES.w[bw.type]||'…');
+        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&TK(3,k)()<.5)await line(bw.id,LINES.w[bw.type]||'…');
       }
       if(!me.chips&&!fast&&!tbOver(S)){await line(null,'칩이 모두 떨어졌습니다. 남은 판은 빠르게 진행합니다.');fast=true}
       if(fast||ctx.auto)await W(150);

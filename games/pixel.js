@@ -98,7 +98,7 @@ LS.register({
 @keyframes pixel-hot{50%{box-shadow:0 0 0 2px var(--red),0 0 18px rgba(224,87,77,.45)}}
 @keyframes pixel-glow{50%{box-shadow:0 0 0 3px var(--grn),0 0 14px var(--grn)}}`,
   async play(ctx){
-    const P=pxGen(ctx.R),n=P.n,st=new Array(n*n).fill(0);let left=PX_T,mode=1,hints=1,lock=true,over=false,fin=null,warned=false;
+    const P=pxGen(ctx.R),n=P.n,st=new Array(n*n).fill(0);let left=Math.round(PX_T*(ctx.players[0].tm||1)),mode=1,hints=1,lock=true,over=false,fin=null,warned=false;
     ctx.body.innerHTML=`<div class="pixel-bd" style="--n:${n}"></div><div class="pixel-mode"><button class="pixel-mb pixel-cur" data-m="1">■ 칠하기</button><button class="pixel-mb" data-m="2">× 표시</button></div><div class="pixel-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),bd=q('.pixel-bd'),md=q('.pixel-mode');
     q('.pixel-talk').appendChild(ctx.talk);

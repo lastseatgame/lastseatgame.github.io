@@ -193,6 +193,7 @@ LS.register({
 .eqguess-face{display:flex;align-items:center;gap:10px}.eqguess-face>span:not(.eqguess-vs){width:40px;height:40px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;font-weight:900;color:#b9a0f5;background:#15151a}
 @media (max-height:740px){.eqguess-c{height:24px;font-size:15px}.eqguess-bd,.eqguess-row{gap:3px}.eqguess-kp{margin-top:6px}.eqguess-kp button{height:40px}.eqguess-talk{margin-top:4px}.eqguess-talk .talk{height:52px}.eqguess-msg{margin-top:3px}.eqguess-sec{margin-bottom:5px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=eqNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     const MN=mi.name==='나'?'당신':mi.name,ON=oi.name;
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 읽을 틈: 0.9초 + 글자당 0.04초
@@ -266,7 +267,7 @@ LS.register({
         draw();ctx.turn(null,r.end?(w?`${w===me.id?MN:ON} 판 승리`:'무승부 판'):`${k}번째 공개`);
         if(!r.end){
           ctx.say(null,`${MN} 맞음 ${mh}칸, ${ON} 맞음 ${oh}칸입니다.`);
-          if(oi.type!=='human'&&ctx.R()<.35){await ctx.wait(900);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
+          if(oi.type!=='human'&&TK(1,n,k)()<.35){await ctx.wait(900);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(TK(2,n,k)()*L.length)])}
           await ctx.wait(ctx.auto?100:1300);
           continue;
         }

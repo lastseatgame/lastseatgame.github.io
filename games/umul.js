@@ -35,7 +35,7 @@ function umThink(S,lv,R){
   for(const m of root){const v=-nm(umNext(S,m),L.d-1,1);if(v>bv){bv=v;best=[m]}else if(v===bv)best.push(m)}
   return best[Math.floor(R()*best.length)]}
 // 봇끼리 한 판 / 판 묶음. side={1:{type},2:{type}}
-function umGame(R,side,first){let S=umNew(first),o=null;while(!(o=umOver(S)))S=umNext(S,umThink(S,umLevel(side[S.turn].type),R));return{S,o}}
+function umGame(R,side,first){let S=umNew(first),o=null;while(!(o=umOver(S)))S=umNext(S,umThink(S,side[S.turn].lv||umLevel(side[S.turn].type),R));return{S,o}}
 // 3판 2선승: 먼저 두는 쪽은 판마다 번갈아(1판은 무작위)
 const umWinner=M=>M.wins[1]>M.wins[2]?1:2;
 function umMatch(R,side){const M={wins:[0,0,0],games:0,first1:R()<.5?1:2};
@@ -125,7 +125,8 @@ LS.register({
 .umul-vs{display:flex;align-items:center;gap:16px}.umul-vs div{display:grid;grid-template-columns:auto auto;gap:6px;justify-items:center;font-size:13px;color:var(--mu);font-weight:700}
 .umul-vs span:last-child{grid-column:1/3}.umul-vs .umul-st{width:40px;height:40px;animation:fin .5s backwards}.umul-vs b{font-size:16px;color:var(--gold);white-space:nowrap}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
     // 나는 늘 왼쪽(1), 상대는 오른쪽(2). 온라인 값은 자리 0이 왼쪽인 판 기준: 자리 1 기기는 좌우를 뒤집어(0↔1, 3↔4) 주고받는다
     const fl=me!==PL[0],mir=i=>fl?[1,0,2,4,3][i]:i;
     const f0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),M={wins:[0,0,0],games:0,first1:fl?3-f0:f0},res=[];
@@ -182,7 +183,7 @@ LS.register({
       // 판 승패 알림. 경기가 끝나는 판이면 경기 승패 하나만
       ctx.flash(more?(o===1?'이 판 승리':'이 판 패배'):(o===1?'승리':'패배'),o===1?'good':'bad',`${M.wins[1]} : ${M.wins[2]}`);
       await say(null,`${o===1?op.name+'의':'당신의'} 말이 ${umRepOnly(S)?'반복 금지로 막혔':'갇혔'}습니다. ${o===1?'당신이':jo(op.name,'이','가')} 이 판을 가져갑니다.`);
-      if(ctx.R()<.7)await say(op.id,line(o===2?1:2));
+      if(op.type!=='human'&&TK(1,M.games)()<.7)await say(op.id,line(o===2?1:2));
       if(ctx.auto)await ctx.wait(400);
       else await ctx.input(r=>{ctx.bar.innerHTML=`<button class="btn">${more?'다음 판':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>r()});
       ctx.bar.innerHTML='';

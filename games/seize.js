@@ -79,8 +79,8 @@ function szChoose(S,p,R,L,type){
   const ev=T.ma.map((a,i)=>T.Q[i].reduce((s,v,j)=>s+q[j]*v,0)+szTilt(S,p,type,a)),top=Math.max(...ev),e0=(L.eps||0)+(S.round<3?.4:0),ws=ev.map(v=>v>=top-e0?1:Math.exp((v-top+e0)/L.t));
   let r=R()*ws.reduce((a,b)=>a+b,0);for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0)return T.ma[i]}return T.ma[T.ma.length-1]}
 // 봇 이동. 상대가 이번에 고른 이동은 받지 않는다(엿보기 없음). 처음 세 라운드는 비슷한 수의 폭을 넓혀 판마다 길이 달라지게
-const szBot=(S,p,R,type)=>szChoose(S,p,R,SZ_LV[szLevel(type)],type);
-function szGame(R,side){const S=szNew(R);while(S.round<SZ_RD)szStep(S,szBot(S,1,R,side[1].type),szBot(S,2,R,side[2].type));return S}
+const szBot=(S,p,R,type,lv)=>szChoose(S,p,R,SZ_LV[lv||szLevel(type)],type); // lv: 이 판만 단계(일곱 밤 결승) — 없으면 성격대로
+function szGame(R,side){const S=szNew(R);while(S.round<SZ_RD)szStep(S,szBot(S,1,R,side[1].type,side[1].lv),szBot(S,2,R,side[2].type,side[2].lv));return S}
 const szTie=(o,draw)=>draw?[{ids:o.slice()}]:[]; // 비기면 공개 무작위로 가른 두 사람 — 돌림판용(12-19)
 const EXPORT={szTie,SZ_N,SZ_RD,SZ_MID,SZ_MOVES,SZ_LV,SZ_CELLS,szAdv,szRC,szD,szDest,szMoves,szNew,szScore,szStep,szWinner,szAim,szToward,szRoll,szMatrix,szHyp,szLevel,szChoose,szBot,szGame};
 // CORE END
@@ -170,7 +170,8 @@ LS.register({
 .seize-mini i .seize-st{width:24px;height:24px}
 @media (max-width:359px){.seize-mini{grid-template-columns:repeat(5,32px)}.seize-mini i{height:32px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
     // 판은 화면 기준(나 1·왼쪽 위 0번 칸). 온라인 값은 자리 0이 1인 판 기준: 자리 1 기기는 판을 180도 돌려(칸 24-i, 위↔아래·왼쪽↔오른쪽) 읽는다
     const S=szNew(await ctx.rs('s')),fl=me!==PL[0],RM={S:'S',U:'D',D:'U',L:'R',R:'L'},gm=m=>fl?RM[m]:m;
     if(fl)S.val=S.val.map((v,i)=>S.val[24-i]);
@@ -212,7 +213,7 @@ LS.register({
       const m1=await mv(me.id,1,async()=>{if(ctx.auto){await ctx.wait(150);return szBot(S,1,ctx.R,me.type||'loyal')}return myMove()}); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
       ctx.hint('');
       // 상대는 내 이동을 보지 않고 고른다(몰래 동시에, 내 것부터). 둘 다 고르면 함께 움직인다
-      ctx.picked(me.id);const m2=await mv(op.id,2,async()=>{await ctx.think(op.id,700+ctx.R()*900);return szBot(S,2,ctx.R,op.type)});ctx.picked(op.id);
+      ctx.picked(me.id);const m2=await mv(op.id,2,async()=>{await ctx.think(op.id,700+ctx.R()*900);return szBot(S,2,ctx.R,op.type,lv)});ctx.picked(op.id);
       const h=szStep(S,m1,m2);
       if(h.bump){ // 부딪힘: 같은 칸까지 반쯤 갔다가 제자리로
         const d=szDest(h.from[1],m1),[x,y]=xy(d);for(const p of[1,2]){if(h.from[p]===d)continue;const[fx,fy]=xy(h.from[p]);pw[p].style.left=`calc(5px + (100% - 10px) * ${(fx+(x-fx)*.45)/100})`;pw[p].style.top=`calc(5px + (100% - 10px) * ${(fy+(y-fy)*.45)/100})`}
@@ -226,14 +227,14 @@ LS.register({
       for(const c of h.cap)ln.push(`${sub(c.p)} ${c.v}점 의자를 ${c.stole?'빼앗았':'차지했'}습니다.`);
       if(!ln.length)ln.push(`${jo(op.name,'은','는')} ${m2==='S'?'제자리에 있었습니다':SZ_GO[m2]+' 갔습니다'}.`);
       await say(null,ln.join(' '));
-      if(his&&his.stole&&ctx.R()<.6)await say(op.id,line(3));else if(h.bump&&!bumped&&ctx.R()<.6){bumped=true;await say(op.id,line(4))}
+      if(his&&his.stole&&op.type!=='human'&&TK(1,S.round)()<.6)await say(op.id,line(3));else if(h.bump&&!bumped&&op.type!=='human'&&TK(2,S.round)()<.6){bumped=true;await say(op.id,line(4))}
       await ctx.wait(ctx.auto?100:500);
     }
     const w=szWinner(S),a=szScore(S,1),b=szScore(S,2),tieMid=a===b;
     draw();ctx.turn(null,w===1?'당신 승리':w===2?op.name+' 승리':'무승부');
     ctx.flash(w===1?'승리':w===2?'패배':'무승부',w===1?'good':w===2?'bad':'',`${a} : ${b}`);
     await say(null,tieMid?(w?`${a} 대 ${b} 동점. ${S.own[SZ_MID]?'가운데 의자 주인':'가운데에 더 가까운'} ${sub(w)} 이깁니다.`:`${a} 대 ${b}, 가운데까지 거리도 같아 무승부입니다.`):`${a} 대 ${b}, ${sub(w)} 이겼습니다.`);
-    if(w&&ctx.R()<.8)await say(op.id,line(w===2?1:2));
+    if(w&&op.type!=='human'&&TK(3)()<.8)await say(op.id,line(w===2?1:2));
     if(ctx.auto)await ctx.wait(400);
     else await ctx.input(r=>{ctx.bar.innerHTML='<button class="btn">결과 보기</button>';ctx.bar.firstChild.onclick=()=>r()});
     ctx.bar.innerHTML='';

@@ -234,6 +234,7 @@ LS.register({
 .holdem-fan .holdem-c:first-child{transform:rotate(-9deg)}.holdem-fan .holdem-c:last-child{transform:rotate(9deg) translateY(4px)}
 @media (max-height:740px){.holdem-ops{margin:10px 0 6px}.holdem-me{margin:6px 0;padding:5px 10px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=hdNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     ctx.body.innerHTML=`<div class="holdem-ops" style="grid-template-columns:repeat(${others.length},minmax(0,1fr))"></div><div class="holdem-tb"><div class="holdem-pot"></div><div class="holdem-bd"></div></div><div class="holdem-p holdem-me"></div>`;
@@ -292,7 +293,7 @@ LS.register({
           }
           await(p.me?W(150):think(me.fold||!me.inh?300:1300,p.id));return hdBot(S,p)},{ok:v=>v==='c'||v==='r'&&o.canRaise||v==='f'&&o.toCall>0});
           const r=hdAct(S,p,a);turn=null;draw();
-          if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&S.R()<.5)||(r.a==='c'&&r.label!=='체크'&&S.R()<.25)))say(p.id,LINES[r.a][p.type]||'…');
+          if(!p.me&&p.type!=='human'&&!fast&&(r.a==='r'||(r.a==='f'&&TK(1,k,n)()<.5)||(r.a==='c'&&r.label!=='체크'&&TK(1,k,n)()<.25)))say(p.id,LINES[r.a][p.type]||'…');
         }
         if(hdLive(S).length<2||S.street===3)break;
         hdStreet(S);const nb=S.street===1?3:1,b=await ctx.act(null,'b'+k+'s'+S.street,()=>S.board.slice(-nb),{ok:v=>cOk(v,nb)&&!v.some(c=>S.board.slice(0,-nb).includes(c)||me.hole.includes(c))});
@@ -314,7 +315,7 @@ LS.register({
         else if(mw)ctx.flash('승리','good','모두 접었습니다');
         for(const x of res.pots.slice(0,3)){const nm=jo(x.ids.map(NM).join(', '),'이','가');
           await line(null,res.show?`${nm} ${hdName(res.hands[x.ids[0]])}로 칩 ${x.amt}개를 가져갑니다.`:`모두 접었습니다. ${nm} 칩 ${x.amt}개를 가져갑니다.`)}
-        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&res.pots.length<3&&S.R()<.6)await line(bw.id,LINES.w[bw.type]||'…');
+        const bw=S.P.find(p=>!p.me&&p.type!=='human'&&wins.includes(p.id));if(bw&&res.pots.length<3&&TK(2,k)()<.6)await line(bw.id,LINES.w[bw.type]||'…');
       }
       if(!me.chips&&!fast&&!hdOver(S)){await line(null,'칩이 모두 떨어졌습니다. 남은 판은 빠르게 진행합니다.');fast=true}
       if(fast||ctx.auto)await W(150);

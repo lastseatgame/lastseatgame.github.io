@@ -143,6 +143,7 @@ LS.register({
 .bub .mono{width:26px;height:26px;font-size:12px}
 @media (max-height:700px){.rps-sl{height:42px}.bar .btn.rps-hb{min-height:50px;padding:4px 3px}.rps-ar{padding:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=rpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),me=S.P[mi],op=S.P[1-mi],I=id=>ctx.players.find(p=>p.id===id),M=I(me.id),O=I(op.id);
     const two=(a,b)=>mi===0?[a,b]:[b,a];
     ctx.body.innerHTML='<div class="rps-sc"></div><div class="rps-ar"><div class="rps-gd"></div><div class="rps-gr"></div></div><div class="rps-hs"></div>';
@@ -179,7 +180,7 @@ LS.register({
       rpDeclare(S,...two(myD,opD));ctx.bar.innerHTML='';
       drawAr('② 낼 손을 고르세요<small>말한 대로 이기면 2점</small>');ctx.picked(null);
       const dl=`선언 공개. 당신은 ${RP_N[myD]}, ${jo(O.name,'은','는')} ${RP_N[opD]}입니다.`;ctx.say(null,dl);
-      if(ctx.R()<.6){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(ctx.R()*L.length)])}
+      if(op.type!=='human'&&TK(1,k)()<.6){await ctx.wait(900+40*dl.length);const L=LINES[op.type]||LINES.calc;ctx.say(op.id,L[Math.floor(TK(2,k)()*L.length)])}
       myP=await mine('p'+k,async()=>ctx.auto?(await ctx.wait(150),rpBotPlay(S,{...me,type:me.type||'calc'})):pickHand(1));
       drawAr();opP=await waitOp('p'+k,()=>rpBotPlay(S,op));
       res=rpPlay(S,...two(myP,opP));ctx.bar.innerHTML='';
@@ -188,7 +189,7 @@ LS.register({
       const won=res.w===mi,lost=res.w>=0&&!won;
       ctx.flash(won?'승리':lost?'패배':'비김',won?'good':lost?'bad':'',won?(res.pts===2?'말한 대로 2점':'거짓말로 1점'):lost?`상대 ${res.pts}점`:'점수 없음');
       ctx.say(null,won?`당신의 승리. ${res.pts===2?'말한 대로 이겨 2점':'말과 다른 손이라 1점'}입니다.`:lost?`${O.name}의 승리. ${res.pts===2?'말한 대로라 2점':'거짓말이라 1점'}입니다.`:'비겼습니다. 점수는 없습니다.');
-      if(lost&&ctx.R()<.4){await ctx.wait(1500);ctx.say(op.id,WIN[op.type]||'…')}
+      if(lost&&op.type!=='human'&&TK(3,k)()<.4){await ctx.wait(1500);ctx.say(op.id,WIN[op.type]||'…')}
       if(ctx.auto)await ctx.wait(120);
       else if(!S.over)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>done()});
       ctx.bar.innerHTML='';

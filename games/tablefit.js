@@ -163,8 +163,10 @@ function tfCard(t,k,o={}){
   const foot=o.foot||(r?(r.st==='fit'?`<b class="tablefit-ok">딱 맞음 · ${r.g!=null?r.g:t.v}칩씩</b>`:r.st==='over'?`<b class="tablefit-no">넘침 · 1칩씩 잃음</b>`:`<span>${r.ids.length?'빈자리 · 0칩':'아무도 없음'}</span>`)
     :o.ann&&o.ann.length?`${ico('speak')} ${o.ann.map(a=>`<span class="tablefit-dc">${mono(a.p,1)}<small>${a.made?a.kept+'/'+a.made:'처음'}</small></span>`).join('')}`:'<span>말한 사람 없음</span>');
   const cls=`tablefit-t${o.sel?' tablefit-sel':''}${r?' tablefit-'+r.st:''}${o.anim?' tablefit-in':''}`,dl=o.anim?` style="animation-delay:${k*80}ms"`:'';
-  const inner=`<span class="tablefit-h"><b>${k+1}번</b><span>${t.c}인석</span><span class="tablefit-v">${ico('chip',null,'칩')} <b>${t.v}</b>씩</span></span><span class="tablefit-ss">${seat.join('')}</span><span class="tablefit-top"></span><span class="tablefit-f">${foot}</span>`;
-  return o.btn?`<button class="${cls}" data-t="${k}" aria-pressed="${!!o.sel}" aria-label="${k+1}번 테이블, ${t.c}인석, 딱 맞으면 1인당 ${t.v}칩"${dl}>${inner}</button>`:`<div class="${cls}"${dl}>${inner}</div>`;
+  // o.v = 이 화면 주인이 딱 맞으면 실제로 받을 칩(방금 1인석에서 받았으면 1인석 0). 없으면 테이블 값
+  const v=o.v!=null?o.v:t.v;
+  const inner=`<span class="tablefit-h"><b>${k+1}번</b><span>${t.c}인석</span><span class="tablefit-v">${ico('chip',null,'칩')} ${v!==t.v?`<s>${t.v}</s>`:''}<b>${v}</b>씩</span></span><span class="tablefit-ss">${seat.join('')}</span><span class="tablefit-top"></span><span class="tablefit-f">${foot}</span>`;
+  return o.btn?`<button class="${cls}" data-t="${k}" aria-pressed="${!!o.sel}" aria-label="${k+1}번 테이블, ${t.c}인석, 딱 맞으면 ${v!==t.v?`나는 ${v}칩(방금 1인석에서 받아서)`:`1인당 ${v}칩`}"${dl}>${inner}</button>`:`<div class="${cls}"${dl}>${inner}</div>`;
 }
 const tfCast=id=>CAST.find(p=>p.id===id);
 
@@ -207,6 +209,7 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
 .tablefit-h{display:flex;align-items:baseline;gap:5px;font-size:11.5px;color:var(--mu);line-height:1.2;white-space:nowrap}
 .tablefit-h>b{font-size:13px;color:var(--tx)}
 .tablefit-v{margin-left:auto}.tablefit-v b{font-size:18px;color:var(--gold2);font-weight:900;margin-right:1px}
+.tablefit-v s{font-size:12px;color:var(--mu);margin-right:3px}
 .tablefit-ss{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px;min-height:26px;margin-top:3px}
 .tablefit-st{width:24px;height:24px;display:grid;place-items:center;animation:fin .35s backwards}
 .tablefit-st svg{width:21px;height:21px}
@@ -235,10 +238,11 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),ps=q('.tablefit-ps'),inf=q('.tablefit-info'),gs=q('.tablefit-g');
     let shown={},sel=null,first=true; // shown: 화면에 이미 말한 선언(봇 말은 한 줄씩 보여 준다)
+    let mv=[]; // 이번 라운드 테이블마다 내가 딱 맞으면 받을 칩(라운드 시작 때 정함 — 공개 뒤에 다시 세면 다음 라운드 값이 됨)
     const drawPs=gain=>{ps.innerHTML=S.P.map(p=>{const g=gain?gain[p.id]:null;
       return`<div class="tablefit-pp${p.me?' tablefit-me':''}">${mono(info(p.id))}<b>${p.chips}</b><i class="${g<0?'tablefit-m':g===0?'tablefit-z':''}">${g==null?'':g>0?'+'+g:g<0?'−'+(-g):'0'}</i></div>`}).join('')};
     const annOf=k=>Object.keys(shown).filter(id=>shown[id]===k).map(id=>{const p=tfById(S,id);return{p:info(id),kept:p.kept,made:p.made}});
-    const drawG=(btn,r)=>{gs.innerHTML=S.T.map((t,k)=>tfCard(t,k,{btn,sel:sel===k,res:r&&r.res[k],pp:info,anim:first,ann:annOf(k)})).join('');first=false};
+    const drawG=(btn,r)=>{gs.innerHTML=S.T.map((t,k)=>tfCard(t,k,{btn,sel:sel===k,res:r&&r.res[k],pp:info,anim:first,ann:annOf(k),v:mv[k]})).join('');first=false};
     const setInf=(l,rt)=>{inf.innerHTML=`<span>${l}</span><span>${rt!=null?rt:`내 ${ctx.ico('chip',null,'칩')} <b>${me.chips}</b>`}</span>`};
     const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
     const botLine=l=>{const b=tfById(S,l.id);
@@ -259,7 +263,7 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
     ctx.card({kick:'GAME 15',big:'합석',sm:`${TF_ROUNDS}라운드 · 칩 ${TF_START}개로 시작`});
     await ctx.wait(1900);
     while(S.round<TF_ROUNDS){
-      const k=S.round+1;tfDeal(S,await ctx.rs('d'+k));shown={};sel=null;first=true;
+      const k=S.round+1;tfDeal(S,await ctx.rs('d'+k));shown={};sel=null;first=true;mv=S.T.map(t=>tfV(S,me,t));
       const sum=S.T.reduce((a,t)=>a+t.c,0);
       ctx.pill(`${k}/${TF_ROUNDS} 라운드`);ctx.picked(null);drawPs();drawG(false);setInf(`의자 ${sum}개 · 참가자 ${S.n}명`);
       await line(null,`${k<TF_ROUNDS?k+'라운드':'마지막 라운드'}입니다. 의자 ${sum}개, 참가자 ${S.n}명입니다.`);

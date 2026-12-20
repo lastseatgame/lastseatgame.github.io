@@ -109,7 +109,7 @@ LS.register({
 @keyframes liar-stamp{0%{transform:rotate(-6deg) scale(1.25);opacity:0}100%{transform:rotate(-6deg);opacity:1}}
 @keyframes liar-hot{50%{box-shadow:0 0 0 2px var(--red),0 0 18px rgba(224,87,77,.45)}}`,
   async play(ctx){
-    const S=lrNew(ctx.R),N=S.st.length;let left=LR_T,hints=1,lock=true,over=false,fin=null,pick=[],ok1=[];
+    const S=lrNew(ctx.R),N=S.st.length;let left=Math.round(LR_T*(ctx.players[0].tm||1)),hints=1,lock=true,over=false,fin=null,pick=[],ok1=[];
     ctx.body.innerHTML=`<div class="liar-st"><span class="liar-lv"></span><span class="liar-tg"></span></div><div class="liar-list"></div><div class="liar-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),list=q('.liar-list');
     q('.liar-talk').appendChild(ctx.talk);

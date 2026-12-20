@@ -146,6 +146,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
 .council-demo .council-y{color:var(--grn)}.council-demo .council-n{color:var(--red)}
 @media (max-height:740px){.council-p{min-height:0;padding:5px 2px 4px}.council-top{min-height:0;padding:5px 10px;margin-bottom:6px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=coNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="council-top"></div><div class="council-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -209,8 +210,8 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
       await line(null,r.pass?`찬성 ${r.yes.length}표로 통과입니다. 안대로 나눕니다.`:`찬성 ${r.yes.length}표, 부결입니다. ${call(c.id)}의 칩 ${CO_FINE}개가 사라집니다.`);
       // 받고도 반대한 봇이 있으면 그 봇이, 아니면 아무 봇 하나가 한마디
       const bots=S.P.filter(p=>!p.me&&p!==c&&p.type!=='human'),traitor=bots.find(p=>!r.yes.includes(p.id)&&r.prop[p.id]>0);
-      const t=traitor||bots[Math.floor(S.R()*bots.length)];
-      if(t&&(traitor||S.R()<.5))await line(t.id,CO_SAY[r.yes.includes(t.id)?'yes':'no'][t.type]);
+      const t=traitor||bots[Math.floor(TK(1,k)()*bots.length)];
+      if(t&&(traitor||TK(2,k)()<.5))await line(t.id,CO_SAY[r.yes.includes(t.id)?'yes':'no'][t.type]);
       if(ctx.auto)await ctx.wait(100);
       else await ctx.input(res=>{ctx.bar.innerHTML=`<button class="btn">${S.round<S.rounds?'다음 안건':'결과 보기'}</button>`;ctx.bar.firstChild.onclick=()=>res()});
       ctx.bar.innerHTML='';

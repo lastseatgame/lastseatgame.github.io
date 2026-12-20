@@ -102,7 +102,7 @@ LS.register({
 .knight-talk{margin-top:12px}.knight-talk .talk{height:auto;min-height:56px;justify-content:center}.knight-talk .ln:not(:last-child){display:none}
 @keyframes knight-glow{50%{box-shadow:0 0 0 3px var(--grn),0 0 16px var(--grn)}}`,
   async play(ctx){
-    const S=knNew(ctx.R),n=S.n,NN=n*n,M=NN-S.bl.length;let left=S.T,hints=1,lock=true,over=false,fin=null,hl=-1;
+    const S=knNew(ctx.R),n=S.n,NN=n*n,M=NN-S.bl.length;let left=Math.round(S.T*(ctx.players[0].tm||1)),hints=1,lock=true,over=false,fin=null,hl=-1;
     ctx.body.innerHTML=`<div class="knight-hd"><span>${n}×${n} · ★에서 시작 · ✕ 못 감</span><span class="knight-ct"></span></div><div class="knight-bd"></div><div class="knight-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),bd=q('.knight-bd');
     q('.knight-talk').appendChild(ctx.talk);

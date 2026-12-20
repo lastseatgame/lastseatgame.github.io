@@ -270,7 +270,8 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=op.lv||ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
     // 온라인: 값은 자리 0 기준(이 기기 화면은 0=나라 fl만큼 바꿔 읽음). 판은 두 기기가 같은 공개 무작위로 만든다
@@ -396,7 +397,7 @@ LS.register({
         else{await say(null,`증명하지 못했습니다. 외친 ${ga(caller)} 1점을 얻습니다.`);
           if(!pl){const sol=ldProve(S);if(sol){view={paths:sol,msg:'<span>이렇게 이을 수 있었습니다</span>'};draw();await say(null,'이렇게 이을 수 있었습니다.')}}}}
       score[w]++;draw();
-      if(!hum&&ctx.R()<.7)await say(op.id,line(w?1:2));
+      if(!hum&&TK(1,bn)()<.7)await say(op.id,line(w?1:2));
       await ctx.wait(1200);
       first=1-w; // 진 사람이 다음 판 선공
     }

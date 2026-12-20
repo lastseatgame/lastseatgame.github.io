@@ -193,6 +193,7 @@ LS.register({
 .bomb-mini .bomb-mx{border-color:var(--crim);color:#ff8a8f;background:#2a0e12}.bomb-mini svg{width:24px;height:24px}
 @media (max-height:740px){.bomb-b{min-height:46px}.bomb-b b{font-size:19px}.bomb-hint{min-height:32px;padding:4px 8px;margin-bottom:6px}.bomb-grid{gap:6px;margin-bottom:6px}.bomb-sc{margin-bottom:6px}.bomb-l{min-height:40px}}`,
   async play(ctx){
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=bxNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 온라인: 먼저 숨길 자리는 심판 값. 폭탄 자리는 숨긴 사람(과 방장)만 알고(hide), 힌트·터짐은 심판이 알려 준다. 모르는 기기는 M.bomb=-1
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -246,7 +247,7 @@ LS.register({
       if(hv)bxHide(S,M,hv[0],hint);else{M.bomb=-1;M.hint=hint;M.truth=null}
       draw();guide.textContent='';
       if(iHide)await line(null,`당신의 힌트는 ${M.truth?'참말':'거짓말'}입니다. ${jo(oi.name,'이','가')} 엽니다.`);
-      else{await line(null,`힌트입니다. 폭탄은 ${BX_LN[M.hint]}에 있습니다.`);if(oi.type!=='human')await line(op.id,bxLine(op,M.truth,ctx.R))}
+      else{await line(null,`힌트입니다. 폭탄은 ${BX_LN[M.hint]}에 있습니다.`);if(oi.type!=='human')await line(op.id,bxLine(op,M.truth,TK(1,k)))}
       // 2) 열기
       while(!M.res){
         const n=M.open.length,i=await ctx.act(M.opener.id,'o'+S.set+'n'+n,async()=>{let i;

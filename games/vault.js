@@ -9,7 +9,7 @@ const vaHint=(code,g)=>{let s=0,b=0;for(let k=0;k<3;k++){if(g[k]===code[k])s++;e
 let VA_HT=null; // 번호 쌍마다 힌트(●×4+○)를 미리 계산(처음 쓸 때 한 번)
 const vaH=(a,b)=>{if(!VA_HT){VA_HT=new Uint8Array(VN*VN);for(let i=0;i<VN;i++)for(let j=0;j<VN;j++){const[s,o]=vaHint(VA_CODES[i],VA_CODES[j]);VA_HT[i*VN+j]=s*4+o}}return VA_HT[a*VN+b]};
 const vaOk=g=>typeof g==='string'&&/^\d{3}$/.test(g)&&new Set(g).size===3;
-const VA_MEM={calc:99,fox:99,safe:5,greedy:5,loyal:5,coward:5,bluff:5}; // 기억하는 최근 시도 수(추리 실력). 2~3이면 다 기억하는 사람이 너무 쉽게 이겼다(2026-12-06), 4도 조커·노아 판 52~56%라 5로(2026-12-07)
+const VA_MEM={calc:99,fox:99,safe:4,greedy:4,loyal:4,coward:4,bluff:4}; // 기억하는 최근 시도 수(추리 실력). 2~3이면 다 기억하는 사람이 너무 쉽게 이겼다(2026-12-06), 4도 조커·노아 판 52~56%라 5로(2026-12-07), 봇이 덜 몰려 서로 덜 방해하자 6명 생각하는 전략이 20% 밑이라 다시 4로(2026-12-20, 허세 아무 번호는 이미 5%)
 function vaNew(R,players,codes={}){
   const all=[...Array(VN).keys()];
   const first=Math.floor(R()*players.length);
@@ -37,7 +37,8 @@ function vaAim(S,i){
   const top=Math.max(...ts.map(j=>S.P[j].chips)),hit=j=>p.tries.filter(x=>x.by===j).length;
   let t=ts[0],bv=-1e9;
   for(const j of ts){const v=S.P[j];
-    let s=-a*Math.log(v.cand.length)+b*(v.chips>=top?1:0)+c*Math.min(3,hit(j))*.5+R()*.8;
+    // 후보 30개 넘는 금고는 다 '아직 멀다'로 같게 본다. 예전엔 첫 힌트 하나(720→252개 이하)만으로 뒤 차례 봇이 다 따라가 4명 판 23%에서 1바퀴에 봇 3명이 사람 금고 하나로 몰렸다(무작위면 3.7%) → 6%대(2026-12-20)
+    let s=-a*Math.log(Math.min(v.cand.length,30))+b*(v.chips>=top?1:0)+c*Math.min(3,hit(j))*.5+R()*.8;
     if(end&&v.cand.length<=3)s+=3;                              // 막판(닫힌 금고 3개 이하)엔 거의 풀린 금고를 낚아챈다
     if(p.type==='coward')s-=.3*v.tries.length;                 // 사람 안 몰린 곳
     if(p.type==='loyal'&&j===p.aim)s+=.8;                       // 한번 노린 금고는 웬만하면 끝까지

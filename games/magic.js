@@ -105,7 +105,7 @@ LS.register({
 @keyframes magic-hot{50%{box-shadow:0 0 0 2px var(--red),0 0 18px rgba(224,87,77,.45)}}
 @keyframes magic-glow{50%{box-shadow:0 0 0 3px var(--grn),0 0 18px var(--grn)}}`,
   async play(ctx){
-    const S=mgNew(ctx.R),N=S.st.length;let left=MG_T,sel=-1,hints=1,lock=true,over=false,fin=null,warned=false;
+    const S=mgNew(ctx.R),N=S.st.length;let left=Math.round(MG_T*(ctx.players[0].tm||1)),sel=-1,hints=1,lock=true,over=false,fin=null,warned=false;
     ctx.body.innerHTML=`<div class="magic-st"><span class="magic-lv"></span><span class="magic-tg"></span></div><div class="magic-bd"></div><div class="magic-tray"></div><div class="magic-talk"></div>`;
     const q=s=>ctx.body.querySelector(s),bd=q('.magic-bd'),tray=q('.magic-tray');
     q('.magic-talk').appendChild(ctx.talk);

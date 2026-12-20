@@ -15,7 +15,9 @@ function admRow(uid,x,ms,c){
   return{uid:String(uid),id:typeof x.id==='string'&&/^[a-z0-9]{4,12}$/.test(x.id)?x.id:'',nick,t:Number.isFinite(ms)&&ms>0?ms:0,c:Number.isFinite(c)&&c>0?c:0,
     // 12-18 대표 '순위와 관리자 우승 현황이 다름': 로비 내 기록·순위와 같게 센다 — 연습장 = 마지막 의자 + 게임 46개, 서바이벌 우승 = 단독 w + 공동 c
     plays:admN(r.plays)+gs.reduce((a,x)=>a+admN(x.p),0),wins:admN(r.wins)+gs.reduce((a,x)=>a+admN(x.w),0),best:admN(r.best),sp:admN(s.p),sw:admN(s.w)+admN(s.c),sb:admN(s.b),
-    games:Object.keys(G).length,size:typeof x.d==='string'?x.d.length:0,gm:admGm(r,G)};
+    games:Object.keys(G).length,size:typeof x.d==='string'?x.d.length:0,gm:admGm(r,G),
+    // 끝내지 않은 서바이벌(12-20: 0판 회원 24명 중 14명이 1일째 등에서 멈춘 판이 있었음 — 판 수는 끝낸 판만 셈)
+    run:(v=>Number.isInteger(v.day)&&v.day>0&&v.day<31?(v.phase==='final'?'결승':v.day+'일째'):'')(admJ(D.lastseat_surv))};
 }
 // 게임별 기기 기록 {게임 id:{p 판, w 1등(혼자 하는 퍼즐은 푼 판)}}: 마지막 의자는 lastseat_rec, 나머지는 lastseat_games. 1등은 판 수를 넘지 않게
 function admGm(r,G){
@@ -169,7 +171,7 @@ function list(){
   const L=$m('.adm-list');if(!L)return;
   const rows=admSort(admFilter(S.rows,S.q,S.bans),S.sort,S.asc);
   L.innerHTML=rows.length?rows.map(r=>`<button class="adm-r" type="button" data-adm="sel" data-u="${esc(r.uid)}"><div class="adm-n"><span>${esc(r.nick||'(닉네임 없음)')}</span>${S.bans[r.uid]?'<em class="adm-ban">정지</em>':''}</div>
-<small>${r.id?'아이디 <span class="adm-id">'+esc(r.id)+'</span> · ':''}가입 ${r.c?esc(day(r.c)):'이전 가입'} · 접속 ${esc(ago(r.t))}</small><small>기기 기록 · 게임 ${r.plays}판 ${r.wins}승 · 서바이벌 ${r.sp}판 ${r.sw}승</small><small>순위 기준 · ${rkTx(S.rk[r.uid])}</small></button>`).join('')
+<small>${r.id?'아이디 <span class="adm-id">'+esc(r.id)+'</span> · ':''}가입 ${r.c?esc(day(r.c)):'이전 가입'} · 접속 ${esc(ago(r.t))}</small><small>기기 기록 · 게임 ${r.plays}판 ${r.wins}승 · 서바이벌 ${r.sp}판 ${r.sw}승${r.run?' · 서바이벌 하는 중('+r.run+')':''}</small><small>순위 기준 · ${rkTx(S.rk[r.uid])}</small></button>`).join('')
     :`<p class="mu">${S.rows.length?'찾는 회원이 없어요':'아직 회원이 없어요'}</p>`;
 }
 function member(B){
@@ -177,7 +179,7 @@ function member(B){
   const ban=S.bans[r.uid],self=r.uid===firebase.auth().currentUser?.uid;
   B.innerHTML=`<div class="adm-card"><h3>${esc(r.nick||'(닉네임 없음)')} ${ban?'<em class="adm-ban">정지</em>':''}</h3>
 <dl class="adm-kv"><dt>아이디</dt><dd>${esc(r.id||'아직 모름')}</dd><dt>회원 번호</dt><dd>${esc(r.uid.slice(0,8))}…</dd><dt>가입일</dt><dd>${r.c?esc(when(r.c)):'이전 가입(가입일 기록 전)'}</dd><dt>최근 접속</dt><dd>${esc(when(r.t))} (${esc(ago(r.t))})</dd>
-<dt>기기 기록 · 게임</dt><dd>${r.plays}판 · ${r.wins}승 · 최고 ${r.best?r.best+'위':'—'}</dd><dt>기기 기록 · 서바이벌</dt><dd>${r.sp}판 · ${r.sw}승 · 최고 ${r.sb?r.sb+'위':'—'}</dd><dt>순위 기준</dt><dd>${rkTx(S.rk[r.uid])}</dd><dt>해 본 게임</dt><dd>${r.games}종</dd>
+<dt>기기 기록 · 게임</dt><dd>${r.plays}판 · ${r.wins}승 · 최고 ${r.best?r.best+'위':'—'}</dd><dt>기기 기록 · 서바이벌</dt><dd>${r.sp}판 · ${r.sw}승 · 최고 ${r.sb?r.sb+'위':'—'}${r.run?' · 하는 중('+r.run+')':''}</dd><dt>순위 기준</dt><dd>${rkTx(S.rk[r.uid])}</dd><dt>해 본 게임</dt><dd>${r.games}종</dd>
 ${ban?`<dt>정지 사유</dt><dd>${esc(ban.why)} · ${esc(when(ban.t))}</dd>`:''}</dl>
 ${self?'<p class="adm-note">관리자 본인 계정이에요. 정지·지우기는 막아 두었어요.</p>':ban
   ?`<div class="adm-act"><button class="btn" type="button" data-adm="unban">정지 풀기</button></div>`
@@ -194,8 +196,8 @@ const rkTx=k=>k?`게임 ${k.gp}판 ${k.gw}승 · 서바이벌 ${k.sp}판 ${k.sw}
 const meta=()=>PLAN.filter(x=>x.id==='chair'||GAMES[x.id]).map(x=>({id:x.id,nm:x.t,cat:x.cat,n:x.id==='chair'?8:Math.max(1,Math.min(8,GAMES[x.id].players|0||8))}));
 function games(B){
   const M=meta(),G=admGames(S.rows,M),R=admRoomG(S.rooms,Date.now()),pct=v=>v==null?'—':Math.round(v*100)+'%',nm=id=>(M.find(m=>m.id===id)||{nm:id}).nm;
-  B.innerHTML=`<p class="adm-note">가입한 회원의 기기 기록 기준(봇과 한 판과 친구와 한 온라인 판 모두 — 12-18부터 온라인 판도 셈). 불러온 회원 ${S.rows.length}명의 기기 기록을 더했어요.</p>
-<div class="adm-sum">${CATS.map(([k,t])=>{const c=G.cats[k]||{p:0,w:0};return`<div><b>${c.p}</b>${esc(t.replace(/<[^>]*>/g,''))} 판 · 1등 ${pct(c.p?c.w/c.p:null)}</div>`}).join('')}<div><b>${G.sv.p}</b>서바이벌 판</div><div><b>${G.sv.w}</b>우승(공동 포함) ${pct(G.sv.r)}</div></div>
+  B.innerHTML=`<p class="adm-note">가입한 회원의 기기 기록 기준. 게임 판 = 연습장에서 봇과 한 판 + 친구와 한 온라인 판(12-18부터). 서바이벌 안에서 한 메인 게임·1:1·재도전 퍼즐·결승은 게임 판에 안 들어가고, 서바이벌 판·우승으로만 셉니다. 불러온 회원 ${S.rows.length}명의 기기 기록을 더했어요.</p>
+<div class="adm-sum">${CATS.map(([k,t])=>{const c=G.cats[k]||{p:0,w:0};return`<div><b>${c.p}</b>연습장 ${esc(t.replace(/<[^>]*>/g,''))} 판 · 1등 ${pct(c.p?c.w/c.p:null)}</div>`}).join('')}<div><b>${G.sv.p}</b>서바이벌 판(한 판 = 일곱 밤 한 번)</div><div><b>${G.sv.w}</b>우승(공동 포함) ${pct(G.sv.r)}</div></div>
 <div class="adm-tool"><button class="btn ghost" type="button" data-adm="reload">새로 고침</button></div>
 <p class="adm-note">지금 열린 온라인 방 ${R.n}개${R.n?' · '+R.by.map(([pg,n])=>esc(nm(pg))+' '+n).join(' · '):''}</p>
 <table class="adm-tb"><thead><tr><th scope="col">게임</th><th scope="col"><button type="button" data-adm-gs="p" aria-pressed="${S.gsort==='p'}">판${S.gsort==='p'?' ↓':''}</button></th><th scope="col">회원</th><th scope="col">1등</th><th scope="col"><button type="button" data-adm-gs="r" aria-pressed="${S.gsort==='r'}">비율${S.gsort==='r'?' ↓':''}</button></th></tr></thead>

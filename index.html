@@ -566,7 +566,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261220a"></script>
+<script src="survival.js?v=20261221a"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -578,7 +578,7 @@ const BOTS=[
   {id:'calc',name:'레오',c:'#b59bf6',type:'calc',hint:'늘 확률을 따져요. 말이 적어요'},
   {id:'puff',name:'조커',c:'#f29011',type:'bluff',hint:'말이 많아요. 다 믿진 마세요'},
   {id:'loyal',name:'케이',c:'#52bf79',type:'loyal',hint:'한 말은 꼭 지켜요'},
-  {id:'fox',name:'루나',c:'#e44e35',type:'fox',hint:'말을 자주 바꾸고 남의 길을 막아요'},
+  {id:'fox',name:'루나',c:'#e44e35',type:'fox',hint:'말을 자주 바꾸고 남의 길을 막아요. 약속을 잘 깨요'},
   {id:'rabbit',name:'코코',c:'#56f0ff',type:'coward',hint:'겁이 많아요. 사람 몰리는 곳은 피해요'},
 ];
 // 성격별 기울기: 1보다 크면 큰 의자 쪽, 작으면 작은 의자 쪽으로 더 간다
@@ -813,9 +813,11 @@ try{if(!Object.keys(localStorage).some(k=>/^(lastseat|ls_)/.test(k)))localStorag
 function openNote(){openDlg(`<h3>${esc(NOTE.t)}</h3><ul class="nl">${NOTE.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" data-close>알겠어요</button>`)}
 // 참가자 카드의 짧은 별명(성격 type별, 12-08 디자인)
 const WHO_TAG={me:'당신',greedy:'큰손',safe:'신중파',calc:'계산형',bluff:'허세꾼',loyal:'의리파',fox:'훼방꾼',coward:'겁쟁이'};
+// 닉네임이 없으면 이 기기 손님 이름(온라인 방에서 남에게 보이는 이름, online.js myName도 씀) — 첫 화면 「나」와 방 「손님92」가 달랐음(12-20 9번)
+function guestName(){let n=null;try{n=localStorage.getItem('lastseat_guest')}catch(e){}if(!/^손님\d{2}$/.test(n||'')){n='손님'+(10+Math.floor(Math.random()*90));try{localStorage.setItem('lastseat_guest',n)}catch(e){}}return n}
 function lobby(){
   $('#noteTx').textContent=NOTE.t;$('#note').hidden=noteSeen();
-  $('#lineup').innerHTML=CAST.map(b=>`<div class="who" title="${esc(b.hint)}">${mono(b)}<b>${esc(b.name)}</b><small>${WHO_TAG[b.type||'me']||''}</small></div>`).join('');
+  $('#lineup').innerHTML=CAST.map(b=>`<div class="who" title="${esc(b.hint)}">${mono(b)}<b>${esc(b.id==='me'&&b.name==='나'?guestName():b.name)}</b><small>${WHO_TAG[b.type||'me']||''}</small></div>`).join('');
   $('#gcount').textContent=PLAN.filter(x=>x.f||x.id==='chair').length;
   // 내 기록: 서바이벌(주 게임) + 연습장 전체(마지막 의자 포함). 저장값은 늘 검사해서 읽는다
   const r=loadRec(),g=Object.values(recG()),ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;let s={};try{s=JSON.parse(localStorage.getItem('lastseat_surv_rec')||'{}')||{}}catch(e){}
@@ -1118,8 +1120,13 @@ function holdOn(){if(PZ.on||!CUR||CUR.dead||CUR.net)return;PZ.on=true;PZ.since=D
 // 멈춘 시간을 빼고 ms가 흐르면 풀리는 기다림
 function holdWait(ms){const t0=Date.now(),p0=pz();return new Promise(r=>{const f=()=>{if(PZ.on)return void setTimeout(f,150);if(pz()===p0)return r(); // 멈춘 적 없으면 타이머 한 번 그대로(시계로 다시 재면 시험의 빨라진 타이머가 5배 느려짐 — 12-18 cards3 온라인 4분 초과)
   const rem=ms-(Date.now()-t0-(pz()-p0));rem>5?setTimeout(f,rem):r()};setTimeout(f,ms)})}
+// 온라인 판 기다림(12-20): 앱을 나갔다 오면 그동안 타이머가 멈춰 시계가 그대로였음(버저 15초 → 남은 20초 그대로) → 늦게 깬 만큼(0.3초 넘게) 다음 기다림들을 건너뛰어 실제 시간을 따라잡는다.
+//  늦은 구간은 겹쳐 세지 않음(run.lt). 다 건너뛸 기다림은 바로 풀고, 1초 넘게 기다림 없이 쉬면(네트워크·단추) 따라잡기 끝. 시험의 빨라진 타이머는 늦지 않아 그대로. 「?」 멈춤은 온라인엔 없음(holdOn)
+function netWait(run,ms){const n=Date.now();if(n-(run.lt||0)>1000)run.lag=0;const c=Math.min(ms,run.lag||0);run.lag=(run.lag||0)-c;
+  if(c>=ms){run.lt=n;return Promise.resolve()}
+  const t=n+ms-c;return new Promise(r=>setTimeout(()=>{const f=Date.now(),e=f-Math.max(t,run.lt||0);run.lt=Math.max(run.lt||0,f);if(e>300)run.lag+=e;r()},ms-c))}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261220a';
+const GVER='20261221a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1243,7 +1250,7 @@ function startGame(id,o={}){
   const seed=Number.isInteger(o.seed)&&o.seed>=0?o.seed>>>0:(Math.random()*4294967296)>>>0,R=rng(seed),n=pnOk(g,o.n)?o.n:Math.max(1,Math.min(8,g.players|0||8));
   const P=o.players||[CAST[0],...shuffle(BOTS.slice(),R).slice(0,n-1)].map(p=>({id:p.id,name:p.name,c:p.c,type:p.type||null,me:p.id==='me'}));
   const run={g,dead:false,over:false,sv:!!o.then,pr,net:!!o.net,away:false,live:null},talk=document.createElement('div');unCoach();
-  const hw=(ms,k)=>new Promise(r=>(AUTO?new Promise(q=>setTimeout(q,Math.min(ms,SLOW?250:30))):holdWait(ms*k)).then(()=>{if(!run.dead)r()}));
+  const hw=(ms,k)=>new Promise(r=>(AUTO?new Promise(q=>setTimeout(q,Math.min(ms,SLOW?250:30))):o.net?netWait(run,ms*k):holdWait(ms*k)).then(()=>{if(!run.dead)r()}));
   $('#pref').hidden=!g.ref;$('#pref').textContent=g.refT||'참고';$('#pfast').hidden=P.length<3||!!o.net||!!pr; // 1:1은 내 차례가 금방 와서 뺌(위 막대 320px에 결승 이름이 0px로 눌림)$('#pfast').setAttribute('aria-pressed',FAST);
   // 처음 하는 게임: 첫 두 차례에 누를 곳(아래 주 단추 금색 고리)과 안내 한 줄. 게임마다 한 번만(서바이벌 포함, 관전·자동 시험·연습 제외)
   let coach=!AUTO&&!o.spect&&!pr&&!coachSeen(id)?2:0;
@@ -1265,7 +1272,9 @@ function startGame(id,o={}){
     // 게임이 직접 쓰는 것: turn(누구, 글), think(봇, ms)=생각하는 모습 뒤 진행, flash(글, 'good'|'bad', 작은 글)=화면 가운데 큰 알림, picked(id)=고름 ✓, out(id)=탈락 표시
     turn(tid,label){setTurn(tid,label!=null?label:tid==='me'?'당신 차례':tid?nm(tid)+' 차례':'')},
     think(tid,ms){const ms_=[...$('#pcast').querySelectorAll('.mono')],live=ms_.filter(x=>!x.classList.contains('out')),k=live.filter(x=>x.classList.contains('ok')).length;
-      setTurn(tid,(k?`${k}/${live.length} · `:'')+jo(nm(tid),'이','가')+' 생각 중…');return ctx.wait(ms!=null?ms:700+R()*1300)},
+      // 온라인은 생각하는 척을 0.35배로(12-20 6번: 합석 8명에서 봇이 한 명씩 생각하고 말하고 앉아 사람 둘이 바로 눌러도 라운드마다 약 20초 기다림). 대사 읽을 틈(wait)은 그대로
+      // o.net.hush: 온라인 방장 기기가 몰래 고른 값을 모으는 동안 봇의 「생각 중」은 안 띄움(친구 기기는 못 보는 것 — 8번 「n명 골랐어요」 맞추기)
+      if(!(o.net&&o.net.hush&&o.net.hush(tid)))setTurn(tid,(k?`${k}/${live.length} · `:'')+jo(nm(tid),'이','가')+' 생각 중…');const w=ms!=null?ms:700+R()*1300;return ctx.wait(o.net?w*.35:w)},
     flash(t,kind,sub){if(run.dead||AUTO)return;const f=document.createElement('div');f.className='flash'+(kind?' '+kind:'');f.innerHTML=`<b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:''}`;document.body.appendChild(f);setTimeout(()=>f.remove(),1500)},
     // picked(id)=몰래 고르기에서 그 사람 얼굴에 ✓ + 'n/N명 골랐어요', picked(null)=모두 지움
     picked(tid){if(run.dead)return;const ms=[...$('#pcast').querySelectorAll('.mono')];if(tid==null){ms.forEach(e=>e.classList.remove('ok'));return}
@@ -1405,8 +1414,8 @@ document.addEventListener('keydown',e=>{
 $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
-<script src="account.js?v=20261219a"></script>
-<script src="online.js?v=20261220a"></script>
+<script src="account.js?v=20261221a"></script>
+<script src="online.js?v=20261221a"></script>
 <script src="rank.js?v=20261218d"></script>
 <script src="sound.js?v=20261220a"></script>
 <script src="wheel.js?v=20261219a"></script>

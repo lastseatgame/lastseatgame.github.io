@@ -75,7 +75,7 @@ function tgThink(S,lv,R,k=1,seen=null){
 // 봇끼리 한 판. side={1:염소 쪽, 2:호랑이 쪽} {id,type}
 function tgGame(R,side,k=1){
   let S=tgNew(),o=null;const seen=new Map();
-  while(!(o=tgOver(S))){S=tgNext(S,tgThink(S,tgLevel(side[S.turn].type),R,k,seen));o=tgRep(seen,S);if(o)break}
+  while(!(o=tgOver(S))){S=tgNext(S,tgThink(S,side[S.turn].lv||tgLevel(side[S.turn].type),R,k,seen));o=tgRep(seen,S);if(o)break}
   return{S,o}}
 const tgWinner=o=>o==='T'?2:1;
 const EXPORT={TG_GOATS,TG_WIN,TG_LIMIT,TG_JUDGE,tgJudge,TG_ADJ,TG_JMP,TG_LV,tgNew,tgMoves,tgNext,tgOver,tgKey,tgRep,tgEval,tgLevel,tgThink,tgGame,tgWinner};
@@ -165,7 +165,8 @@ LS.register({
 .tiger-vs .tiger-pc{width:72px;height:72px;animation:fin .5s backwards}.tiger-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.tiger-wrap{gap:6px}.tiger-side .tiger-pc{width:20px;height:20px}}`,
   async play(ctx){
-    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
+    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
     // 역할: 심판 값(자리 0의 역할, 온라인이면 방장 기기가 정함) → 내 역할. 수는 [f,t,x]로 주고받고 지금 둘 수 있는 수인지 검사
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?2:1,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,role=r=>r===2?'호랑이':'염소',who=r=>r===mine?me:op;
     const same=(m,v)=>m.f===v[0]&&m.t===v[1]&&m.x===v[2];
@@ -220,7 +221,7 @@ LS.register({
       if(m.x>=0){
         if(!o)ctx.flash('염소 잡힘!',mine===2?'good':'bad',`${S.cap}/${TG_WIN}마리`); // 끝나는 수면 아래 승패 알림 하나만
         await say(null,`호랑이가 염소를 잡았습니다. ${S.cap}마리째입니다.`);
-        if(!o&&ctx.R()<.6)await say(op.id,line(mine===2?2:1));
+        if(!o&&op.type!=='human'&&TK(1,S.ply)()<.6)await say(op.id,line(mine===2?2:1));
       }
       if(before.hand===1&&!S.hand&&!o){await say(null,'염소를 모두 놓았습니다. 이제 염소도 움직입니다.');await say(null,`${TG_LIMIT}수가 지나면, 잡힌 염소가 있을 때 호랑이가 이깁니다.`)}
       if(!o&&S.ply===TG_LIMIT-10)await say(null,`10수 남았습니다. 이대로 끝나면 ${S.cap>=TG_JUDGE?'호랑이':'염소'}의 승리입니다.`);
