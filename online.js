@@ -1264,7 +1264,8 @@ async function s7Run(c){
       if(u&&svCanIdol(st,t,nom)){iu=t;svUseIdol(st,t);s7Put(c,'nom',{n:seat(nom),t:seat(t),iu:seat(t)},[[seat(t),'숨은 방패를 꺼내겠습니다.'],[-1,`${nm(t)}이 숨은 방패로 지목을 피합니다. ${nm(nom)}이 다시 지목합니다.`]]);await s7Wait(c,2500);
         t=await choose(al().length>=5?svTargets(st,nom):svCands(st,nom));s7Put(c,'nom',{n:seat(nom),t:seat(t)},[[seat(nom),`${nm(t)}, 나와 주세요.`]]);await s7Wait(c,2500)}}
     const br=paired(nom,t)?{br:1}:{};// 약속한 사이를 지목(배신) — 두 사람 기기에 「배신!」 도장·띠(쉽게 12-19)
-    if(br.br){const bt=svBot(t)&&pacts().some(r=>r.f===nom&&r.to===t);s7Put(c,'nom',{n:seat(nom),t:seat(t),...br},[[bt?seat(t):-1,bt?'약속했잖아요!':`${nm(nom)}이 약속을 깨고 ${nm(t)}을 지목했습니다.`]]);await s7Wait(c,1500)}
+    // 배신 뒤 2.5초 기다림: 다음 단계(게임 고르기·걸기)가 바로 지나가면 도장이 1초도 안 보였음(12-21 시험 516ms)
+    if(br.br){const bt=svBot(t)&&pacts().some(r=>r.f===nom&&r.to===t);s7Put(c,'nom',{n:seat(nom),t:seat(t),...br},[[bt?seat(t):-1,bt?'약속했잖아요!':`${nm(nom)}이 약속을 깨고 ${nm(t)}을 지목했습니다.`]]);await s7Wait(c,2500)}
     picked(nom,[t]);svAskDone(st,nom,nk,[t]);
     const dl=[];for(const x of svDealDone(st,nom,t)){// 뒷거래 정산(2차, 지목이 끝난 뒤 꼭 한 번): 약속대로 됐을 때만 칩이 건너감
       if(x.kept&&x.n)dl.push(hum.has(x.f)?[-1,`약속대로 ${nm(x.f)}이 ${nm(nom)}에게 칩 ${x.n}개를 건넸습니다.`]:[seat(x.f),`약속대로 칩 ${x.n}개 드릴게요.`]);
