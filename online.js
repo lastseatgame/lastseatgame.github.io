@@ -316,6 +316,8 @@ if(!FAKE&&!FB&&!/github\.io$/.test(location.hostname))return;
 const F=FAKE?{room:null,p:{},k:{}}:null;// 가짜 저장소(화면 시험)
 let db=null,U='',C=null,busy=false;// C = 지금 들어간 방
 const now=()=>Date.now()+(C&&C.skew||0);
+// 이 창이 다른 창·기기에 밀려났나(account.js lsOff)
+const off=()=>typeof lsOff!=='undefined'&&lsOff;
 // 다시 들어오기 열쇠(방 코드별): 단독 게임 판에서 내가 낸 값 ls_pxm_{코드}_{시드} · 일곱 밤 내 열쇠 ls_s7k_{코드}
 //  12-18 점검: 탭(sessionStorage)에만 두어 카톡으로 다시 열면(새 탭) 판이 어긋나 튕기거나 숨은 방패를 못 풀었음 → 이 기기 저장소. 다른 방 것은 들어갈 때, 전부는 방을 나갈 때 지움
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
@@ -484,6 +486,7 @@ function myK(k){
 }
 // ts0: 방이 생긴 시각(ms) — 같은 코드 옛 방의 강퇴 기록은 무시하려고
 function enter(code,host,ts0){
+  if(off())throw new Error('off');// 들어가는 사이 다른 창·기기에 밀려남 → 안 들어감(같은 계정이 두 자리에 앉지 않게)
   C={code,host,ts0,hostId:host?U:'',PD:{},KD:{},gn:{},room:null,V:null,key:null,rk:0,skew:null,hb:0,lastW:Date.now(),my:{nm:myName(),r:0,a:-1,d:false},said:new Set()};
   try{history.replaceState(null,'',location.pathname+'?'+(FAKE?'olfake&':FB?'fb&':'')+'room='+code);sessionStorage.setItem('ls_olr',code)}catch(e){}
   if(FAKE){const c=C;setTimeout(()=>C===c&&roomData({...F.room},true),20)}
@@ -562,7 +565,7 @@ async function list(quiet){
 //  (12-18 점검: 아무 데나 눌러도 10번 제한이 0으로 돌아가고, 칸이 안 보여도 1분마다 읽었음 — 서버 읽기 줄이기)
 let OLV=false,olAt=0,olAR=0;
 const olFail=e=>{warn(e);msg('');$('#olList').innerHTML='<p class="olnone">목록을 불러오지 못했어요. 새로고침을 눌러 주세요.</p>'};
-function olAuto(){if(busy||C||$('#lobby').hidden||document.hidden||!OLV||olAR>=10||Date.now()-olAt<OL_AR-1000)return;olAR++;list(true).catch(olFail)}
+function olAuto(){if(busy||C||off()||$('#lobby').hidden||document.hidden||!OLV||olAR>=10||Date.now()-olAt<OL_AR-1000)return;olAR++;list(true).catch(olFail)}
 for(const t of['pointerdown','keydown'])addEventListener(t,e=>{if(e.target&&e.target.closest&&e.target.closest('#lobby .olb'))olAR=0},true);
 if(window.IntersectionObserver)new IntersectionObserver(es=>{OLV=es.some(x=>x.isIntersecting);olAuto()}).observe($('#lobby .olb'));else OLV=true;
 setInterval(olAuto,15000);document.addEventListener('visibilitychange',olAuto);
@@ -576,8 +579,8 @@ function drawList(){
     :'<p class="olnone">지금 열린 방이 없어요. 방을 만들어 친구를 불러 보세요.</p>';
 }
 async function run(f){
-  if(busy||C)return;busy=true;
-  try{await f()}catch(e){warn(e);msg(/network|unavailable/.test(e&&e.code||'')?'인터넷 연결을 확인해 주세요':'지금은 들어갈 수 없어요. 조금 뒤 다시 해 주세요')}
+  if(busy||C||off())return;busy=true;
+  try{await f()}catch(e){if(!off())warn(e),msg(/network|unavailable/.test(e&&e.code||'')?'인터넷 연결을 확인해 주세요':'지금은 들어갈 수 없어요. 조금 뒤 다시 해 주세요')}
   busy=false;
 }
 // 나가기: 방장은 방과 참가자 문서를 지우고(끝난 방 정리), 다른 사람은 내 문서만(방장 기기가 내 자리를 봇으로)
@@ -619,15 +622,20 @@ document.addEventListener('visibilitychange',()=>{if(C&&!document.hidden){C.vis=
 let NETH=0,NETR=0;
 function olReconnect(){if(FAKE||!db||Date.now()-NETR<30000)return;NETR=Date.now();db.disableNetwork().then(()=>db.enableNetwork()).catch(warn)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)NETH=Date.now();else if(C&&NETH&&Date.now()-NETH>3000)olReconnect()});
-function leave(t){netBar(false);band('olHw','');band('olWt','');wake(false);
+// soft: 같은 브라우저 새 창에 밀려남(account.js lsStop → olOff) — 페이지를 닫을 때(pagehide)처럼 나간다: 판 중 방장은 방을 남기고, 다시 들어오기 열쇠도 남김(새 창이 이어 받게)
+function leave(t,soft){netBar(false);band('olHw','');band('olWt','');wake(false);
   try{sessionStorage.removeItem('ls_olr')}catch(e){}
-  if(!C)return;const c=C;if(c.host&&c.px)lsSet(pxHk(c.px),null);if(lsGet('ls_olh')===c.code)lsSet('ls_olh',null);lsSet('ls_s7v_'+c.code,null);C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());bye(c);if(c.px)stopGame();olKeys(null);olChBtn();
+  if(!C)return;const c=C,keep=soft&&pxKeep();if(keep){pxHs(c.px);lsSet('ls_olh',c.code)}
+  if(!soft){if(c.host&&c.px)lsSet(pxHk(c.px),null);if(lsGet('ls_olh')===c.code)lsSet('ls_olh',null);lsSet('ls_s7v_'+c.code,null)}
+  C=null;clearInterval(c.iv);(c.un||[]).forEach(f=>f());if(!keep)bye(c);if(c.px)stopGame();if(!soft)olKeys(null);olChBtn();
   if(IX)closeIntro(false);
   clearTimers();phase='idle';const a=$('#again');a.textContent='다시 하기';a.disabled=false;olHome();
   try{history.replaceState(null,'',location.pathname+(FAKE?'?olfake':FB?'?fb':''))}catch(e){}
   closeDlg();lobby();msg('');
   if(t)openDlg(`<h3>${esc(t)}</h3><p class="mu">로비로 돌아왔어요.</p><button class="btn" data-close>확인</button>`);
 }
+// 다른 창·기기가 지금 창이 됨(account.js lsStop): 방에 있었으면 나오고 true. 다른 기기면(soft 아님) 「방 나가기·방 닫기」와 같게
+window.olOff=soft=>{if(!C)return false;leave(null,soft);return true};
 // 판 중(단독 게임) 방장은 방을 안 지우고 판 상태를 이 기기에 둔다(새로 고침 뒤 이어 하기, 12-20). 끝내 안 돌아오면 다음에 사이트를 열 때 olGc가 지움
 const pxKeep=()=>C.host&&C.px&&!C.px.fin&&!C.sv7&&!pxRc(C.px.pg)&&C.room&&C.room.st==='play';
 addEventListener('pagehide',()=>{if(!C)return;if(!pxKeep())return bye(C);pxHs(C.px);lsSet('ls_olh',C.code)});

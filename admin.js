@@ -234,7 +234,7 @@ async function onClick(e){
     if(a==='ban'){await db().doc('bans/'+S.sel).set({t:SV(),why:admWhy(($m('.adm-why')||{}).value)});S.bans[S.sel]={why:admWhy(($m('.adm-why')||{}).value),t:Date.now()};say('이용을 정지했어요')}
     else if(a==='unban'){await db().doc('bans/'+S.sel).delete();delete S.bans[S.sel];say('정지를 풀었어요')}
     else if(a==='rkwipe'){await db().doc('ranks/'+S.sel).delete();say('순위 기록을 지웠어요')}
-    else if(a==='wipe'){await db().doc('ranks/'+S.sel).delete().catch(()=>{});await db().doc('saves/'+S.sel).delete();S.rows=S.rows.filter(x=>x.uid!==S.sel);S.sel=null;say('계정 기록을 지웠어요')}
+    else if(a==='wipe'){await db().doc('ranks/'+S.sel).delete().catch(()=>{});await db().doc('dev/'+S.sel).delete().catch(()=>{});await db().doc('saves/'+S.sel).delete();S.rows=S.rows.filter(x=>x.uid!==S.sel);S.sel=null;say('계정 기록을 지웠어요')}
     else if(a==='kill'){await closeRoom(t.dataset.c);await loadRooms();say('방을 닫았어요')}
     else if(a==='sweep'){const now=Date.now(),old=S.rooms.filter(r=>admStale(r.hb,now));for(const r of old)await closeRoom(r.code);await loadRooms();say(`오래된 방 ${old.length}개를 정리했어요`)}
   }catch(x){say(errMsg(x))}

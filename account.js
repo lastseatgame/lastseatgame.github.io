@@ -39,6 +39,37 @@ function accMerge(L,R,gameIds){
 function accName(){let n=null;try{n=localStorage.getItem('lastseat_nick')}catch(e){}CAST[0].name=NICK_RE.test(n||'')?n:'나'}
 accName();if(CAST[0].name!=='나'&&!$('#lobby').hidden)lobby();
 
+// ── 마지막에 연 창만 남기기(12-21 대표 「추천대로 진행해줘」) ──
+// 창(페이지)마다 새 번호 WID. 같은 브라우저의 새 창은 BroadcastChannel로 알리고(손님 포함, 서버 안 씀), 로그인한 계정의 다른 기기는 dev/{uid}로(아래 claim)
+// 밀려난 창은 하던 판·온라인 방을 멈추고 그 뒤로 저장·계정 올리기를 안 한다 → 안내 + 「여기서 계속하기」(누르면 이 창이 다시 지금 창, 반대쪽이 멈춤). 새 창을 막지는 않는다
+const WID=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');
+let lsOff=false;const lsHook={push:null,back:null};// 계정 쪽(아래 IIFE)이 채움: 마지막 저장 올리기·다시 지금 기기 되기
+let lsBC=null;try{lsBC=new BroadcastChannel('lastseat-win')}catch(e){}// 없는 옛 브라우저는 창끼리 알림 없음(서바이벌은 gone()이 막음)
+// dev: 다른 기기(계정)에서 밀려남 / 아니면 같은 브라우저의 다른 창
+function lsStop(dev){
+  if(lsOff)return;
+  if(dev&&lsHook.push)lsHook.push();// 아직 안 올린 마지막 저장을 한 번(같은 브라우저 창끼리는 저장소가 같아 새 창이 올림)
+  lsOff=true;
+  let room=false;try{room=!!(window.olOff&&olOff(!dev))}catch(e){}
+  try{stopGame()}catch(e){}
+  try{lobby()}catch(e){}// 로비 카드가 하던 서바이벌 흐름을 멈춤(SURV.card → run.dead)
+  let o=document.getElementById('lsOff');
+  if(!o){o=document.createElement('div');o.id='lsOff';o.setAttribute('role','alertdialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-labelledby','lsOffT');document.body.appendChild(o)}
+  o.innerHTML=`<div class="box"><h3 id="lsOffT">${dev?'다른 기기에서 이 계정으로 접속했어요':'다른 창에서 게임을 열었어요'}</h3><p class="mu">게임은 마지막에 연 화면 하나에서만 이어져요.${room?' 친구와 하던 방에서는 나왔어요.':''} 여기서 하려면 아래 단추를 눌러 주세요. ${dev?'그 기기는':'다른 창은'} 멈춰요.</p><button class="btn" type="button" id="lsBack">여기서 계속하기</button></div>`;
+  for(const e of document.body.children)e.inert=e!==o;// 뒤 화면은 누르거나 키보드로 갈 수 없게
+  document.getElementById('lsBack').focus({preventScroll:true});
+}
+async function lsBack(){
+  if(!lsOff)return;lsOff=false;
+  const o=document.getElementById('lsOff');if(o)o.remove();for(const e of document.body.children)e.inert=false;
+  if(lsBC)lsBC.postMessage(WID);
+  accName();lobby();
+  if(lsHook.back)await lsHook.back();// 계정: 이 창을 다시 지금 기기로 + 계정 기록을 다시 읽어 합친 뒤 로비를 다시 그림
+}
+document.head.insertAdjacentHTML('beforeend','<style>#lsOff{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.88)}</style>');
+document.addEventListener('click',e=>{if(e.target.closest('#lsBack'))lsBack()});
+if(lsBC){lsBC.onmessage=e=>{if(typeof e.data==='string'&&e.data!==WID)lsStop(false)};lsBC.postMessage(WID)}
+
 (()=>{
 if(typeof FB_JS==='undefined'||!FB_JS.length)return; // 실제 사이트·?fb만(index.html 머리의 FB_JS)
 // apiKey는 비밀번호가 아니라 이 프로젝트 이름표(누구나 볼 수 있음). 읽고 쓰는 권한은 Firestore 보안 규칙(firestore.rules)이 막는다
@@ -47,7 +78,7 @@ const FB={apiKey:'AIzaSyDmCfjMQlzAbezrb6C77NvJK617oOwbCb4',authDomain:'last-seat
 const ID_RE=/^[a-z0-9]{4,12}$/,idMail=id=>id+'@last-seat-dd243.firebaseapp.com';
 // 관리자 계정(bless2002)의 회원 번호: 관리 단추를 보일지만 정한다. 진짜 권한은 firestore.rules의 isAdmin()
 const ADMIN='bg8cEZWGK4QqH8Ig6ckZ5x6ua9o1';
-let fa=null,db=null,uid='',me='',sent='',mode='in',banned=false,first=true,nw=false,gateOk;
+let fa=null,db=null,uid='',me='',sent='',mode='in',banned=false,first=true,nw=false,gateOk,dvU=null;
 // 초대 링크(?room=)로 온 사람은 가입 창을 닫거나 계정 기록을 다 읽은 뒤에 방에 들어간다(online.js가 기다림 — 닉네임이 보이게)
 window.lsGate=new Promise(r=>gateOk=r);
 const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
@@ -73,13 +104,16 @@ function ui(msg){$('#acTx').textContent=msg||(uid?`${CAST[0].name!=='나'?CAST[0
 // 올리기 전에 서버 기록을 읽어 합친다(12-18 점검: 두 기기로 로그인하면 늦게 쓴 기기가 d를 통째로 덮어 기록이 줄었음). 못 읽으면 이번엔 안 씀(이 기기 기록은 남음)
 // 진행 중 저장(lastseat_surv)은 이 기기에 판이 있을 때만 합친다(같은 판이면 끝에 가까운 쪽, 끝난 판은 버림 — 다른 기기에서 진 판을 여기서 다시 못 하게), 닉네임은 이 기기 것이 새것(바꾼 이름이 되돌아가지 않게). 겹쳐 불려도 차례로
 let pq=Promise.resolve();
-function push(){return pq=pq.then(push1,push1)}
-async function push1(){
+// fin: 다른 기기에 밀려나며 하는 마지막 올리기(lsStop) — 밀려난 뒤(lsOff)엔 이것 말고는 안 올린다
+function push(fin){return pq=pq.then(()=>push1(fin),()=>push1(fin))}
+// 서버 저장 문서 → 기록 묶음(바깥에서 온 값이라 모양 검사)
+const sv2r=s=>{try{const o=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};if(o&&typeof o==='object'&&!Array.isArray(o))return o}catch(e){}return{}};
+async function push1(fin){
   const d0=JSON.stringify(local());
-  if(!uid||d0===sent||d0.length>20000)return;// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
+  if(!uid||lsOff&&!fin||d0===sent||d0.length>20000)return;// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
   const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
   if(uid!==u)return;
-  let r={};try{const o=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};if(o&&typeof o==='object'&&!Array.isArray(o))r=o}catch(e){}
+  const r=sv2r(s);
   const L=local(),m=accMerge(L,r,PLAN.map(x=>x.id));if(!L.lastseat_surv)m.lastseat_surv=null;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick; // 이 기기에 판이 없으면 서버 것을 안 가져옴(끝낸 판이 되살아나지 않게) — 가져오기는 로그인 때만
   for(const k of ACC_KEYS)put(k,m[k]);
   const d=JSON.stringify(local());nw=!s.exists;
@@ -91,20 +125,42 @@ async function push1(){
 }
 // 로그인되면 계정 기록을 먼저 읽어 합친 뒤에만 올린다. 못 읽으면 덮어쓰지 않게 연결하지 않는다
 async function useAcc(u){
+  if(lsOff)return;// 밀려난 창: 같은 브라우저 다른 창의 로그인·로그아웃은 「여기서 계속하기」 때 다시 읽는다(lsHook.back)
+  if(dvU){dvU();dvU=null}
   uid='';sent='';const f=first;first=false;
   if(!u||u.isAnonymous){me='';const m=banned?'이용이 정지된 계정이에요 · 손님으로는 할 수 있어요':'';banned=false;ui(m);if(f)m?gateOk():ask();return}
   me=(u.email||'').split('@')[0];ui('계정 기록을 불러오는 중…');
   // 관리자가 정지한 계정은 기록을 합치거나 올리지 않고 로그아웃한다(못 읽으면 정지 아님으로 본다 — 온라인 방은 규칙이 따로 막음)
   // 정지 여부와 저장 기록을 같이 읽는다(차례로 읽으면 서버 왕복이 한 번 더). 정지면 읽은 기록은 버린다
   const [bn,s]=await Promise.all([db.doc('bans/'+u.uid).get().catch(()=>null),db.doc('saves/'+u.uid).get().catch(e=>({err:e}))]);
+  if(lsOff)return;// 읽는 사이 밀려남 → 이 창은 지금 기기가 되지 않는다(여기서 계속하기 때 다시)
   if(bn&&bn.exists){banned=true;me='';gateOk();try{await fa.signOut()}catch(x){}return}
   try{
     if(s.err)throw s.err;nw=!s.exists;const r=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};
     const m=accMerge(local(),r&&typeof r==='object'?r:{},PLAN.map(x=>x.id));for(const k of ACC_KEYS)put(k,m[k]);accName();
   }catch(e){gateOk();return ui('계정에 연결하지 못했어요 · 이 기기에만 저장돼요 · 다시 열면 연결돼요')}
-  uid=u.uid;ui();push();gateOk();
+  uid=u.uid;ui();push();gateOk();claim(uid);
   if(!$('#lobby').hidden)lobby();
 }
+// 이 창을 이 계정의 「지금 기기」로: dev/{uid} {s:창 번호, t}를 쓰고 그 작은 문서만 지켜본다(saves를 지켜보면 15초 저장마다 읽기가 생김 — 무료 한도).
+// 다른 번호가 오면 밀려남. 규칙 게시 전(쓰기 거절)이면 지켜보지 않고 조용히 꺼짐(지금처럼 동작)
+// 5초 뒤 계정 기록을 한 번 더 읽어 합친다: 밀려난 기기가 멈추며 올린 마지막 저장(1:1 도중 저장이 안 오면 기기 바꿔 1:1 피하기가 됨)
+function claim(u){
+  db.doc('dev/'+u).set({s:WID,t:firebase.firestore.FieldValue.serverTimestamp()}).then(()=>{
+    if(uid!==u||lsOff||dvU)return;
+    dvU=db.doc('dev/'+u).onSnapshot(s=>{const d=s.exists?s.data():null;if(d&&d.s!==WID&&uid===u)lsStop(true)},()=>{dvU=null});
+    setTimeout(()=>pull(u),5000);
+  },()=>{});
+}
+// 로그인 때와 같은 합치기. 바뀐 게 있고 로비면 다시 그림(서바이벌 카드 「이어 하기」가 앞선 판으로)
+async function pull(u){
+  if(uid!==u||lsOff)return;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
+  if(uid!==u||lsOff)return;
+  const L=JSON.stringify(local()),m=accMerge(local(),sv2r(s),PLAN.map(x=>x.id));for(const k of ACC_KEYS)put(k,m[k]);
+  if(JSON.stringify(local())!==L){accName();if(!$('#lobby').hidden)lobby()}
+}
+lsHook.push=()=>push(1);
+lsHook.back=()=>fa&&useAcc(fa.currentUser);
 // 처음 열었을 때 로그인 안 했으면 탭마다 한 번 가입 창을 먼저 띄운다(12-07 대표: 가입하는 줄 몰라 손님으로만 함).
 // 오프닝 연출이 끝난 뒤, 로비에서 다른 창이 없을 때만. 창이 닫히면 초대 링크 입장을 풀어 준다(로그인했으면 계정 기록을 다 읽은 뒤 useAcc가 푼다)
 // 12-18: 게임 설명 창(?play= 바로 하기)이 떠 있으면 닫힐 때까지 기다린다. 판·다른 창 때문에 못 띄우면 초대 입장은 먼저 풀고, 로비가 비면 그때 띄운다.
@@ -138,7 +194,7 @@ ${up?'<small>비밀번호는 잊으면 찾을 수 없어요. 구글 Firebase가 
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('#acBtn,#acAdm,[data-ac]');if(!t)return;const a=t.dataset.ac;
-  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261221a';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
+  if(t.id==='acAdm'){if(uid!==ADMIN)return;if(!window.lsAdmin){t.disabled=true;try{await new Promise((ok,no)=>{const x=document.createElement('script');x.src='admin.js?v=20261221c';x.onload=ok;x.onerror=no;document.head.appendChild(x)})}catch(x){}t.disabled=false}if(window.lsAdmin)window.lsAdmin();return}
   if(t.id==='acBtn'){if(fa)open(uid?'me':'in');return}
   if(a==='in'||a==='up'||a==='del')return open(a);
   t.disabled=true;
@@ -153,8 +209,8 @@ document.addEventListener('click',async e=>{
     if(!Number.isFinite(at))at=Date.parse(u.metadata&&u.metadata.lastSignInTime);
     if(!(Date.now()-at<240000))return openDlg('<h3>다시 로그인한 뒤 지워 주세요</h3><p class="mu">보안을 위해 로그아웃한 뒤 다시 로그인하고, 4분 안에 지워 주세요. 아직 아무것도 지우지 않았어요.</p><button class="btn" data-close>확인</button>');
     const keep=uid;uid='';
-    try{await db.doc('ranks/'+u.uid).delete().catch(()=>{});if(window.RANK)RANK.drop();await db.doc('saves/'+u.uid).delete();await u.delete();closeDlg()}
-    catch(x){uid=keep;sent='';openDlg(`<h3>지금은 못 지웠어요</h3><p class="mu">${/recent-login/.test(x&&x.code)?'보안을 위해 로그아웃한 뒤 다시 로그인하고 지워 주세요.':'인터넷 연결을 확인하고 다시 해 주세요.'}</p><button class="btn" data-close>확인</button>`)}
+    try{if(dvU){dvU();dvU=null}await db.doc('ranks/'+u.uid).delete().catch(()=>{});await db.doc('dev/'+u.uid).delete().catch(()=>{});if(window.RANK)RANK.drop();await db.doc('saves/'+u.uid).delete();await u.delete();closeDlg()}
+    catch(x){uid=keep;sent='';claim(keep);openDlg(`<h3>지금은 못 지웠어요</h3><p class="mu">${/recent-login/.test(x&&x.code)?'보안을 위해 로그아웃한 뒤 다시 로그인하고 지워 주세요.':'인터넷 연결을 확인하고 다시 해 주세요.'}</p><button class="btn" data-close>확인</button>`)}
   }
 });
 // 봇·딜러와 헷갈리는 이름은 막는다
