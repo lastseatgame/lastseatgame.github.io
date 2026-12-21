@@ -22,8 +22,9 @@ function accMerge(L,R,gameIds){
     return IDR.test(o.id)&&f.includes(o.id)&&o.rec!==true?null:{s:x,o}}; // 끝난 판이면 없는 것으로(읽을 수 없는 글은 예전처럼 그대로 — 서바이벌이 읽을 때 검사)
   // 재도전(retry)은 한 판에 한 번 false→true라 맨 앞(게임 부서 12-20: 없으면 벼랑 끝 탈락 저장이 재도전 성공 저장을 덮음). 1:1 도중(duel)·결승 판 도중(fin.on) 저장은 나가면 진 것으로 치는 판이라(survival.js forfeit) 같은 날 안에서 한 칸 더로 본다
   // (12-21: duel을 탈락 칸에 두었더니 1:1을 이기고 다음 날로 간 판이 15초 동기화 때 서버의 옛 「1:1 도중」 저장에 덮여 튕기고, 이어 하면 이긴 1:1이 패배가 됐음 → 날짜 뒤로)
+  // (12-21 밤: 재도전 성공 뒤 다음 날 아침 돌아오면 outs에서 'me'가 빠져 수가 줄어 서버 옛 저장이 이겼음 → 떠난 사람 수는 나를 빼고 셈. 이 key는 한 판 안에서 줄면 안 됨)
   const key=o=>{const m=Array.isArray(o.ps)&&o.ps[0]||{},fi=o.fin&&typeof o.fin==='object'?o.fin:{};
-    return[o.retry===true?1:0,m.alive===false&&o.back!==true?1:0,n(o.day),o.phase==='final'?1:0,o.duel?1:0,Array.isArray(o.outs)?o.outs.length:0,n(fi.k)+(fi.on===true?1:0)]};
+    return[o.retry===true?1:0,m.alive===false&&o.back!==true?1:0,n(o.day),o.phase==='final'?1:0,o.duel?1:0,Array.isArray(o.outs)?o.outs.filter(x=>x!=='me').length:0,n(fi.k)+(fi.on===true?1:0)]};
   const ahead=(x,y)=>{const a=key(x),b=key(y);for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]>b[i];return false};
   const lr=run(L.lastseat_surv),rr=run(R.lastseat_surv);
   const sv=lr&&rr&&IDR.test(lr.o.id)&&lr.o.id===rr.o.id&&ahead(rr.o,lr.o)?rr.s:(lr||rr||{s:null}).s;
@@ -103,7 +104,9 @@ function ui(msg){$('#acTx').textContent=msg||(uid?`${CAST[0].name!=='나'?CAST[0
 // 바뀐 기록만 계정에 쓴다(15초마다·화면을 떠날 때). 같은 글이면 안 쓴다 → 무료 한도 아낌
 // 올리기 전에 서버 기록을 읽어 합친다(12-18 점검: 두 기기로 로그인하면 늦게 쓴 기기가 d를 통째로 덮어 기록이 줄었음). 못 읽으면 이번엔 안 씀(이 기기 기록은 남음)
 // 진행 중 저장(lastseat_surv)은 이 기기에 판이 있을 때만 합친다(같은 판이면 끝에 가까운 쪽, 끝난 판은 버림 — 다른 기기에서 진 판을 여기서 다시 못 하게), 닉네임은 이 기기 것이 새것(바꾼 이름이 되돌아가지 않게). 겹쳐 불려도 차례로
-let pq=Promise.resolve();
+let pq=Promise.resolve(),upS=null;
+// 합치기: 서버의 하던 판이 이 화면이 마지막으로 올린 그대로면 다른 기기가 안 건드린 것 → 이 기기 것이 늘 새것(합치기 순서가 어긋나도 한 기기 플레이는 안 튕김, 12-21)
+const mg=(L,r)=>{const m=accMerge(L,r,PLAN.map(x=>x.id));if(L.lastseat_surv&&upS!==null&&r.lastseat_surv===upS)m.lastseat_surv=L.lastseat_surv;return m};
 // fin: 다른 기기에 밀려나며 하는 마지막 올리기(lsStop) — 밀려난 뒤(lsOff)엔 이것 말고는 안 올린다
 function push(fin){return pq=pq.then(()=>push1(fin),()=>push1(fin))}
 // 서버 저장 문서 → 기록 묶음(바깥에서 온 값이라 모양 검사)
@@ -114,20 +117,20 @@ async function push1(fin){
   const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
   if(uid!==u)return;
   const r=sv2r(s);
-  const L=local(),m=accMerge(L,r,PLAN.map(x=>x.id));if(!L.lastseat_surv)m.lastseat_surv=null;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick; // 이 기기에 판이 없으면 서버 것을 안 가져옴(끝낸 판이 되살아나지 않게) — 가져오기는 로그인 때만
+  const L=local(),m=mg(L,r);if(!L.lastseat_surv)m.lastseat_surv=null;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick; // 이 기기에 판이 없으면 서버 것을 안 가져옴(끝낸 판이 되살아나지 않게) — 가져오기는 로그인 때만
   for(const k of ACC_KEYS)put(k,m[k]);
   const d=JSON.stringify(local());nw=!s.exists;
   if(d.length>20000)return;
   // id: 관리자 회원 목록에 보일 로그인 아이디(규칙이 진짜 로그인 아이디와 같은지 검사). t는 게임을 열 때마다 첫 저장이 늘 쓰여 관리자 '최근 접속'이 된다
   // c 가입 시각: 계정 문서를 처음 만들 때만(규칙도 그때만 받음). merge라 앞서 쓴 c가 지워지지 않는다
   const V=firebase.firestore.FieldValue.serverTimestamp,w={d,...(ID_RE.test(me)?{id:me}:{}),t:V(),...(nw?{c:V()}:{})};
-  sent=d;return db.doc('saves/'+u).set(w,{merge:true}).then(()=>{nw=false},()=>{sent=''});
+  sent=d;const s1=get('lastseat_surv');return db.doc('saves/'+u).set(w,{merge:true}).then(()=>{nw=false;upS=s1},()=>{sent=''});
 }
 // 로그인되면 계정 기록을 먼저 읽어 합친 뒤에만 올린다. 못 읽으면 덮어쓰지 않게 연결하지 않는다
 async function useAcc(u){
   if(lsOff)return;// 밀려난 창: 같은 브라우저 다른 창의 로그인·로그아웃은 「여기서 계속하기」 때 다시 읽는다(lsHook.back)
   if(dvU){dvU();dvU=null}
-  uid='';sent='';const f=first;first=false;
+  uid='';sent='';upS=null;const f=first;first=false;
   if(!u||u.isAnonymous){me='';const m=banned?'이용이 정지된 계정이에요 · 손님으로는 할 수 있어요':'';banned=false;ui(m);if(f)m?gateOk():ask();return}
   me=(u.email||'').split('@')[0];ui('계정 기록을 불러오는 중…');
   // 관리자가 정지한 계정은 기록을 합치거나 올리지 않고 로그아웃한다(못 읽으면 정지 아님으로 본다 — 온라인 방은 규칙이 따로 막음)
@@ -156,7 +159,7 @@ function claim(u){
 async function pull(u){
   if(uid!==u||lsOff)return;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
   if(uid!==u||lsOff)return;
-  const L=JSON.stringify(local()),m=accMerge(local(),sv2r(s),PLAN.map(x=>x.id));for(const k of ACC_KEYS)put(k,m[k]);
+  const L=JSON.stringify(local()),m=mg(local(),sv2r(s));for(const k of ACC_KEYS)put(k,m[k]);
   if(JSON.stringify(local())!==L){accName();if(!$('#lobby').hidden)lobby()}
 }
 lsHook.push=()=>push(1);
