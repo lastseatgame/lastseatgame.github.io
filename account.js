@@ -15,14 +15,15 @@ function accMerge(L,R,gameIds){
   const A=obj(L.lastseat_games),B=obj(R.lastseat_games),g={};
   for(const id of new Set([...Object.keys(A),...Object.keys(B)]))if(gameIds.includes(id))g[id]=mx(A[id],B[id],['p','w','b'],'b');
   // 하던 서바이벌(12-20 대표 「추천대로 고쳐줘」 — 기기 두 대로 진 판 되돌리기 막기): 판마다 id가 있고, 끝난 판 id는 서바이벌 기록 f(최근 20개)에 남는다.
-  //  끝난 판은 어느 쪽 것이든 버린다. 같은 판이 양쪽에 있으면 끝에 더 가까운 쪽(재도전 씀 > 내가 탈락 > 날짜 > 결승 > 떠난 사람 > 결승 판 수, 같으면 이 기기 것)
+  //  끝난 판은 버린다(단 기록을 끝낸 그 판(rec)은 남김 — 탈락 뒤 관전·결승 결과 화면 도중에 지워지면 「다른 창에서 더 진행」으로 튕겼음, 12-21). 같은 판이 양쪽에 있으면 끝에 더 가까운 쪽(재도전 씀 > 내가 탈락 > 날짜 > 결승 > 1:1 도중 > 떠난 사람 > 결승 판 수, 같으면 이 기기 것)
   const SR=obj(L.lastseat_surv_rec),SR2=obj(R.lastseat_surv_rec),IDR=/^[a-z0-9]{6,16}$/,fl=o=>Array.isArray(o.f)?o.f.filter(x=>IDR.test(x)):[];
   const f=[...new Set([...fl(SR2),...fl(SR)])].slice(-20);
   const run=x=>{if(typeof x!=='string'||x==='null'||x.length>=15000)return null;let o={};try{const y=JSON.parse(x);if(y&&typeof y==='object'&&!Array.isArray(y))o=y}catch(e){}
-    return IDR.test(o.id)&&f.includes(o.id)?null:{s:x,o}}; // 끝난 판이면 없는 것으로(읽을 수 없는 글은 예전처럼 그대로 — 서바이벌이 읽을 때 검사)
-  // 재도전(retry)은 한 판에 한 번 false→true라 맨 앞(게임 부서 12-20: 없으면 벼랑 끝 탈락 저장이 재도전 성공 저장을 덮음). 1:1 도중(duel)·결승 판 도중(fin.on) 저장은 나가면 진 것으로 치는 판이라(survival.js forfeit) 탈락·한 판 더로 본다
+    return IDR.test(o.id)&&f.includes(o.id)&&o.rec!==true?null:{s:x,o}}; // 끝난 판이면 없는 것으로(읽을 수 없는 글은 예전처럼 그대로 — 서바이벌이 읽을 때 검사)
+  // 재도전(retry)은 한 판에 한 번 false→true라 맨 앞(게임 부서 12-20: 없으면 벼랑 끝 탈락 저장이 재도전 성공 저장을 덮음). 1:1 도중(duel)·결승 판 도중(fin.on) 저장은 나가면 진 것으로 치는 판이라(survival.js forfeit) 같은 날 안에서 한 칸 더로 본다
+  // (12-21: duel을 탈락 칸에 두었더니 1:1을 이기고 다음 날로 간 판이 15초 동기화 때 서버의 옛 「1:1 도중」 저장에 덮여 튕기고, 이어 하면 이긴 1:1이 패배가 됐음 → 날짜 뒤로)
   const key=o=>{const m=Array.isArray(o.ps)&&o.ps[0]||{},fi=o.fin&&typeof o.fin==='object'?o.fin:{};
-    return[o.retry===true?1:0,m.alive===false&&o.back!==true||!!o.duel?1:0,n(o.day),o.phase==='final'?1:0,Array.isArray(o.outs)?o.outs.length:0,n(fi.k)+(fi.on===true?1:0)]};
+    return[o.retry===true?1:0,m.alive===false&&o.back!==true?1:0,n(o.day),o.phase==='final'?1:0,o.duel?1:0,Array.isArray(o.outs)?o.outs.length:0,n(fi.k)+(fi.on===true?1:0)]};
   const ahead=(x,y)=>{const a=key(x),b=key(y);for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]>b[i];return false};
   const lr=run(L.lastseat_surv),rr=run(R.lastseat_surv);
   const sv=lr&&rr&&IDR.test(lr.o.id)&&lr.o.id===rr.o.id&&ahead(rr.o,lr.o)?rr.s:(lr||rr||{s:null}).s;
