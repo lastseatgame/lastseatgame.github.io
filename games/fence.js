@@ -119,7 +119,6 @@ const FC_ODDS=.55; // 봇이 풀 확률
 const EXPORT={fcReview,FC_N,FC_T,FC_ODDS,FC_HARD,fcGraph,fcLoop,fcCheck,fcSolve,fcEasy,fcDeduce,fcRegionOk,fcGen,fcCount};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const PD=.5; // 판 바깥 여백(칸 단위). 45° 돌린 선 단추의 반대각(0.5칸)이 판 밖으로 안 나가게
 // 판 그림(게임·소개 함께 씀). st: 변마다 0 빈칸 / 1 선 / 2 ×
 function fcSvg(n,clue,st){

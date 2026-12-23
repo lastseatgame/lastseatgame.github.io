@@ -55,7 +55,6 @@ const skFresh=P=>P.giv.slice();
 // 판정: 줄마다·칸 줄마다 1~n 한 번씩, 보이는 바깥 숫자가 모두 맞음(만든 답과 같을 필요 없음)
 function skDup(n,g){const bad=new Set(); // 같은 줄에 같은 숫자가 겹친 칸
   for(let i=0;i<n*n;i++)if(g[i])for(let j=0;j<n*n;j++)if(j!==i&&g[j]===g[i]&&(Math.floor(i/n)===Math.floor(j/n)||i%n===j%n))bad.add(i);return bad}
-const skFull=(n,g,k)=>skLine(n,k).every(i=>g[i]);
 const skClueOk=(n,g,clue,k)=>skSee(skLine(n,k).map(i=>g[i]))===clue[k];
 function skCheck(n,clue,g){
   if(!Array.isArray(g)||g.length!==n*n||!g.every(v=>Number.isInteger(v)&&v>=1&&v<=n))return false;
@@ -69,7 +68,6 @@ function skReview(P,g,ok){const n=P.n,sh=P.clue.filter(Boolean).length;
 const skSim=R=>({solved:R()<SK_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={SK_N,SK_T,SK_BOT,SK_KEEP,skLine,skSee,skClues,skLatin,skCount,skLogic,skGen,skFresh,skDup,skCheck,skReview,skSim};
 // CORE END
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 바깥 숫자 + 칸. cell(i)=칸 하나의 HTML, done=줄이 다 찼을 때 바깥 숫자를 초록/빨강으로
 function skGrid(n,clue,g,cell,done){const q=k=>{const c=clue[k];if(!c)return'<span></span>';
     const f=done&&skLine(n,k).every(i=>g[i]),ok=f&&skSee(skLine(n,k).map(i=>g[i]))===c;return`<span class="skyline-q${f?ok?' skyline-ok':' skyline-bad':''}">${c}</span>`},a=[...Array(n).keys()];

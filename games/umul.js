@@ -125,7 +125,7 @@ LS.register({
 .umul-vs{display:flex;align-items:center;gap:16px}.umul-vs div{display:grid;grid-template-columns:auto auto;gap:6px;justify-items:center;font-size:13px;color:var(--mu);font-weight:700}
 .umul-vs span:last-child{grid-column:1/3}.umul-vs .umul-st{width:40px;height:40px;animation:fin .5s backwards}.umul-vs b{font-size:16px;color:var(--gold);white-space:nowrap}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
     // 나는 늘 왼쪽(1), 상대는 오른쪽(2). 온라인 값은 자리 0이 왼쪽인 판 기준: 자리 1 기기는 좌우를 뒤집어(0↔1, 3↔4) 주고받는다
     const fl=me!==PL[0],mir=i=>fl?[1,0,2,4,3][i]:i;
@@ -133,10 +133,10 @@ LS.register({
     const hit=v=>m=>m.f===mir(v[0])&&m.t===mir(v[1]);
     const ask=(pid,f)=>ctx.act(pid,'g'+M.games+'m'+S.ply,async()=>{const m=await f();return[mir(m.f),mir(m.t)]},
       {ok:v=>Array.isArray(v)&&v.length===2&&umMoves(S).some(hit(v))}).then(v=>umMoves(S).find(hit(v)));
-    let S=umNew(M.first1),last=null,mv=new Set(),can=-1,stuck=new Set(),o=null,myN=0,sayT=0,tip=0,repTip=0;
+    let S=umNew(M.first1),last=null,mv=new Set(),can=-1,stuck=new Set(),o=null,myN=0,tip=0,repTip=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     ctx.body.innerHTML=`<div class="umul-wrap"><div class="umul-info"></div><div class="umul-bd">${umBoard()}<div class="umul-pts"></div></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.umul-info'),pts=wrap.querySelector('.umul-pts');
     wrap.appendChild(ctx.talk);

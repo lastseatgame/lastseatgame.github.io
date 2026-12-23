@@ -8,7 +8,7 @@ function mqNew(R,players){
     chips:MQ_START,pouch:0,out:false,clear:false,pairs:0,robbed:0,got:0}));
   const sus={},know={},book={};
   for(const a of P){sus[a.id]={};know[a.id]={};book[a.id]={};for(const b of P){sus[a.id][b.id]=0;book[a.id][b.id]=0}}
-  return{R,n,round:0,P,sus,know,book,last:{},partner:{},cnt:{},hit:{},prev:{}};
+  return{R,n,round:0,P,sus,know,book,last:{},partner:{},hit:{},prev:{}};
 }
 const mqAct=S=>S.P.filter(p=>!p.out);
 const mqById=(S,id)=>S.P.find(p=>p.id===id);
@@ -26,8 +26,8 @@ const MQ_PA={loyal:5,safe:4,calc:4,greedy:3,coward:3,bluff:2,fox:2};
 // 봇이 찾아갈 사람(steal: 도둑이 이번에 훔치는지)
 function mqBotVisit(S,p,steal){
   const R=S.R,T=mqOthers(S,p),t=p.type;
-  if(p.role==='thief'&&steal){ // 누구를 털까: 욕심=부자, 계산·여우=손님이 몰리는 사람 틈에 숨기, 털었던 사람은 피한다
-    const w=T.map(q=>{let x=1+(t==='greedy'?q.chips*.3:0)+((t==='calc'||t==='fox')?(S.cnt[q.id]||0)*1.2:0);
+  if(p.role==='thief'&&steal){ // 누구를 털까: 욕심=부자, 계산·여우=짝 없는 사람(짝끼리 또 맞방문하면 남는 손님이 도둑뿐이라 들킴 — 남이 받은 손님 수는 화면에 없어 안 봄, 12-23), 털었던 사람은 피한다
+    const w=T.map(q=>{let x=1+(t==='greedy'?q.chips*.3:0)+((t==='calc'||t==='fox')&&!S.partner[q.id]?1.2:0);
       if(S.hit[q.id])x*=t==='bluff'?1:.35;if(t==='coward'&&S.sus[q.id][p.id]>0)x*=.2;return x});
     return T[pickW(w,R)].id;
   }
@@ -50,7 +50,6 @@ function mqPlay(S,visits,steal){
   for(const p of act){let t=visits[p.id];if(!act.some(q=>q.id===t&&q!==p))t=mqOthers(S,p)[0].id;visits[p.id]=t;vis[p.id]=[]}
   for(const p of act){vis[visits[p.id]].push(p.id);S.prev[p.id]=visits[p.id]}
   for(const p of act){res.cnt[p.id]=vis[p.id].length;for(const v of vis[p.id])S.book[p.id][v]++;S.last[p.id]=vis[p.id]}
-  S.cnt=res.cnt;
   for(const a of act)for(const b of act)if(a.id<b.id&&a!==th&&b!==th&&visits[a.id]===b.id&&visits[b.id]===a.id){
     a.chips++;b.chips++;a.pairs++;b.pairs++;S.partner[a.id]=b.id;S.partner[b.id]=a.id;res.pairs.push([a.id,b.id])}
   const paired=id=>res.pairs.some(x=>x.includes(id));
@@ -71,7 +70,7 @@ function mqPlay(S,visits,steal){
 function mqClaims(S){
   const R=S.R,out={},act=mqAct(S);
   for(const p of act){if(p.me)continue;const T=mqOthers(S,p).filter(q=>!mqSafe(S,p,q));if(!T.length){out[p.id]=null;continue}
-    if(p.role==='thief'){out[p.id]=(p.type==='coward'&&R()<.5)?null:mqTop(shuffle(T,R),q=>(q.robbed?0:.5)+S.cnt[q.id]*.2+R()).id;continue}
+    if(p.role==='thief'){out[p.id]=(p.type==='coward'&&R()<.5)?null:mqTop(shuffle(T,R),q=>(q.robbed?0:.5)+(S.partner[q.id]?0:.2)+R()).id;continue}
     const k=p.role==='det'&&mqThiefKnown(S,p);
     if(k){out[p.id]=R()<(S.n<=6?.25:.6)?k:null;continue} // 탐정은 들킬까 봐 말을 아낀다(적은 인원일수록)
     if(p.type==='bluff'&&R()<.4){out[p.id]=T[Math.floor(R()*T.length)].id;continue}
@@ -96,7 +95,7 @@ function mqCount(S,votes){
 }
 function mqAccuse(S,votes){
   const act=mqAct(S),{cnt,who}=mqCount(S,votes),res={cnt,who:null,thief:false,share:0,to:[]};
-  if(!who)return res;
+  if(!who){(S.log=S.log||[]).push({vote:1,k:S.round,v:{...votes},who:null,thief:false});return res} // 표 갈림도 판 기록에(12-23: 전엔 빠져 돌아보기의 '표 갈림'이 안 나왔음)
   const q=mqById(S,who);res.who=q.id;
   if(q.role==='thief'){ // 나머지 모두가 도둑의 칩(가진 칩 + 훔친 칩)을 똑같이 나눈다(나머지는 버림)
     const to=act.filter(p=>p!==q),all=q.chips+q.pouch,each=to.length?Math.floor(all/to.length):0;
@@ -124,7 +123,7 @@ function mqReview(S,nm){
   return L.length>40?[...L.slice(0,39),`(뒤 ${L.length-39}줄 생략)`]:L;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mqTie=(S,o)=>{const c=(a,b)=>mqScore(b)-mqScore(a),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mqTie=(S,o)=>tieBy(S,o,(a,b)=>mqScore(b)-mqScore(a));
 const EXPORT={mqTie,mqReview,mqOver,mqBotSteal,MQ_ROUNDS,MQ_START,MQ_FALSE,MQ_DET,MQ_VOTE,mqNew,mqAct,mqOthers,mqBotVisit,mqPlay,mqClaims,mqVote,mqAccuse,mqVoteNow,mqScore,mqRank,mqSim,mqSafe};
 // CORE END
 
@@ -193,13 +192,13 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
 .masque-flow div{text-align:center}.masque-flow b{display:block;font-size:26px;color:var(--gold2)}.masque-flow span{font-size:12px;color:var(--mu)}
 @media (max-height:740px){.masque-p{min-height:0;padding:5px 2px 3px}.masque-role{padding:4px 10px;margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 가면은 숨긴 값: 방장 기기만 아는 무작위(ctx.hs — 혼자 하기는 ctx.R 그대로)로 나누고 각자 자기 가면만 받는다(see, 0 손님·1 도둑·2 탐정 — 길이가 같아 잠근 값으로 안 샘).
     //  친구 기기는 남의 가면을 손님으로 둔 채(판정에 안 씀) 방장이 알려 주는 라운드 결과로 판을 맞추고, 도둑이 잡히거나 판이 끝나면 공개된다
     const DR=await ctx.hs('dl'),RL=['guest','thief','det'],S=mqNew(DR||ctx.R,ctx.players),n=S.n,six=id=>S.P.findIndex(p=>p.id===id);
     for(const[i,p]of S.P.entries()){const r=await ctx.act(null,'r'+i,()=>RL.indexOf(p.role),{hide:true,see:p.id,ok:v=>v===0||v===1||v===2});if(!DR)p.role=RL[r??0]}
     const me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=id=>info(id).name,dn=id=>{const n=nm(id);return n==='나'?'당신':n}; // dn: 딜러가 부르는 이름(닉네임이 있으면 닉네임)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="masque-role masque-${me.role}">${MQ_MASK}<div><b></b><span></span></div></div><div class="masque-ps"></div><p class="masque-key"></p>`;
     ctx.body.appendChild(ctx.talk);
     const roleBox=ctx.body.querySelector('.masque-role'),ps=ctx.body.querySelector('.masque-ps'),key=ctx.body.querySelector('.masque-key');

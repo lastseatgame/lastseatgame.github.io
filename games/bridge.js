@@ -57,7 +57,7 @@ function brPlay(S,ws){
 }
 function brRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.pts-a.pts||a.fell-b.fell).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const brTie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||a.fell-b.fell,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const brTie=(S,o)=>tieBy(S,o,(a,b)=>b.pts-a.pts||a.fell-b.fell);
 const EXPORT={brTie,BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV,brDoom};
 // CORE END
 
@@ -135,11 +135,11 @@ LS.register({
 .bridge-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:6px}
 @media (max-height:740px){.bridge-deck{padding:6px 10px 8px;margin-bottom:6px}.bridge-ps{gap:5px;margin-bottom:6px}.bridge-pick{margin-top:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=brNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 말 한 줄은 0.9초 + 글자당 0.04초 읽을 시간
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     ctx.body.innerHTML=`<div class="bridge-top"></div><div class="bridge-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
     const pick=document.createElement('div');pick.className='bridge-pick';ctx.body.appendChild(pick);

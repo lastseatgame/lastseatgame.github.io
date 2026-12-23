@@ -190,14 +190,14 @@ LS.register({
 .bid4-chip.bid4-back{color:#b9a0f5;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px);border:1px solid #b9a0f5}
 @media (max-width:359px){.bid4-mini{grid-template-columns:repeat(5,30px)}.bid4-mini i{height:30px}.bid4-mini i .bid4-st{width:22px;height:22px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=B4_LV[op.lv]?op.lv:b4Level(op.type),line=k=>(B4_TALK[op.type]||B4_TALK.calc)[k];
     // 편은 화면 기준(나 1, 상대 2). 첫 ★ 주인은 심판 값(자리 0이 1인 기준) → 자리 1 기기는 1↔2를 바꿔 읽는다
     const G=p=>me!==PL[0]?3-p:p,M={wins:[0,0,0],games:0},res=[];let star0=G(await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}));
-    let S=b4New(ctx.R,star0),last=-1,can=false,bet=null,sayT=0,tip=0,myBids=0,myStones=0,pick=1;
+    let S=b4New(ctx.R,star0),last=-1,can=false,bet=null,tip=0,myBids=0,myStones=0,pick=1;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가'),toWho=p=>p===1?'당신에게':op.name+'에게';
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
+    const say=sayQ(ctx);
     ctx.body.innerHTML=`<div class="bid4-wrap"><div class="bid4-info"></div><div class="bid4-bd"></div><div class="bid4-tip"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.bid4-info'),bd=wrap.querySelector('.bid4-bd'),tipEl=wrap.querySelector('.bid4-tip');
     wrap.appendChild(ctx.talk);

@@ -172,7 +172,7 @@ function Engine(ctx,out,song){
 
 // 시간 얼마 안 남음: 게임들이 마지막 몇 초에 붙이는 빨강 표시(타이머 상자의 -hot, 마지막 의자 .hurry)
 // shortcut: 시간용 -hot 이름을 목록으로 둠(칼라·뒤집기의 -hot은 강조라 뺌), 새 제한 시간 게임은 여기 추가
-const HOTS=['link','fence','linkduel','tangram','magic','spot','knight','skyline','pixel','recall','buzzer','memcalc','liar','scale'],
+const HOTS=['link','fence','linkduel','tangram','magic','knight','skyline','pixel','buzzer','memcalc','liar','scale'],
   HOT=new RegExp(`^(${HOTS.join('|')})-hot$|^hurry$`),HOTSEL=HOTS.map(x=>`.${x}-hot`).join(',')+',.hurry';
 const mu={id:0,trk:'',fast:false,E:null};
 function scene(){const s=[...document.querySelectorAll('.screen')].find(e=>!e.hidden);return!s||/^(lobby|rank|result)$/.test(s.id)?'lobby':'game'}

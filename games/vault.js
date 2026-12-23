@@ -58,7 +58,7 @@ function vaEnd(S){for(const p of S.P)if(!p.open&&p.cracks)p.chips+=VA_KEEP} // �
 const vaRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.cracks-a.cracks).map(p=>p.id);
 function vaTurn(S,i){const t=vaAim(S,i),g=vaGuess(S,i,t);return{t,g,...vaTry(S,i,t,g)}}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const vaTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.cracks-a.cracks,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const vaTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.cracks-a.cracks);
 const EXPORT={vaTie,VA_ROUNDS,VA_START,VA_TAKE,VA_KEEP,VA_CODES,vaHint,vaOk,vaNew,vaTargets,vaOver,vaGuess,vaAim,vaTry,vaNext,vaEnd,vaRank,vaTurn,vaH};
 // CORE END
 
@@ -141,7 +141,7 @@ LS.register({
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name;
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가'),whose=t=>call(t)+'의';
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="vault-vs" style="grid-template-columns:repeat(${n>4?3:n},minmax(0,1fr))"></div><div class="vault-log"></div>`;
     ctx.body.appendChild(ctx.talk);
     const inp=document.createElement('div');inp.className='vault-in';ctx.body.appendChild(inp);

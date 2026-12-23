@@ -60,7 +60,7 @@ function dtBot(S,type,plain){
 }
 const dtRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.boxes-a.boxes).map(p=>p.id);
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const dtTie=(S,o)=>{const c=(a,b)=>b.boxes-a.boxes,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const dtTie=(S,o)=>tieBy(S,o,(a,b)=>b.boxes-a.boxes);
 const EXPORT={dtTie,DT_SIZE,dtNew,dtMove,dtFree,dtOver,dtTakes,dtSafe,dtGift,dtBot,dtRank,dtSides};
 // CORE END
 
@@ -127,7 +127,7 @@ LS.register({
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name;
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가');
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="dots-sc" style="grid-template-columns:repeat(${n},minmax(0,1fr))"></div><div class="dots-bd"></div>`;
     ctx.body.appendChild(ctx.talk);
     const sc=ctx.body.querySelector('.dots-sc'),bd=ctx.body.querySelector('.dots-bd');

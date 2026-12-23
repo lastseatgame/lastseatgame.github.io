@@ -11,7 +11,7 @@ function knSolve(n,path,bl=[],cap=KN_CAP){
     const nx=knMoves(n,p[p.length-1]).filter(j=>!seen[j]).sort((a,b)=>deg(a)-deg(b)||a-b);
     for(const j of nx){seen[j]=true;p.push(j);if(go())return true;p.pop();seen[j]=false;if(nodes>cap)return false}
     return false};
-  return path.length&&go()?p:null;
+  return path.length&&go()?p:nodes>cap?false:null; // false = 찾기 한도에 걸림(길이 없다는 뜻 아님), null = 길 없음
 }
 // 요령 한 번(갈 곳 적은 칸부터, 같으면 무작위 / edge면 바깥 칸 중 무작위)으로 끝까지 가는가
 function knGreedy(n,bl,s,R,edge){
@@ -42,8 +42,8 @@ function knMove(S,j){if(!Number.isInteger(j)||!knLegal(S).includes(j))return fal
 function knUndo(S){if(S.path.length<2)return false;S.path.pop();return true}
 const knDone=S=>S.path.length===S.n*S.n-S.bl.length;
 const knStuck=S=>!knDone(S)&&!knLegal(S).length;
-function knHint(S){ // {next:칸} 이어 갈 칸, 또는 {back:k} k칸 되돌리면 끝까지 가는 길이 있음
-  const p=knSolve(S.n,S.path,S.bl);if(p)return{next:p[S.path.length]};
+function knHint(S){ // {next:칸} 이어 갈 칸, {back:k} k칸 되돌리면 끝까지 가는 길이 있음, {lost:true} 찾기 한도에 걸려 모름
+  const p=knSolve(S.n,S.path,S.bl);if(p)return{next:p[S.path.length]};if(p===false)return{lost:true};
   for(let k=S.path.length-1;k>=1;k--)if(knSolve(S.n,S.path.slice(0,k),S.bl))return{back:S.path.length-k};
   return{back:S.path.length-1};
 }
@@ -125,6 +125,7 @@ LS.register({
     const reset=()=>{if(lock||S.path.length<2)return;S.path.length=1;hl=-1;draw();ctx.say(null,'★ 시작 칸으로 돌아갑니다.')};
     const useHint=()=>{if(lock||!hints)return;hints=0;const h=knHint(S);
       if(h.next!=null){hl=h.next;ctx.say(null,'힌트입니다. 빛나는 칸으로 가십시오.')}
+      else if(h.lost){hints=1;ctx.say(null,'확실한 길을 못 찾았습니다. 힌트는 그대로 남겨 둡니다.')}
       else{hl=S.path[S.path.length-1-h.back];ctx.say(null,`이 길로는 끝까지 못 갑니다. 빛나는 칸까지 ${h.back}칸 되돌리십시오.`)}
       draw()};
     bd.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)move(+t.dataset.i)};

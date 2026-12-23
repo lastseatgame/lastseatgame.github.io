@@ -83,6 +83,7 @@ function hdSettle(S){
     const lv=[...new Set(S.P.filter(p=>p.put>0).map(p=>p.put))].sort((a,b)=>a-b);let prev=0;
     for(const L of lv){
       const amt=S.P.reduce((a,p)=>a+Math.max(0,Math.min(p.put,L)-prev),0);prev=L;
+      const up=S.P.filter(p=>p.put>=L);if(up.length===1&&!up[0].fold){up[0].chips+=amt;continue} // 혼자 낸 맨 위 칩은 받아 줄 사람이 없으니 그냥 돌려줌 — 팟·가져간 판에 안 셈(12-23 감사 20번)
       let el=live.filter(p=>p.put>=L);if(!el.length)el=live;
       const top=Math.max(...el.map(p=>res.hands[p.id]));give(amt,el.filter(p=>res.hands[p.id]===top));
     }
@@ -139,7 +140,7 @@ function hdReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const hdTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const hdTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99));
 const EXPORT={hdTie,HD_HANDS,hdReview,HD_START,HD_SB,HD_BB,HD_CAP,hv,hvCat,hdName,hdNew,hdLive,hdPot,hdOver,hdStart,hdOpts,hdActor,hdAct,hdStreet,hdSettle,hdEq,hdBot,hdHand,hdOrder,hdSim};
 // CORE END
 
@@ -234,7 +235,7 @@ LS.register({
 .holdem-fan .holdem-c:first-child{transform:rotate(-9deg)}.holdem-fan .holdem-c:last-child{transform:rotate(9deg) translateY(4px)}
 @media (max-height:740px){.holdem-ops{margin:10px 0 6px}.holdem-me{margin:6px 0;padding:5px 10px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=hdNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     ctx.body.innerHTML=`<div class="holdem-ops" style="grid-template-columns:repeat(${others.length},minmax(0,1fr))"></div><div class="holdem-tb"><div class="holdem-pot"></div><div class="holdem-bd"></div></div><div class="holdem-p holdem-me"></div>`;

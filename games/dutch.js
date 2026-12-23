@@ -46,7 +46,7 @@ function duPlay(S,presses){
 const duScore=p=>p.chips+p.tre;
 function duRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>duScore(b)-duScore(a)||b.chips-a.chips).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const duTie=(S,o)=>{const c=(a,b)=>duScore(b)-duScore(a)||b.chips-a.chips,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const duTie=(S,o)=>tieBy(S,o,(a,b)=>duScore(b)-duScore(a)||b.chips-a.chips);
 const EXPORT={duTie,DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duSet,duValue,duBotPrice,duPlay,duScore,duRank};
 // CORE END
 
@@ -117,7 +117,7 @@ LS.register({
       return`<div class="dutch-p${p.me?' dutch-me':''}${w?' dutch-won':''}">${w?`<span class="dutch-bd">−${r.price}</span>`:''}${mono(q,1)}<div class="nm">${esc(q.name)}</div><div class="st">${ctx.ico('chip',null,'칩')} <b>${p.chips}</b><br>${ctx.ico('gem',null,'보석')} <b>${p.tre}</b></div></div>`}).join('')};
     const drawPrice=(v,b,sold)=>{pv.className='dutch-pv'+(sold?' dutch-sold':'');pv.innerHTML=v?`<b>${v}</b>${ctx.ico('chip',null,'칩')}`:'<b>-</b>';bar.style.width=(b?Math.max(0,v/b.start*100):0)+'%'};
     // 말 한 줄 뒤엔 읽을 틈(0.9초 + 글자당 0.04초)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     const log=[];drawPs();
     ctx.card({kick:'GAME 04',big:'떨이 경매',sm:`상자 ${S.rounds}개 · 칩 ${DU_START}개로 시작`});
     await ctx.wait(1900);

@@ -76,7 +76,7 @@ function rpReview(S,nm){
   return[`말한 손(✗=말과 다르게 냄) · ${nm(a.id)} 대 ${nm(b.id)}`,...S.hist.map(x=>`${x.round}판 말 ${RP_N[x.d[0]]}·${RP_N[x.d[1]]} → 냄 ${h(0,x)}·${h(1,x)} · ${x.w<0?'비김':nm(S.P[x.w].id)+' +'+x.pts}`)].slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const rpTie=(S,o)=>{const c=(a,b)=>b.score-a.score,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const rpTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score);
 const EXPORT={rpTie,RP_N,rpReview,RP_GOAL,RP_MAX,RP_STY,RP_K,rpBeat,rpWin,rpNew,rpDeclare,rpPlay,rpPost,rpGuess,rpVal,rpSoft,rpBotPlay,rpBotDecl,rpRank,rpDraw,rpSim};
 // CORE END
 
@@ -143,7 +143,7 @@ LS.register({
 .bub .mono{width:26px;height:26px;font-size:12px}
 @media (max-height:700px){.rps-sl{height:42px}.bar .btn.rps-hb{min-height:50px;padding:4px 3px}.rps-ar{padding:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=rpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),me=S.P[mi],op=S.P[1-mi],I=id=>ctx.players.find(p=>p.id===id),M=I(me.id),O=I(op.id);
     const two=(a,b)=>mi===0?[a,b]:[b,a];
     ctx.body.innerHTML='<div class="rps-sc"></div><div class="rps-ar"><div class="rps-gd"></div><div class="rps-gr"></div></div><div class="rps-hs"></div>';
@@ -194,7 +194,8 @@ LS.register({
       else if(!S.over)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>done()});
       ctx.bar.innerHTML='';
     }
-    const order=rpRank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===rpRank(S)[0]),{ok:v=>(v===0||v===1)&&S.P[1-v].score<=S.P[v].score}); // 끝 순위는 방장 값으로(동점이면 기기마다 섞어 달랐음, 12-23)
+    const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.score;
     const draw=rpDraw(S),win=!draw&&order[0]===me.id;
     await ctx.wait(1900); // 마지막 판 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,draw?'무승부':`${win?M.name:O.name} 승리`);

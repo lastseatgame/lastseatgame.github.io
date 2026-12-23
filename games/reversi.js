@@ -148,15 +148,15 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
 .reversi-vs .reversi-st{width:64px;height:64px;animation:fin .5s backwards}.reversi-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.reversi-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
     // 돌 색: 심판 값(자리 0의 색, 온라인이면 방장 기기가 정함) → 내 색
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,who=p=>p===mine?me:op,S=rvNew();
     const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,f,{ok:v=>rvMoves(S.b,S.turn).includes(v)});
-    let last=-1,sayT=0,tip=0,spoke=-9,myFlips=0,passTalk=0;
+    let last=-1,tip=0,spoke=-9,myFlips=0,passTalk=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const subj=p=>p===mine?'당신이':jo(op.name,'이','가');
     ctx.body.innerHTML=`<div class="reversi-wrap"><div class="reversi-info"></div><div class="reversi-bd"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.reversi-info'),bd=wrap.querySelector('.reversi-bd');

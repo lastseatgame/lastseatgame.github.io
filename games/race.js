@@ -64,7 +64,7 @@ function rcSim(R,players){
   return S;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const rcTie=(S,o)=>{const c=(a,b)=>rcScore(S,b)-rcScore(S,a)||(S.pos[b.back[0]]+S.pos[b.back[1]])-(S.pos[a.back[0]]+S.pos[a.back[1]]),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const rcTie=(S,o)=>tieBy(S,o,(a,b)=>rcScore(S,b)-rcScore(S,a)||(S.pos[b.back[0]]+S.pos[b.back[1]])-(S.pos[a.back[0]]+S.pos[a.back[1]]));
 const EXPORT={rcTie,RC_H,RC_LEN,RC_PTS,rcNew,rcCur,rcBotBack,rcSetBack,rcOrder,rcScore,rcGuess,rcBotMove,rcPlay,rcRank,rcSim};
 // CORE END
 

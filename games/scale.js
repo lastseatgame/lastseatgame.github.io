@@ -90,7 +90,6 @@ const scSim=R=>({solved:R()<SC_ODDS});
 const EXPORT={scReview,scPath,SC_T,SC_ODDS,SC_KIND,SC_FIRST,scRes,scStage,scNew,scWeigh,scPairs,scCands,scCheck,scSplits,scNext,scOk,scState,sc2Ok,scSolvable,scNeed,scBest,scSim};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 const SC_RES={1:'왼쪽이 무겁습니다',[-1]:'오른쪽이 무겁습니다',0:'평형입니다'};
 const SC_SYM={1:'&gt;',[-1]:'&lt;',0:'='};
 // 조건 글: 판 위 조건 줄·단계 카드·딜러 말이 함께 쓴다
@@ -202,7 +201,7 @@ LS.register({
       chips.classList.add('scale-clear');
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?`${scNums(picks)}이 가짜 · 다음은 조건이 바뀝니다`:`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,`정답입니다. ${scNums(picks)}이 가짜입니다.`);
-      if(S.k+1>=N)hold=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
+      hold=true; // 축하 1.7초 동안 시계 멈춤 — 마지막 판이면 실패로, 중간 판이면 시간 0으로 바뀌지 않게(12-23 감사 5번)
       await ctx.wait(1700);chips.classList.remove('scale-clear');S.k++;
       if(S.k<N){pos=[];last=null;showC=false;barW();await stageOpen()}else{over=true;fin(true)}};
     chips.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)tap(+t.dataset.i)};

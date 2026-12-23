@@ -165,7 +165,7 @@ LS.register({
 .tiger-vs .tiger-pc{width:72px;height:72px;animation:fin .5s backwards}.tiger-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.tiger-wrap{gap:6px}.tiger-side .tiger-pc{width:20px;height:20px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
     // 역할: 심판 값(자리 0의 역할, 온라인이면 방장 기기가 정함) → 내 역할. 수는 [f,t,x]로 주고받고 지금 둘 수 있는 수인지 검사
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?2:1,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,role=r=>r===2?'호랑이':'염소',who=r=>r===mine?me:op;
@@ -176,9 +176,9 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.tiger-info'),pts=wrap.querySelector('.tiger-pts');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    let sayT=0,tip=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    let tip=0;
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=(r)=>{const p=who(r);return`<div class="tiger-side${S.turn===r&&!o?' tiger-turn':''}">${tgPc(r)}<div><b>${esc(p.name)}</b><small>${role(r)}</small></div></div>`};
     const draw=()=>{
       info.innerHTML=side(mine)+`<div class="tiger-mid"><span>잡힌 염소</span><span><b class="${S.cap>=3?'tiger-hot':''}">${S.cap}</b>/${TG_WIN}</span>${S.hand?`<span>놓을 염소 ${S.hand}</span>`:''}</div>`+side(3-mine);

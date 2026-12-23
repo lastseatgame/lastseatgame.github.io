@@ -169,7 +169,7 @@ function tbReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tbTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tbTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99));
 const EXPORT={tbTie,tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbNoUp,tbFar,tbByCount,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
 // CORE END
 
@@ -272,7 +272,7 @@ LS.register({
 .targetbet-big .targetbet-tg{width:62px;height:84px;font-size:38px;padding-top:12px}.targetbet-big .targetbet-tg i{font-size:12px;top:6px}
 @media (max-height:740px){.targetbet-ops{margin-bottom:6px}.targetbet-me{margin:6px 0;padding:6px 8px 9px}.targetbet-tb{padding:5px 10px}.targetbet-tg{width:36px;height:48px;font-size:21px}.targetbet-n{width:34px;height:47px;font-size:20px}.targetbet-me .targetbet-cs{min-height:47px}.targetbet-sm{width:22px;height:30px;font-size:13px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tbNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 참고표 창: 봇과 같은 tbPool(32장 − 내 카드 − 남의 공개 카드)로 숫자별 남은 장수, 목표 카드는 열린 것만

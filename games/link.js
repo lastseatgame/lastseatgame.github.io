@@ -83,7 +83,6 @@ const lkOdds=n=>n===5?.7:.55; // 봇이 풀 확률
 const EXPORT={lkReview,LK_T,lkNb,lkAdj,lkGen,lkCount,lkShort,lkCheck,lkSize,lkOdds};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 선, 칠한 칸, 숫자 점
 function lkSvg(P,paths,act){
   const n=P.n,xy=c=>[c%n+.5,(c-c%n)/n+.5];let s=`<svg viewBox="0 0 ${n} ${n}" aria-hidden="true">`;

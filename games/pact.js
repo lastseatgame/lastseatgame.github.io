@@ -127,7 +127,7 @@ function paReview(S,nm,anns=[]){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const paTie=(S,o)=>{const c=paCmp,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const paTie=(S,o)=>tieBy(S,o,paCmp);
 const EXPORT={paTie,PA_START,paReview,PA_MIN,PA_MAX,PA_CLEAN,PA_CUP,PA_HURT,PA_BOTH,paOut,paPay,paNew,paGet,paTrust,paFuture,paFixPick,paFixAct,paMatch,paLead,paPickBot,paRival,paActBot,paBotPicks,paPlay,paEnd,paCmp,paRank,paBotActs,paSim};
 // CORE END
 
@@ -227,7 +227,7 @@ button.pact-p{border-color:var(--line)}
     const top=ctx.body.querySelector('.pact-top'),ps=ctx.body.querySelector('.pact-ps');
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름
     const tag=id=>id==='me'&&info(id).name==='나'?'당신':info(id).name+' 님'; // 봇이 부르는 이름
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const head=(html,right)=>{top.innerHTML=`${PA_IC}<div>${html}</div>${right!=null?`<div class="pact-r">${right}</div>`:''}`};
     const myChips=()=>`내 ${ctx.ico('chip',null,'칩')}<br><b>${me.chips}</b>`;
     // 얼굴 칸: o.to=고른 사람(짝 못 됨), o.badge=[글, 클래스], o.solo=짝 없음(흐리게), o.off=방금 짝(못 고름)

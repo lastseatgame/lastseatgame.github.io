@@ -102,7 +102,7 @@ function gaSim(R,players){
   const score={};for(const p of S.P)score[p.id]=p.score;const o=gaRank(S);return{order:o,tie:gaTie(S,o),score};
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const gaTie=(S,o)=>{const c=(a,b)=>b.score-a.score||b.firsts-a.firsts,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const gaTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||b.firsts-a.firsts);
 const EXPORT={gaTie,GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaBot,gaMed,gaRank,gaSim};
 // CORE END
 
@@ -213,7 +213,7 @@ LS.register({
     const inBox=document.createElement('div');ctx.body.appendChild(inBox);
     const $q=c=>ctx.body.querySelector(c),muls=$q('.gauge-muls'),ps=$q('.gauge-ps'),gg=$q('.gauge-g'),nums=$q('.gauge-nums');
     ps.style.gridTemplateColumns=`repeat(${Math.min(4,n)},minmax(0,1fr))`;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     const place=(r,id)=>r.bust.includes(id)?'void':r.groups[0]&&r.groups[0].includes(id)&&r.first.length?'1':r.got[id]<0?'far':r.got[id]>0?'2':'';
     const drawMuls=()=>{muls.innerHTML=S.muls.map((m,i)=>{const h=S.hist[i],cur=i===S.round;
       return`<div class="gauge-m${cur?' on':i>S.round?' dim':''}"><b>${m!=null&&(i<=S.round||h)?MUL(m):'?'}</b><i>${h?fmt(h.got.me??0):''}</i></div>`}).join('')};

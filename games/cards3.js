@@ -100,7 +100,7 @@ function c3Review(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const c3Tie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const c3Tie=(S,o)=>tieBy(S,o,(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99));
 const EXPORT={c3Tie,C3_N,c3Review,C3_Q,C3_ROUNDS,C3_PTS,C3_MISS,c3New,c3Prop,c3Cands,c3Partners,c3Ask,c3Plan,c3Accept,c3Q,c3Guess,c3Over,c3Next,c3Turn,c3Rank,c3Name};
 // CORE END
 
@@ -272,8 +272,8 @@ LS.register({
           const a=await ask('ask',-1);endInput();return tv(a)}
         :async()=>{await ctx.think(p.id,fast?180:undefined);const g=c3Plan(S,i);return tv(g?{guess:g}:c3Ask(S,i,c3Partners(S,i)))},{ok:tOk(i)}); // 봇 생각 0.7~2초(내가 맞힌 뒤엔 빠르게)
       if(v[0]<0){const g=v.slice(1);
-        if(i===me)await line('me',`맞히겠습니다. ${cn(g)}!`);
-        else{if(!hu(i))await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다. ${cn(g)}…`)}
+        if(i===me)await line('me','맞히겠습니다!');
+        else{if(!hu(i))await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다.`)}
         // 판정(심판 값): 맞으면 맞힌 사람 패(공개하고 일어남), 틀리면 ''
         const r=await ctx.act(null,'g'+x,()=>g.join()===S.hid.join()?hx(S.P[i].hand):'',{ok:w=>w===''||hOk(h)(w)&&xh(w).every(c=>!g.includes(c)&&!S.open.includes(c)&&(i===me)===M.hand.includes(c))});
         if(r){S.hid=g.slice();S.P[i].hand=xh(r)}

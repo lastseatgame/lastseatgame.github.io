@@ -147,7 +147,7 @@ LS.register({
 .dice-pr{font-size:11.5px;color:var(--mu);text-align:center}
 @media (max-height:740px){.dice-top{margin-bottom:6px}.dice-ps{gap:5px;margin-bottom:6px}.dice-pick{gap:5px;margin-top:6px}.dice-q button{width:40px;height:40px}.dice-f button{height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=diNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     // 온라인: 주사위는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R) → 각자 자기 것만 see로 받고 남의 것은 null(모름). 의심하면 심판 값으로 모두 공개
     const DR=await ctx.hs('dl'),ix=id=>S.P.findIndex(p=>p.id===id),hu=id=>!!id&&(S.P[ix(id)]||{}).type==='human';

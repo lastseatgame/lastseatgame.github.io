@@ -146,7 +146,7 @@ button.kalah-pit:disabled{cursor:default}
 .kalah-pile{display:flex;flex-wrap:wrap;gap:4px;width:150px;justify-content:center}.kalah-pile i{width:16px;height:16px;border-radius:50%;box-shadow:inset -2px -2px 3px rgba(0,0,0,.45),inset 2px 2px 2px rgba(255,255,255,.4);animation:fin .4s backwards}
 /* 누를 곳 40px 이상: 짧은 폰에서 38→40 */@media (max-height:740px){.kalah-pit{height:40px}.kalah-store{height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1;
     const S=kaNew(ctx.R,[me,op]),lv=({s:3,m:2,w:1})[op.lv]||KA_LV[op.type]||2,T=TALK[op.type]||TALK.calc,on=esc(op.name);
     // 선: 심판 값(자리 0 기준, 온라인이면 방장 기기가 정함). 혼자면 kaNew가 정한 그대로
@@ -154,10 +154,10 @@ button.kalah-pit:disabled{cursor:default}
     const lab=['내 창고',`${on} 창고${op.type==='human'?'':' · '+KA_LVN[lv]}`,'내 구멍',`${on} 구멍`];
     ctx.body.innerHTML=boardHTML(S.b,lab);ctx.body.appendChild(ctx.talk);
     const bd=ctx.body.querySelector('.kalah-bd'),cells=[];bd.querySelectorAll('[data-c]').forEach(e=>{cells[+e.dataset.c]=e});
-    let V=S.b.slice(),sayT=0;
+    let V=S.b.slice();
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const draw=(cls={},can=false)=>{for(let i=0;i<14;i++){const e=cells[i],st=i===6||i===13;
       e.innerHTML=st?storeIn(V,i,lab[i===6?0:1]):pitIn(V,i);
       e.className=(st?'kalah-store'+(i===6?' kalah-mys':'')+(!S.over&&kaStore(S.turn)===i?' kalah-on':''):'kalah-pit'+(i>6?' kalah-opp':''))+(i<6&&can&&V[i]?' kalah-can':'')+(cls[i]?' '+cls[i]:'');

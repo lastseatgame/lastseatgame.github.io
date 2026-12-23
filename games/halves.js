@@ -171,7 +171,7 @@ LS.register({
 .halves-msg{font-size:13px;color:var(--gold2);text-align:center;min-height:20px}
 @media (max-height:700px){.halves-wrap{gap:6px}.halves-gs{min-height:62px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',ag=hvAgent(op.type),line=k=>(HV_TALK[op.type]||HV_TALK.calc)[k];
     const nm=i=>i?op.name:'당신',ga=i=>i?jo(op.name,'이','가'):'당신이';
     const tot=[0,0],hist=[],log=[];let d=ctx.R()<.5?0:1,r=0,g=null,m=0,kn=null,phase='',got=null,left=null,lastCh=-1;
@@ -181,9 +181,8 @@ LS.register({
     ctx.body.innerHTML=`<div class="halves-wrap"><div class="halves-info"></div><div class="halves-piles"></div><div class="halves-msg"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.halves-info'),piles=wrap.querySelector('.halves-piles'),msg=wrap.querySelector('.halves-msg');
     wrap.appendChild(ctx.talk);
-    let sayT=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const x=f();await w;return x};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=i=>{const t=phase==='div'&&d===i||phase==='ch'&&d!==i;return`<div class="halves-side${t?' halves-turn':''}"><span class="halves-dot" style="--c:${i?op.c:'#ecd29a'}"></span><div><b>${esc(nm(i))}</b><small>${r<HV_RN?(d===i?'나누는 사람':'고르는 사람'):'끝'}</small></div><em>${fmt(tot[i])}</em></div>`};
     const est=lf=>{let s=0,u=0;for(let i=0;i<HV_G;i++)if(hvIn(m,i)===lf){if(i in kn[0])s+=kn[0][i];else u++}return`아는 합 ${fmt(s)}${u?` · 모름 ${u}`:''}`};
     const draw=()=>{

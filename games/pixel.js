@@ -48,7 +48,6 @@ function pxReview(P,st,ok){const n=P.n,hs=c=>c.length?c.join(' '):'0';
 const pxSim=R=>({solved:R()<PX_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={PX_N,PX_T,PX_BOT,pxRuns,pxLines,pxClues,pxPlace,pxSolve,pxDone,pxGen,pxLineOk,pxCheck,pxReview,pxSim};
 // CORE END
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 위 세로 힌트, 왼쪽 가로 힌트, 칸. cell(i)=칸 하나의 HTML. 다 맞은 줄의 힌트는 흐리게
 function pxGrid(n,clues,st,cell){const a=[...Array(n).keys()],hs=k=>clues[k].length?clues[k]:[0],dn=k=>pxLineOk(n,st,clues,k)?' pixel-done':'';
   return`<span></span>${a.map(c=>`<span class="pixel-cq${dn(n+c)}">${hs(n+c).join('<br>')}</span>`).join('')}${a.map(r=>`<span class="pixel-rq${dn(r)}">${hs(r).join(' ')}</span>${a.map(c=>cell(r*n+c)).join('')}`).join('')}`}

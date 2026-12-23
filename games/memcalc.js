@@ -78,14 +78,14 @@ function mcRank(S){const w=mcWinner(S),ids=S.P.map(p=>p.id);return w<0?shuffle(i
 function mcSim(R,players){const S=mcNew(R,players);while(!mcOver(S))mcAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;const o=mcRank(S);return{order:o,tie:mcTie(S,o),score}}
 // 판 기록: 처음 숫자판(*=상대가 처음 4초에 외운 칸) + 문제마다 모든 정답과 누가 무엇을 골랐는지. N(id)=보일 이름
 function mcReview(S,N){
-  const bot=S.P.findIndex(p=>!p.me),o=['처음 숫자판'+(bot<0?'':` (*=${jo(N(S.P[bot].id),'이','가')} 처음 외운 칸)`)];
+  const bot=S.P.findIndex(p=>!p.me&&p.type!=='human'),o=['처음 숫자판'+(bot<0?'':` (*=${jo(N(S.P[bot].id),'이','가')} 처음 외운 칸)`)];
   for(let y=0;y<MC_N;y+=MC_W)o.push('  '+S.b.slice(y,y+MC_W).map((x,j)=>String(x).padStart(2)+(bot>=0&&S.mem0[bot].includes(y+j)?'*':' ')).join(' '));
   S.log.forEach((c,k)=>{const v=pr=>pr.map(i=>S.b[i]).join(c.op);
     o.push(`${k+1}. ${c.op}${c.t} 답 ${c.sol.map(v).join(' ')} | `+(c.tries.length?c.tries.map(t=>`${N(S.P[t.pi].id)} ${t.ok?'○':t.pr?'✕'+v(t.pr):t.buzz?'✕시간':'넘김'}`).join(' → '):'버저 없음'))});
   return o.slice(0,40).map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mcTie=(S,o)=>{const c=(a,b)=>b.score-a.score||a.wrong-b.wrong,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mcTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||a.wrong-b.wrong);
 const EXPORT={mcTie,mcReview,MC_N,MC_W,MC_MAX,MC_SHOW,MC_GOAL,MC_BUZZ,MC_ANS,MC_PEEK,MC_PEN,MC_LIMIT,MC_BOT,mcVal,mcNew,mcSee,mcAsk,mcOk,mcTry,mcEnd,mcOver,mcWinner,mcKnow,mcGuess,mcPlan,mcSecond,mcAuto,mcRank,mcSim};
 // CORE END
 
@@ -147,7 +147,7 @@ LS.register({
 .tlw .memcalc-tg{margin-bottom:10px}
 @media (max-height:740px){.memcalc-c{height:50px}.memcalc-ig{grid-template-columns:repeat(4,40px)}.memcalc-ic{height:34px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인: 판은 두 기기가 같은 공개 무작위, 문제는 심판 값, 버저는 기기마다 잰 시각을 주고받는다(통신 지연과 상관없이 빠른 쪽)
     const S=mcNew(await ctx.rs('b'),ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const solOf=(op,t)=>{const o=[];for(let i=0;i<MC_N;i++)for(let j=i+1;j<MC_N;j++)if(mcVal(op,S.b[i],S.b[j])===t)o.push([i,j]);return o};

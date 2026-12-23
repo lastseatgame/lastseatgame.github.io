@@ -122,7 +122,7 @@ function bxReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const bxTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.booms-b.booms,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const bxTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||a.booms-b.booms);
 const EXPORT={bxTie,BX_SETS,bxReview,BX_VALS,BX_BONUS,BX_LINES,BX_LN,BX_TY,BX_K,bxNew,bxDeal,bxHide,bxOpen,bxStop,bxTrust,bxBelief,bxGains,bxBotOpen,bxBotHide,bxHabit,bxLine,bxRank,bxSim};
 // CORE END
 
@@ -193,7 +193,7 @@ LS.register({
 .bomb-mini .bomb-mx{border-color:var(--crim);color:#ff8a8f;background:#2a0e12}.bomb-mini svg{width:24px;height:24px}
 @media (max-height:740px){.bomb-b{min-height:46px}.bomb-b b{font-size:19px}.bomb-hint{min-height:32px;padding:4px 8px;margin-bottom:6px}.bomb-grid{gap:6px;margin-bottom:6px}.bomb-sc{margin-bottom:6px}.bomb-l{min-height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=bxNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 온라인: 먼저 숨길 자리는 심판 값. 폭탄 자리는 숨긴 사람(과 방장)만 알고(hide), 힌트·터짐은 심판이 알려 준다. 모르는 기기는 M.bomb=-1
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -201,7 +201,7 @@ LS.register({
     ctx.body.innerHTML=`<div class="bomb-sc"></div><div class="bomb-info"><span></span><span></span></div><div class="bomb-hint bomb-idle"></div><div class="bomb-grid"></div><div class="bomb-pick"></div><p class="bomb-guide"></p>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),grid=q('.bomb-grid'),pick=q('.bomb-pick'),guide=q('.bomb-guide'),hintEl=q('.bomb-hint'),[roleEl,bankEl]=q('.bomb-info').children;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     let M=null,sel=null,selH=null,boomAt=-1;
     const drawSc=()=>{q('.bomb-sc').innerHTML=[me,null,op].map(p=>p?`<div class="bomb-pl${p.me?' bomb-me':''}">${mono(p.me?mi:oi,1)}<div><b>${esc((p.me?mi:oi).name)}</b><span>${ctx.ico('bomb',null,'폭탄')} ${p.booms}번</span></div><em>${p.chips}</em></div>`:'<span class="bomb-vs">VS</span>').join('')};
     const drawInfo=()=>{const iHide=M.hider===me;

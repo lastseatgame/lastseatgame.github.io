@@ -111,20 +111,22 @@ const mg=(L,r)=>{const m=accMerge(L,r,PLAN.map(x=>x.id));if(L.lastseat_surv&&upS
 function push(fin){return pq=pq.then(()=>push1(fin),()=>push1(fin))}
 // 서버 저장 문서 → 기록 묶음(바깥에서 온 값이라 모양 검사)
 const sv2r=s=>{try{const o=s.exists&&typeof s.data().d==='string'?JSON.parse(s.data().d):{};if(o&&typeof o==='object'&&!Array.isArray(o))return o}catch(e){}return{}};
+// 돌려주는 값: 계정에 다 올라가 있으면 true, 못 올렸으면 false(로그아웃이 이걸 보고 기록을 지울지 정함, 12-23 감사 7번)
 async function push1(fin){
   const d0=JSON.stringify(local());
-  if(!uid||lsOff&&!fin||d0===sent||d0.length>20000)return;// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
-  const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return}
-  if(uid!==u)return;
+  if(!uid||lsOff&&!fin)return false;
+  if(d0===sent||d0.length>20000)return true;// shortcut: 2만 자 넘으면 안 올림, 기록 종류가 늘면 나눠 저장
+  const u=uid;let s;try{s=await db.doc('saves/'+u).get()}catch(e){return false}
+  if(uid!==u)return false;
   const r=sv2r(s);
   const L=local(),m=mg(L,r);if(!L.lastseat_surv)m.lastseat_surv=null;if(NICK_RE.test(L.lastseat_nick||''))m.lastseat_nick=L.lastseat_nick; // 이 기기에 판이 없으면 서버 것을 안 가져옴(끝낸 판이 되살아나지 않게) — 가져오기는 로그인 때만
   for(const k of ACC_KEYS)put(k,m[k]);
   const d=JSON.stringify(local());nw=!s.exists;
-  if(d.length>20000)return;
+  if(d.length>20000)return true;
   // id: 관리자 회원 목록에 보일 로그인 아이디(규칙이 진짜 로그인 아이디와 같은지 검사). t는 게임을 열 때마다 첫 저장이 늘 쓰여 관리자 '최근 접속'이 된다
   // c 가입 시각: 계정 문서를 처음 만들 때만(규칙도 그때만 받음). merge라 앞서 쓴 c가 지워지지 않는다
   const V=firebase.firestore.FieldValue.serverTimestamp,w={d,...(ID_RE.test(me)?{id:me}:{}),t:V(),...(nw?{c:V()}:{})};
-  sent=d;const s1=get('lastseat_surv');return db.doc('saves/'+u).set(w,{merge:true}).then(()=>{nw=false;upS=s1},()=>{sent=''});
+  sent=d;const s1=get('lastseat_surv');return db.doc('saves/'+u).set(w,{merge:true}).then(()=>{nw=false;upS=s1;return true},()=>{sent='';return false});
 }
 // 로그인되면 계정 기록을 먼저 읽어 합친 뒤에만 올린다. 못 읽으면 덮어쓰지 않게 연결하지 않는다
 async function useAcc(u){
@@ -203,7 +205,9 @@ document.addEventListener('click',async e=>{
   t.disabled=true;
   if(a==='out'){
     // 마지막 기록을 계정에 쓰고 끊은 뒤, 이 기기는 손님 기록(0)부터. 다음 사람이 로그인해도 섞이지 않게
-    await push();uid='';try{await fa.signOut()}catch(x){}
+    // 못 올렸으면(인터넷 끊김) 로그아웃하지 않는다 — 지우면 계정에 없는 기록이 사라짐(12-23 감사 7번). 응답 없는 인터넷은 8초 넘으면 못 올린 것으로(12-23)
+    if(!await Promise.race([push(),new Promise(r=>setTimeout(r,8000,false))])){t.disabled=false;return openDlg('<h3>인터넷 연결을 확인해 주세요</h3><p class="mu">아직 계정에 못 올린 기록이 있어서 로그아웃하지 않았어요.</p><button class="btn" data-close>확인</button>')}
+    uid='';try{await fa.signOut()}catch(x){}
     for(const k of ACC_KEYS)put(k,null);accName();closeDlg();lobby();
   }else if(a==='del2'){
     // 아무것도 지우기 전에 최근 로그인인지 먼저 본다(12-18 점검: 계정 지우기가 recent-login으로 막혀도 순위는 이미 지워져 있었음)

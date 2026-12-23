@@ -57,7 +57,6 @@ const mgSim=R=>({solved:R()<MG_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={mgReview,mgSim,MG_T,MG_BOT,MG_HOLES,mgSquare,mgLeft,mgStage,mgNew,mgLines,mgSums,mgSolved,mgFree,mgPut,mgHint,mgNext,mgCount};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 소개용 작은 판: g=숫자(null은 빈칸), 합 표시
 const mini=(g,n,s)=>`<div class="magic-mini" style="--n:${n}">${g.map((v,i)=>`<i class="${v==null?'magic-mh':''}" style="animation-delay:${i*50}ms">${v==null?'':v}</i>`).join('')}${s?`<b>${s}</b>`:''}</div>`;
 
@@ -154,7 +153,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;sel=holes()[0];draw();ctx.say(null,`1단계, 목표 합은 ${stg().target}입니다. 아래 숫자를 눌러 빈칸을 채우십시오.`);
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;if(lock)continue;left--;tick();
         if(left===10){bd.classList.add('magic-hot');ctx.say(null,'10초 남았습니다.')} // 마지막 10초는 판이 빨갛게 깜빡임
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 1단계는 두 숫자를 바꿔 넣어 틀려 본 뒤(답이 하나라 늘 틀림) 고치고, 2단계는 힌트를 쓰고 푼다

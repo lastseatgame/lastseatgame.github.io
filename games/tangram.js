@@ -111,7 +111,6 @@ const TG_ODDS=.6; // 봇이 풀 확률
 const EXPORT={tgNew,tgReview,TG_AB,tgTurn,TG_T,TG_W,TG_H,TG_TOP,TG_TY,TG_SET,TG_SHAPES,TG_ODDS,tgPoly,tgQ,tgBox,tgShape,tgOrients,tgCheck};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const COL=['#c9a45c','#c0605a','#5b8fc7','#5bbf8a','#a77bdb','#e0874a','#4cb5c2'];
 // 조각 상자: 처음 놓이는 자리(판 아래쪽, 그림자 칸 밖)
 const HOME=[[0,0,6.6],[0,4.6,6.6],[0,0,8.9],[0,2.4,8.9],[0,4.8,8.9],[0,4.8,10],[0,7,10]];

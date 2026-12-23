@@ -119,7 +119,7 @@ function eqReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const eqTie=(S,o)=>{const c=(a,b)=>b.wins-a.wins||b.greens-a.greens,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const eqTie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins||b.greens-a.greens);
 const EXPORT={eqTie,eqReview,EQ_LEN,EQ_ROUNDS,EQ_SETS,EQ_STY,EQ_K,eqShow,eqShape,eqVal,eqWhy,eqOk,eqAll,eqHint,eqGreens,eqNew,eqStart,eqLearn,eqBot,eqBotSecret,eqPlay,eqRank,eqSim};
 // CORE END
 
@@ -193,10 +193,10 @@ LS.register({
 .eqguess-face{display:flex;align-items:center;gap:10px}.eqguess-face>span:not(.eqguess-vs){width:40px;height:40px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;font-weight:900;color:#b9a0f5;background:#15151a}
 @media (max-height:740px){.eqguess-c{height:24px;font-size:15px}.eqguess-bd,.eqguess-row{gap:3px}.eqguess-kp{margin-top:6px}.eqguess-kp button{height:40px}.eqguess-talk{margin-top:4px}.eqguess-talk .talk{height:52px}.eqguess-msg{margin-top:3px}.eqguess-sec{margin-bottom:5px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=eqNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     const MN=mi.name==='나'?'당신':mi.name,ON=oi.name;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="eqguess-top"></div><div class="eqguess-sec"></div><div class="eqguess-bd"></div><div class="eqguess-msg"></div><div class="eqguess-talk"></div><div class="eqguess-kp"></div>`;
     const q=s=>ctx.body.querySelector(s);
     q('.eqguess-talk').appendChild(ctx.talk);

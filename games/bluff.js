@@ -76,7 +76,7 @@ function blReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const blTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.lies-b.lies,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const blTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||a.lies-b.lies);
 // 33번(12-20): 사람(id)이 낀 결과 중 「계속」을 눌러 멈출 것 = 그 사람이 의심 승부에서 졌을 때(걸린 거짓말·틀린 의심)만. 나머지는 저절로 넘어감
 const blStop=(r,id)=>r.doubt&&(r.c===id||r.q===id)&&r.win!==id;
 const EXPORT={blStop,blTie,BL_ROUNDS,blReview,BL_START,BL_HAND,BL_PAY,blNew,blWho,blResp,blOver,blTrue,blBotDoubt,blBotClaim,blPlay,blRank};
@@ -103,7 +103,7 @@ LS.register({
 <li>내 차례: <b>참가비 1칩</b>을 판돈에 내고, 카드 한 장을 엎어 내며 "<b>N 이상</b>"(3~9)이라고 말해요. 거짓말도 돼요.</li>
 <li>왼쪽 사람이 <b>믿으면</b> 카드는 끝까지 비밀이고, 그 사람이 나에게 칩을 줘요(${PAYTXT}).</li>
 <li><b>의심하면</b> 카드를 뒤집어요. 말이 맞으면 의심한 사람이 <b>2배</b>를 주고 판돈도 내 것. 거짓이면 내가 2배를 주고 판돈은 의심한 사람 것.</li>
-<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
+<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 끝날 때 판돈에 남은 칩은 사라지고, 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
   intro:{kick:'GAME 03',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 03</div><div class="tt serif">허세 카드</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="bluff-hand">${[2,5,7,9].map(v=>CARD(v)).join('')}</div><div class="tlb">칩 ${BL_START}개 · 카드 ${BL_HAND}장</div></div>`,
@@ -162,7 +162,7 @@ LS.register({
 .bluff-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:5px;min-height:15px}
 @media (max-height:740px){.bluff-stage{margin-bottom:6px;min-height:56px}.bluff-ps{gap:5px;margin-bottom:6px}.bluff-mine{margin-top:6px}.bluff-mine .bluff-card{width:40px;height:52px}.bluff-mine .bluff-card b{font-size:21px}.bluff-n{margin-top:6px}.bluff-n button{min-height:40px}.bluff-tip{margin-top:3px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인: 카드는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R)로 나누고 각자 자기 손만 see로. 남의 손은 0(모르는 카드)으로 장수만 센다
     const DR=await ctx.hs('dl'),S=blNew(DR||ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.live(()=>`<h4>지금까지 뒤집힌 카드</h4><p>${S.shown.length?S.shown.slice().sort((a,b)=>a-b).join(' · ')+` (${S.shown.length}장)`:'아직 없어요.'}</p>`); // 의심으로 공개된 카드만(믿어서 안 뒤집힌 카드는 비밀)

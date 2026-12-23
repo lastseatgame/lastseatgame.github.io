@@ -47,16 +47,18 @@ function mlEval(S,p){const b=S.b,q=3-p;
   return v}
 // 봇 실력: s 강함 / m 보통 / w 약함. noise=비슷한 수 중 무작위. 12-06 '생각하는 사람'(2수 앞, 실수 5%)이 봇 평균 55~70% 이기게 낮춤(전: 강함 12수 앞 → 47%)
 const ML_LV={s:{d:3,n:4000,noise:15,err:.03},m:{d:2,n:2000,noise:40,err:.08},w:{d:2,n:1200,noise:50,err:.15}};
+// 반복 무승부(돌림판)를 봇 쪽에선 말 1.5개 잃은 것만큼 나쁘게 봄: 크게 뒤지지 않았으면 피함(12-23 감사 17번 — 잡고 막고 왔다 갔다만 해도 무승부 26%였음)
+const ML_CT=150;
 const mlLevel=t=>({calc:'s',fox:'s',safe:'w',coward:'w'})[t]||'m';
 // 미니맥스(알파베타, 반복 깊이, 읽는 판 수 제한). seen=이 판에 나온 판 수(반복 무승부를 알고 피하거나 노림)
 function mlThink(S,lv,R,k=1,seen=null){
-  const L=ML_LV[lv]||ML_LV.m,root=mlMoves(S);
+  const L=ML_LV[lv]||ML_LV.m,root=mlMoves(S),me=S.turn;
   if(root.length<2)return root[0];
   if(R()<L.err)return root[Math.floor(R()*root.length)];
   const STOP={},cap=L.n*k;let nodes=0;
   const nm=(S,d,a,be,h)=>{
     if(++nodes>cap)throw STOP;
-    if(seen&&h<4&&(seen.get(mlKey(S))||0)>=2)return 0; // 세 번째 같은 판 = 무승부
+    if(seen&&h<4&&(seen.get(mlKey(S))||0)>=2)return S.turn===me?-ML_CT:ML_CT; // 세 번째 같은 판 = 무승부
     if(S.on[S.turn]+S.hand[S.turn]<3)return h-1e5; // 끝난 판은 늘 '방금 둔 쪽'이 이겼다
     if(S.quiet>=ML_QUIET)return 0;
     if(!d)return mlEval(S,S.turn)+(R()-.5)*L.noise; // 막힘은 수를 만들어 봐야 알아서 잎에선 생략
@@ -168,7 +170,7 @@ LS.register({
 .mill-vs .mill-st{width:64px;height:64px;animation:fin .5s backwards}.mill-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.mill-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인(docs/online-practice.md): 자리 순서는 모든 기기가 같고 '나'만 다르다. 판을 바꾸는 값은 ctx.act — 첫 자리 색은 심판(null), 수는 둘 차례인 사람
     const P0=ctx.players,me=P0.find(p=>p.me)||P0[0],op=P0.find(p=>p!==me),lv=op.lv||mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===P0[0]?c0:3-c0,who=p=>p===mine?me:op;
@@ -177,9 +179,9 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.mill-info'),pts=wrap.querySelector('.mill-pts');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    let sayT=0,tip=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    let tip=0;
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const phase=p=>S.hand[p]?'놓기':mlCount(S,p)===3?'날기':'옮기기';
     const side=p=>{const q=who(p);return`<div class="mill-side${S.turn===p&&!o?' mill-turn':''}">${mlStone(p===mine,op.c)}<div><b>${esc(q.name)}</b><small>${S.hand[p]?`놓을 말 ${S.hand[p]}`:`말 ${mlCount(S,p)}개`}</small></div></div>`};
     const draw=()=>{

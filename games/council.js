@@ -83,7 +83,7 @@ function coSim(R,players){
   return S;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const coTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.got-a.got,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const coTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.got-a.got);
 const EXPORT={coTie,CO_POT,CO_FINE,CO_START,coRounds,coNew,coChair,coNeed,coFix,coVote,coPropose,coPlay,coRank,coSim};
 // CORE END
 
@@ -146,7 +146,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
 .council-demo .council-y{color:var(--grn)}.council-demo .council-n{color:var(--red)}
 @media (max-height:740px){.council-p{min-height:0;padding:5px 2px 4px}.council-top{min-height:0;padding:5px 10px;margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=coNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="council-top"></div><div class="council-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -160,7 +160,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
       return pick&&p!==c?`<button class="${cls}" data-id="${p.id}" aria-label="${esc(q.name)}에게 1칩 더">${inner}</button>`:`<div class="${cls}">${inner}</div>`}).join('')};
     const head=(html,right)=>{top.innerHTML=`${CO_IC}<div>${html}</div><div class="council-r">${right||''}</div>`};
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름(닉네임 그대로)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const log=[];draw();
     ctx.card({kick:'GAME 10',big:'의자 회의',sm:`안건 ${S.rounds}개 · 칩 ${CO_START}개로 시작`});
     await ctx.wait(1900);

@@ -143,7 +143,7 @@ function p21Review(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const p21Tie=(S,o)=>{const c=(a,b)=>b.wins-a.wins,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const p21Tie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins);
 const EXPORT={p21Tie,p21Review,P21_BIG,P21_MV,p21Tell,p21StopTell,P21_V,P21_CP,P21_PASS,P21_WIN,P21_MAXH,P21_STY,P21_K,p21Sum,p21Sc,p21New,p21Over,p21Deal,p21Can,p21Act,p21End,p21EGot,p21View,p21AfterStop,p21BotTurn,p21BotCard,p21Bot,p21Rank,p21Sim};
 // CORE END
 
@@ -224,7 +224,7 @@ LS.register({
 .pass21-fan{display:grid;grid-template-columns:repeat(4,38px);gap:8px}.pass21-fan .pass21-cd{width:38px;height:52px;font-size:21px}
 @media (max-height:700px){.pass21-cd{height:38px;font-size:16px}.pass21-cards{min-height:38px}.pass21-big,.pass21-slot,.pass21-empty{height:62px}.pass21-mid{min-height:62px;margin-bottom:6px}.pass21-row{padding:5px 8px;margin-bottom:6px}.pass21-lab{margin-bottom:4px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=p21New(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),mi=S.P.indexOf(me),oi=1-mi;
     const info=id=>ctx.players.find(p=>p.id===id),on=info(op.id),hum=on.type==='human'; // 상대가 사람이면 봇 대사는 뺀다
     ctx.body.innerHTML=`<div class="pass21-sc"></div><div class="pass21-row pass21-o"></div><div class="pass21-mid"></div><div class="pass21-row pass21-m"></div>`;
@@ -236,7 +236,7 @@ LS.register({
       for(const v of open?H.h.flatMap(x=>[...x.own,...x.got,...x.blind]):[...hm.own,...ho.got,...(H.turn===mi&&H.draw!=null?[H.draw]:[])])if(v>0)c[v]--;
       return`<h4>이번 판 남은 카드</h4><table><tr><th>숫자</th><th>남음</th><th>숫자</th><th>남음</th></tr>${[1,2,3,4].map(v=>`<tr><td>${v}</td><td>${c[v]}장</td><td>${v+4}</td><td>${c[v+4]}장</td></tr>`).join('')}</table>
         <p class="mu">${open?'판이 끝나 모든 카드를 뺐어요.':'내 패·내가 떠넘긴 카드·지금 뽑은 카드만 뺐어요. 상대 패와 엎어 받은 카드는 몰라서 남은 쪽에 들어 있어요.'}</p>`});
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     const pick=(a,T)=>a[Math.floor(T()*a.length)];
     // 처음 그리는 카드에만 나타나는 움직임(매번 다시 그려도 깜빡이지 않게)
     const cd=(v,c,key)=>{const nw=!seen.has(key);seen.add(key);return P21_CD(v,(c||'')+(nw?' pass21-nw':''))};

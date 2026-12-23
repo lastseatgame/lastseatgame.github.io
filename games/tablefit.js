@@ -139,7 +139,7 @@ function tfReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tfTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.fit-a.fit,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tfTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.fit-a.fit);
 const EXPORT={tfTie,TF_ROUNDS,tfReview,TF_START,TF_NT,TF_PEN,TF_V1R,tfRep,tfV,tfNew,tfDeal,tfOdds,tfPred,tfDist,tfBot,tfTalk,tfSay,tfPlay,tfRank,tfSim,tfTop};
 // CORE END
 
@@ -244,7 +244,7 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
     const annOf=k=>Object.keys(shown).filter(id=>shown[id]===k).map(id=>{const p=tfById(S,id);return{p:info(id),kept:p.kept,made:p.made}});
     const drawG=(btn,r)=>{gs.innerHTML=S.T.map((t,k)=>tfCard(t,k,{btn,sel:sel===k,res:r&&r.res[k],pp:info,anim:first,ann:annOf(k),v:mv[k]})).join('');first=false};
     const setInf=(l,rt)=>{inf.innerHTML=`<span>${l}</span><span>${rt!=null?rt:`내 ${ctx.ico('chip',null,'칩')} <b>${me.chips}</b>`}</span>`};
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const botLine=l=>{const b=tfById(S,l.id);
       if(l.how==='quip'){const sum=S.T.reduce((a,t)=>a+t.c,0),x=TF_QUIP[sum<S.n?'lo':sum>S.n?'hi':'eq'];return x[Math.floor(R()*x.length)]}
       if(l.how==='follow')return`${l.k+1}번, ${call(l.of)} 옆에 앉을게요.`;

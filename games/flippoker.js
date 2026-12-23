@@ -131,7 +131,7 @@ function fpReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const fpTie=(S,o)=>{const c=(a,b)=>a!==b&&fpWinner(S)>=0,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const fpTie=(S,o)=>tieBy(S,o,(a,b)=>a!==b&&fpWinner(S)>=0);
 const EXPORT={fpTie,fpReview,FP_ROUNDS,FP_NEED,FP_N,FP_COLS,FP_SHOW,FP_BOT,fpHv,fpCat,fpName,fpNew,fpRemember,fpDeal,fpOpen,fpWho,fpTake,fpResolve,fpOver,fpWinner,fpEval,fpChoose,fpPlayRound,fpRank,fpSim};
 // CORE END
 
@@ -216,7 +216,7 @@ LS.register({
 .flippoker-rk b{color:var(--gold2)}.flippoker-rk span{color:var(--mu);font-size:11px}
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎 — 섞기를 ctx.hs로 해서. 친구 기기는 ()=>0로 섞은 가짜 카드를 공개 값으로 바꾼다). 8초는 기기마다 따로 센다
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -225,13 +225,13 @@ LS.register({
     ctx.body.innerHTML=`<div class="flippoker-sc"></div><div class="flippoker-mid"><div class="flippoker-cm"></div><div class="flippoker-msg"></div></div><div class="flippoker-tm"><i></i></div><div class="flippoker-g"></div>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),g=q('.flippoker-g'),msg=q('.flippoker-msg'),tm=q('.flippoker-tm i');
-    let phase='wait',sel=null,fresh=-1,last=null;
-    const handName=pi=>{const c=S.cur||last;if(!c)return'';const h=c.hands[pi];if(h.length<2||(S.cur&&fpOpen(S)<3))return'';return fpName(fpHv(h.concat(c.comm)))};
+    let phase='wait',sel=null,fresh=-1,last=null,cm=1; // cm = 이 기기가 받은 공용 카드 수(친구 기기는 'e'를 받기 전 뒤 두 장이 가짜, 12-23)
+    const handName=pi=>{const c=S.cur||last;if(!c)return'';const h=c.hands[pi];if(h.length<2||(S.cur&&Math.min(fpOpen(S),cm)<3))return'';return fpName(fpHv(h.concat(c.comm)))};
     const drawSc=()=>{const c=S.cur||last,who=S.cur&&phase==='pick'?fpWho(S):-1;
       q('.flippoker-sc').innerHTML=[mi,null,oi].map(i=>{if(i==null)return'<span class="flippoker-vs">VS</span>';const p=S.P[i],h=c?c.hands[i]:[],hn=handName(i);
         return`<div class="flippoker-pl${i===mi?' flippoker-me':''}${who===i?' flippoker-turn':''}">${mono(info(i),1)}<b>${esc(info(i).name)}${c&&c.seq[0]===i?'<small>선</small>':''}</b>
           <div class="flippoker-ph">${[0,1].map(k=>h[k]!=null?CARD(h[k]):BACK()).join('')}${hn?`<em class="flippoker-hn">${hn}</em>`:`<em class="flippoker-dots" aria-label="${p.wins}승">${'●'.repeat(p.wins)}${'○'.repeat(Math.max(0,FP_NEED-p.wins))}</em>`}</div></div>`}).join('')};
-    const drawCm=()=>{const c=S.cur||last,open=!c?0:S.cur?(phase==='show'?0:fpOpen(S)):3;q('.flippoker-cm').innerHTML='<small>공용</small>'+[0,1,2].map(k=>c&&k<open?CARD(c.comm[k]):BACK()).join('')};
+    const drawCm=()=>{const c=S.cur||last,open=!c?0:S.cur?(phase==='show'?0:Math.min(fpOpen(S),cm)):3;q('.flippoker-cm').innerHTML='<small>공용</small>'+[0,1,2].map(k=>c&&k<open?CARD(c.comm[k]):BACK()).join('')};
     const drawG=(can=false)=>{const c=S.cur||last;if(!c){g.innerHTML='';return}
       g.innerHTML=c.grid.map((x,i)=>{const o=c.own[i],up=phase==='show'||phase==='end'||o!=null;
         const lab=o!=null?`${o===mi?'내':esc(info(o).name)} 카드 `:'';
@@ -247,7 +247,7 @@ LS.register({
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
       // 1) 8초 보여 주기
-      phase='show';draw();msg.textContent='외우세요';
+      phase='show';cm=1;draw();msg.textContent='외우세요';
       let t=`${k}판, 선은 ${nm(A)}입니다. 카드 열두 장을 8초 동안 보여 드립니다.`;ctx.say(null,t);ctx.turn(null,'모두 외우는 중');
       tm.className='';void tm.offsetWidth;tm.style.animationDuration=FP_SHOW+'ms';tm.className='flippoker-run';
       for(let s=FP_SHOW/1000;s>0;s--){msg.textContent=`외우세요 · ${s}초`;await ctx.clock(1000)}
@@ -258,7 +258,7 @@ LS.register({
       while(S.cur.k<4){
         const pi=fpWho(S),kk=S.cur.k;
         if(kk===2){const cb=await ctx.act(null,'e'+k,()=>S.cur.comm.slice(1),{ok:v=>Array.isArray(v)&&v.length===2&&v.every(cOk)&&v[0]!==v[1]&&!v.includes(S.cur.comm[0])});
-          S.cur.comm[1]=cb[0];S.cur.comm[2]=cb[1];draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
+          S.cur.comm[1]=cb[0];S.cur.comm[2]=cb[1];cm=3;draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
         phase='pick';
         if(pi!==mi&&S.P[pi].type==='human'){draw();msg.textContent=`${jo(info(pi).name,'이','가')} 고르는 중`;ctx.turn(S.P[pi].id)}
         const cell=await ctx.act(S.P[pi].id,'p'+k+'n'+kk,async()=>{let cell;

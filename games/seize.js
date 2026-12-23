@@ -170,15 +170,15 @@ LS.register({
 .seize-mini i .seize-st{width:24px;height:24px}
 @media (max-width:359px){.seize-mini{grid-template-columns:repeat(5,32px)}.seize-mini i{height:32px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
     // 판은 화면 기준(나 1·왼쪽 위 0번 칸). 온라인 값은 자리 0이 1인 판 기준: 자리 1 기기는 판을 180도 돌려(칸 24-i, 위↔아래·왼쪽↔오른쪽) 읽는다
     const S=szNew(await ctx.rs('s')),fl=me!==PL[0],RM={S:'S',U:'D',D:'U',L:'R',R:'L'},gm=m=>fl?RM[m]:m;
     if(fl)S.val=S.val.map((v,i)=>S.val[24-i]);
     const mv=(pid,p,f)=>ctx.act(pid,'m'+S.round,async()=>gm(await f()),{secret:true,ok:v=>szMoves(S,p).includes(gm(v))}).then(gm);
-    let sel=null,can=[],sayT=0,tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
+    let sel=null,can=[],tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가');
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
+    const say=sayQ(ctx);
     ctx.body.innerHTML=`<div class="seize-wrap"><div class="seize-info"></div><div class="seize-bd"><div class="seize-g"></div><span class="seize-pw" data-p="1">${szSt(1)}</span><span class="seize-pw" data-p="2">${szSt(0,op.c)}</span></div><div class="seize-tip"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.seize-info'),g=wrap.querySelector('.seize-g'),tipEl=wrap.querySelector('.seize-tip'),pw=[0,...wrap.querySelectorAll('.seize-pw')];
     wrap.appendChild(ctx.talk);

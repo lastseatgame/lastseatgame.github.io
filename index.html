@@ -566,7 +566,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261221a"></script>
+<script src="survival.js?v=20261223a"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -778,6 +778,13 @@ function advance(S){
 }
 function finishRest(S){while(alive(S).length>1){startRound(S);playRound(S);while(advance(S).type==='round'){startRound(S);playRound(S)}}}
 function ranking(S){return[alive(S)[0].id,...S.outOrder.slice().reverse()]}
+// 게임 공용 도우미(12-23 감사 19번 — 전엔 게임 파일마다 복사돼 있었음)
+function tieBy(S,o,c){const P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))} // 1등·꼴찌 동점 묶음(c: 순위 비교 — 0이면 같은 자리)
+function tkRng(seed,k){return rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,seed))} // 대사용 난수: 판 시드+번호 → 온라인 기기마다 같은 대사
+const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`; // 초 → 분:초
+function sayQ(ctx){let T=0;return async(id,t)=>{const w=T-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);T=Date.now()+900+40*t.length}} // 앞 말 읽을 틈(0.9초+글자당 0.04초)이 지나야 다음 말
+function lineQ(ctx){return async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}} // 말하고 읽을 틈만큼 기다림
+function thinkQ(ctx,id){return async f=>{const w=ctx.think(id);await ctx.wait(30);const m=f();await w;return m}} // 차례 띠에 '생각 중…'을 띄운 채 수 계산
 // CORE END
 
 const $=s=>document.querySelector(s);
@@ -1126,7 +1133,7 @@ function netWait(run,ms){const n=Date.now();if(n-(run.lt||0)>1000)run.lag=0;cons
   if(c>=ms){run.lt=n;return Promise.resolve()}
   const t=n+ms-c;return new Promise(r=>setTimeout(()=>{const f=Date.now(),e=f-Math.max(t,run.lt||0);run.lt=Math.max(run.lt||0,f);if(e>300)run.lag+=e;r()},ms-c))}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261221a';
+const GVER='20261223a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1308,6 +1315,7 @@ function startGame(id,o={}){
       if(pr||!Array.isArray(res.tie)||!window.WHEEL)fin();else tieSpin(res,P,!!o.then,!!o.drawOk).then(fin)}};
   CUR=run;LASTID=id;show('play');
   Promise.resolve().then(()=>g.play(ctx)).catch(e=>{console.error(e);if(!run.dead){run.dead=true;
+    if(o.onErr)return o.onErr(e); // 서바이벌: 로비로 안 나가고 그 판을 봇 계산 결과로(12-23)
     openDlg(`<h3>문제가 생겼어요</h3><p class="mu">게임을 진행하다 오류가 났어요. 로비로 돌아갑니다.</p><button class="btn" data-close>확인</button>`);lobby()}});
   return ctx;// 온라인(online.js 퍼즐 겨루기)이 판 시작에 쓴다
 }
@@ -1414,10 +1422,10 @@ document.addEventListener('keydown',e=>{
 $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
-<script src="account.js?v=20261221d"></script>
-<script src="online.js?v=20261221c"></script>
+<script src="account.js?v=20261223a"></script>
+<script src="online.js?v=20261223a"></script>
 <script src="rank.js?v=20261218d"></script>
-<script src="sound.js?v=20261220a"></script>
+<script src="sound.js?v=20261223a"></script>
 <script src="wheel.js?v=20261219a"></script>
 </body>
 </html>

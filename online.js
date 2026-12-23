@@ -48,7 +48,8 @@ function olP(d){
 const olM=d=>typeof d.m==='string'&&d.m.length<=400?{m:d.m}:{};
 const olK=d=>d&&olI(d.r,0,1e5)&&olI(d.k,0,OL_MAX-1)?{r:d.r,k:d.k,...olM(d)}:null;
 // 자리 순서: 방장 먼저, 그다음 들어온 순
-function olOrder(PD,host){return Object.keys(PD).sort((a,b)=>(b===host)-(a===host)||PD[a].t-PD[b].t||(a<b?-1:1)).map(id=>({id,nm:PD[id].nm}))}
+// o: 이 기기가 그 사람 문서를 처음 본 시각(pData) — t는 쓸 때마다 새로라 준비만 눌러도 자리·색이 바뀌었음(12-23 감사 15번)
+function olOrder(PD,host){const o=id=>PD[id].o??PD[id].t;return Object.keys(PD).sort((a,b)=>(b===host)-(a===host)||o(a)-o(b)||(a<b?-1:1)).map(id=>({id,nm:PD[id].nm}))}
 // 사람(hs=[{id,name}]) + 빈 자리 봇. 사람은 type 'human'(CORE는 봇처럼 계획만 세우고 선언·고르기는 안 함)
 function olNewGame(R,hs,cols){
   cols=cols||olCols('');const used=cols.slice(0,hs.length),S=newGame(R,null,shuffle(BOTS.filter(b=>!used.includes(b.c)).map(b=>b.id),R).slice(0,OL_MAX-hs.length));
@@ -213,7 +214,8 @@ function pxAdd(X,k,i,v,sec){
 }
 // 숨긴 값(a.hide): 정한 사람 기기와 방장 기기만 안다. a.see(자리 번호)=심판이 정한 숨긴 값을 그 자리 사람에게만 보여 줌.
 //  pxKnow: 이 기기(me 자리, host 여부, cv=봇으로 바뀐 자리)가 i 자리 값을 알 수 있나. pxShow: 방장이 그 값을 공개 줄 L에 올리나(see가 남의 사람 자리일 때만)
-function pxKnow(a,i,me,host,cv){return!a.hide||host||i===me&&!cv.has(i)||a.see===me}
+// 내 자리가 봇으로 바뀐 뒤의 내 숨긴 값도 앎: 방장이 내 열쇠로 잠가 L에 실음(12-23 감사 1번), 봇이 되기 전에 정한 값은 이 기기 mine
+function pxKnow(a,i,me,host,cv){return!a.hide||host||i===me&&me>=0||a.see===me}
 function pxShow(a,P,u){if(!a.hide)return true;const s=P[a.see];return!!(s&&s.u&&s.u!==u)}
 // 퍼즐 겨루기(3단계): 남이 보낸 결과 [풀었나, 남은 초] 검사(0~제한 시간, 못 풀면 0)와 순위(푼 사람 → 남은 초 많은 순, 같으면 시드로 정한 순서 — 모든 기기가 같음)
 const pxRes=(v,lim)=>Array.isArray(v)&&v.length===2&&typeof v[0]==='boolean'&&Number.isInteger(v[1])&&v[1]>=0&&v[1]<=lim&&(v[0]||v[1]===0);
@@ -314,6 +316,9 @@ function s7VOk(v){const I=Number.isInteger,b=x=>x===0||x===1;return!!v&&typeof v
 const FAKE=/[?&]olfake\b/.test(location.search),FB=/[?&]fb\b/.test(location.search);
 if(!FAKE&&!FB&&!/github\.io$/.test(location.hostname))return;
 const F=FAKE?{room:null,p:{},k:{}}:null;// 가짜 저장소(화면 시험)
+// 가짜 모드 쓰기·읽기 셈(nw·nr, 12-23 감사 9번 — 무료 한도는 읽기 5만이 먼저 참): 방 문서·p는 방의 모든 기기가 구독, k는 방장만 → 쓰기 1번에 읽기 n번
+// shortcut: 들어갈 때 한 번 읽기(get)·쓴 기기 자신의 읽기도 구독 수에 넣은 위쪽 어림, 실제 수는 Firebase 콘솔 사용량으로 맞춰 볼 것
+const fw=n=>{F.nw=(F.nw||0)+1;if(!n)F.np=(F.np||0)+1;F.nr=(F.nr||0)+(n||Math.max(1,Object.keys(F.p).length))};
 let db=null,U='',C=null,busy=false;// C = 지금 들어간 방
 const now=()=>Date.now()+(C&&C.skew||0);
 // 이 창이 다른 창·기기에 밀려났나(account.js lsOff)
@@ -470,18 +475,18 @@ function myName(){
 // 방 문서 쓰기(방장만). 하트비트를 늘 같이 쓴다
 function hw(o){
   C.lastW=Date.now();
-  if(FAKE){F.nw=(F.nw||0)+1;Object.assign(F.room,o,{hb:Date.now()});const c=C;setTimeout(()=>C===c&&roomData({...F.room},true),20);return}
+  if(FAKE){fw();Object.assign(F.room,o,{hb:Date.now()});const c=C;setTimeout(()=>C===c&&roomData({...F.room},true),20);return}
   rref(C.code).update({...o,hb:SV()}).catch(warn);
 }
 // 내 참가자 문서 p 쓰기: 라운드가 바뀌었으면 선언·골랐음을 지우고
 function my(o){
   const rk=C.V?C.V.rk:0;if(C.my.r!==rk)Object.assign(C.my,{r:rk,a:-1,d:false});Object.assign(C.my,o);
-  if(FAKE){F.nw=(F.nw||0)+1;F.p[U]={...C.my,t:Date.now()};const c=C;setTimeout(()=>C===c&&pData(F.p),20);return}
+  if(FAKE){fw();F.p[U]={...C.my,t:Date.now()};const c=C;setTimeout(()=>C===c&&pData(F.p),20);return}
   sub('p').set({...C.my,t:SV()}).catch(warn);
 }
 // 고른 의자는 따로(k/{내 uid}, 본인·방장만 읽음). 그다음 p에 '골랐음'만 → 다른 사람 화면에 ✓
 function myK(k){
-  if(FAKE)F.nw=(F.nw||0)+1,F.k[U]={r:C.V.rk,k};else sub('k').set({r:C.V.rk,k,t:SV()}).catch(warn);
+  if(FAKE)fw(1),F.k[U]={r:C.V.rk,k};else sub('k').set({r:C.V.rk,k,t:SV()}).catch(warn);
   my({d:true});
 }
 // ts0: 방이 생긴 시각(ms) — 같은 코드 옛 방의 강퇴 기록은 무시하려고
@@ -512,28 +517,31 @@ async function make(pub){
     enter(code,true);my({});return}
   msg('지금은 방을 만들 수 없어요. 조금 뒤 다시 해 주세요');
 }
+// 끝난 방(st 'end' — 마지막 의자·일곱 밤 결과 화면)에 그 판 사람이 새로 고침으로 돌아옴(12-23 감사 6번). 남은 못 들어옴(꽉 찬 방에 끼지 않게). olIn은 판 중일 때만 참
+const olWas=d=>d.st==='end'&&olIn({...d,st:'play'},U);
 // pw: 비밀번호 창에서 넣은 값(없으면 잠긴 방일 때 창을 연다)
 async function join(code,pw){
   msg('방에 들어가는 중…');await conn();
-  if(FAKE){const r=(F.list||[]).find(x=>x.id===code);if(r&&r.lk&&pw!==r.pw)return msg(''),pwDlg(code,pw==null?'':'비밀번호가 달라요');if(F.room&&F.room.host!==U){const ig=olIn(F.room,U);if(F.room.st!=='wait'&&!ig)return msg('이미 게임 중인 방이에요');enter(code,false,0);C.rj=ig&&Date.now();my(ig?{}:{d:true});return}if(F.room&&F.room.host===U&&pxCan(code,F.room)){enter(code,true,0);C.rj=Date.now();return}return make(false)}// 남의 가짜 방(두 기기 시험 sim/play-practice.js가 옮겨 줌)엔 규칙 소개 없이 준비 완료로
+  if(FAKE){const r=(F.list||[]).find(x=>x.id===code);if(r&&r.lk&&pw!==r.pw)return msg(''),pwDlg(code,pw==null?'':'비밀번호가 달라요');if(F.room&&F.room.host!==U){const ig=olIn(F.room,U);if(F.room.st!=='wait'&&!ig&&!olWas(F.room))return msg('이미 게임 중인 방이에요');enter(code,false,0);C.rj=ig&&Date.now();my(ig?{}:{d:true});return}if(F.room&&F.room.host===U&&pxCan(code,F.room)){enter(code,true,0);C.rj=Date.now();return}return make(false)}// 남의 가짜 방(두 기기 시험 sim/play-practice.js가 옮겨 줌)엔 규칙 소개 없이 준비 완료로
   const s=await rref(code).get();
   if(!s.exists)return msg('방을 찾지 못했어요. 코드를 확인해 주세요');
   const d=s.data(),inGame=olIn(d,U);// 하던 판(서바이벌·단독 게임)에 다시 들어옴
   // 방장이 판 중 새로 고침(12-20): 단독 게임 판이고 이 기기에 판 상태가 있으면 방장으로 이어 함. 아니면(일곱 밤·마지막 의자·퍼즐 겨루기) 예전처럼 닫음
   if(d.host===U&&d.st!=='wait'&&!pxCan(code,d)){bye({code,host:true,PD:{},KD:{}});return msg('끊긴 방이라 닫았어요. 새로 만들어 주세요')}
   if(d.host!==U&&Date.now()-ms(d.hb)>OL_LIVE)return msg('방장이 자리를 비운 방이에요');
-  if(d.st!=='wait'&&!inGame)return msg('이미 게임 중인 방이에요');
+  if(d.st!=='wait'&&!inGame&&!olWas(d))return msg('이미 게임 중인 방이에요');
   if(d.st==='wait'&&d.host!==U&&d.n>=OL_MAX)return msg('방이 꽉 찼어요');
   // 이 방에서 내보내진 사람(이 방이 생긴 뒤 기록)은 못 들어온다 — 규칙도 막지만 먼저 알려 준다
   if(d.host!==U){const k=await rref(code).collection('b').doc(U).get();if(k.exists&&!(ms(k.data().t)<ms(d.ts)))return msg('방장이 내보낸 방이라 들어갈 수 없어요')}
   // 잠긴 방: 이미 들어와 있던 사람(새로 고침)은 그대로, 아니면 비밀번호를 j/{내 uid}에 적어 본다 — 틀리면 규칙이 막는다
   if(d.lk===true&&d.host!==U&&!inGame&&!(await rref(code).collection('p').doc(U).get()).exists){
-    if(pw==null)return msg(''),pwDlg(code);
-    try{await rref(code).collection('j').doc(U).set({pw})}catch(e){if(e&&e.code==='permission-denied')return msg(''),pwDlg(code,'비밀번호가 달라요');throw e}
+    // 새로 고침(12-23): 전에 맞힌 번호(j)가 남아 있으면 규칙이 p 쓰기를 받는다 → 먼저 써 보고, 거절될 때만 비밀번호를 묻는다
+    if(pw==null)try{await rref(code).collection('p').doc(U).set({nm:myName(),r:0,a:-1,d:false,t:SV()})}catch(e){if(e&&e.code==='permission-denied')return msg(''),pwDlg(code);throw e}
+    else try{await rref(code).collection('j').doc(U).set({pw})}catch(e){if(e&&e.code==='permission-denied')return msg(''),pwDlg(code,'비밀번호가 달라요');throw e}
   }
   // 하던 판에 다시 들어옴: 내 문서가 남아 있으면 그대로(이 라운드에 고른 것 유지), 나갈 때 지워졌으면 다시 써야 방장이 내 자리를 봇으로 안 바꾼다
   const had=inGame&&!!(await rref(code).collection('p').doc(U).get().catch(()=>null))?.exists;
-  enter(code,d.host===U,ms(d.ts));C.rj=inGame&&Date.now();if(!had)my({});
+  enter(code,d.host===U,ms(d.ts));C.rj=inGame&&Date.now();if(!had||inGame&&olSv(d.g))my({});// 일곱 밤은 남은 p도 다시 씀(무응답으로 빠진 자리 되돌림, 12-23)
   // 규칙을 아는 사람은 건너뛰고, 모르는 사람은 읽는 동안 방장이 기다린다(대표 12-06). 고른 게임의 소개(12-18 점검: 늘 마지막 의자였음)
   if(!inGame&&d.st==='wait'&&d.host!==U&&!AUTO){const pg=olPg(d.g);if(INTRO[pg])openIntro('ready',pg,ready);else ready()}
 }
@@ -621,7 +629,7 @@ document.addEventListener('visibilitychange',()=>{if(C&&!document.hidden){C.vis=
 //  화면이 3초 넘게 가려졌다 돌아오거나, 판 중 방장 신호가 20초 넘게 안 오면 파이어베이스 연결을 끊었다 다시 잇는다(쓰기는 줄 서서 그대로, 30초에 한 번까지)
 let NETH=0,NETR=0;
 function olReconnect(){if(FAKE||!db||Date.now()-NETR<30000)return;NETR=Date.now();db.disableNetwork().then(()=>db.enableNetwork()).catch(warn)}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)NETH=Date.now();else if(C&&NETH&&Date.now()-NETH>3000)olReconnect()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)NETH=Date.now();else if(C&&NETH&&Date.now()-NETH>3000){olReconnect();if(C.sv7&&!C.host&&Date.now()-NETH>15000)my({})}});// 일곱 밤 친구: 오래 가려졌다 오면 p를 써서 「돌아왔어요」(방장 s7Miss가 되돌림)
 // soft: 같은 브라우저 새 창에 밀려남(account.js lsStop → olOff) — 페이지를 닫을 때(pagehide)처럼 나간다: 판 중 방장은 방을 남기고, 다시 들어오기 열쇠도 남김(새 창이 이어 받게)
 function leave(t,soft){netBar(false);band('olHw','');band('olWt','');wake(false);
   try{sessionStorage.removeItem('ls_olr')}catch(e){}
@@ -641,6 +649,7 @@ const pxKeep=()=>C.host&&C.px&&!C.px.fin&&!C.sv7&&!pxRc(C.px.pg)&&C.room&&C.room
 addEventListener('pagehide',()=>{if(!C)return;if(!pxKeep())return bye(C);pxHs(C.px);lsSet('ls_olh',C.code)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&C&&C.host&&C.px)pxHs(C.px)});
 // 12-20: 봇이 대신 두던 내 자리를 화면을 누르면 돌려받는다(방장은 바로, 친구는 다음 차례부터)
+addEventListener('pointerdown',()=>{if(C&&C.sv7&&!C.host&&C.s7m>=2){C.s7m=0;my({})}},true);// 일곱 밤: 꼭 고르는 질문을 두 번 놓친 뒤 화면을 누르면 p를 한 번(방장이 다시 물음)
 addEventListener('pointerdown',()=>{const R=C&&C.px;if(!R||R.fin||R.me<0||$('#play').hidden)return;if(R.host){if(R.ha)pxHa(R,false)}else if(R.cv.has(R.me))pxBk(R)},true);
 // 방장 화면이 다시 보이면(링크 보내러 카톡에 다녀옴 — 그동안 타이머가 멈춰 하트비트가 없었음) 바로 신호
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&C&&C.host)hw({})});
@@ -660,6 +669,7 @@ function roomData(d,srv){
 function pData(raw){
   if(!C)return;const PD={};
   for(const[id,d]of Object.entries(raw||{}))if(OL_ID.test(id)){const v=olP(d);if(v)PD[id]=v}
+  const ft=C.ft||(C.ft={});for(const id of Object.keys(ft))if(!PD[id])delete ft[id];for(const id of Object.keys(PD))PD[id].o=ft[id]??(ft[id]=PD[id].t);// 나갔다 오면 맨 뒤
   C.PD=PD;
   if(FAKE)kData(F.k);
   if(C.px)pxFeed(C.px,PD);
@@ -677,12 +687,14 @@ function tick(){
     band('olHw',wt&&gap>OL_GONE?'방장 연결을 기다리는 중… 방장 화면이 다시 켜지면 이어져요.':'')}
   if(C.host){
     // 잊은 방: 다른 사람 없이 대기실·결과 화면에 OL_IDLE 넘게 있으면 닫고 로비로(하트비트 쓰기가 계속 쌓이지 않게)
-    const al=!Object.keys(C.PD).some(id=>id!==U)&&C.room&&(C.room.st!=='play'||!!C.px&&!!C.px.fin&&!C.sv7);
+    // 앱을 쓸어 닫으면 그 사람 문서가 남음 → 문서를 OL_IDLE 넘게 안 쓴 사람은 없는 사람으로(12-23 감사 8번)
+    const al=!Object.keys(C.PD).some(id=>id!==U&&n-C.PD[id].t<OL_IDLE)&&C.room&&(C.room.st!=='play'||!!C.px&&!!C.px.fin&&!C.sv7);
     if(!al)C.al=0;else if(!C.al)C.al=Date.now();else if(Date.now()-C.al>OL_IDLE)return leave('혼자 10분 동안 아무도 없어서 방을 닫았어요.');
     if(C.H&&C.H.ph!=='end'&&olTick(C.H,n,C.PD,C.KD)){const g=olPub(C.H);if(g.length<=20000)hw(C.H.ph==='end'?{st:'end',g}:{g})}
     else if(C.px){const X=C.px;// 사람 자리가 나가고 OL_REJ 안에 안 돌아오거나(새로 고침은 그대로) OL_PT 넘게 안 정하면 그 자리는 봇이 맡는다(일곱 밤 메인 게임은 30초 — 여덟 명이 한 사람을 2분씩 기다리지 않게)
       const gone=u=>{if(C.PD[u]){delete C.gn[u];return false}return Date.now()-(C.gn[u]??(C.gn[u]=Date.now()))>OL_REJ};
-      for(const w of X.w.slice())if(!w.done&&!w.loc&&w.i>=0&&X.P[w.i].u&&(Date.now()-w.t0>pxLim(X,w)||gone(X.P[w.i].u)))pxBot(X,w);
+      // 열쇠(ky)는 봇이 대신 못 정함(12-23 감사 1번: 봇 열쇠로 잠그면 그 친구가 못 풀어 방에서 나갔음) — 돌아와 보낼 때까지 기다림
+      for(const w of X.w.slice())if(!w.done&&!w.loc&&w.k!=='ky'&&w.i>=0&&X.P[w.i].u&&(Date.now()-w.t0>pxLim(X,w)||gone(X.P[w.i].u)))pxBot(X,w);
       // 12-20: 방장 자기 차례도 같은 제한(일곱 밤은 그대로) — 넘으면 방장 자리도 봇이 둔다
       if(!C.sv7&&!X.ha&&X.w.some(w=>!w.done&&w.loc&&w.i===X.me&&!w.a.wait&&Date.now()-w.t0>pxLim(X,w)))pxHa(X,true);
       // 판 상태 저장본(pxHs)도 같이 — 늘 방 문서보다 새것(방장 새로 고침, 12-20)
@@ -697,7 +709,7 @@ function tick(){
 }
 
 // ── 대기실 ──
-function toRoom(){if(C.px){C.px=null;stopGame()}C.pxq=null;Object.assign(C,{S7:null,Y:null,sv7:false,s7d:'',s7a:0,s7n:0,s7k:null,s7x:0,s7rr:0,ended:null});closeDlg();hideCard();clearTimers();phase='idle';C.V=null;vWatch(null);C.key=null;C.rk=0;ready();roomView();show('room')}
+function toRoom(){if(C.px){C.px=null;stopGame()}C.pxq=null;Object.assign(C,{S7:null,Y:null,sv7:false,s7d:'',s7a:0,s7n:0,s7k:null,s7x:0,s7rr:0,s7m:0,s7q:null,ended:null});closeDlg();hideCard();clearTimers();phase='idle';C.V=null;vWatch(null);C.key=null;C.rk=0;ready();roomView();show('room')}
 function roomView(){
   const L=olOrder(C.PD,C.hostId).slice(0,OL_MAX),g=$('#olGo'),cols=olCols(C.code),kickable=id=>C.host&&id!==U&&!!(C.room&&C.room.st==='wait');
   // 고른 게임(대기실 방 문서 g): 1:1 게임이면 자리 2칸, 사람이 더 많으면 시작 못 함
@@ -742,7 +754,7 @@ function go(){
   // 규칙 보는 사람이 있으면 묻는다(서바이벌·단독 게임 같게, 12-18 점검)
   const nr=hs.filter(h=>!rdy(h.id)).length,ask=()=>!nr||confirm(`아직 ${nr}명이 규칙을 보고 있어요. 그래도 시작할까요?`);
   if(OL_PX.includes(pg)){const race=pxRc(pg);if(hs.length>N||race&&hs.length<2||!ask())return;C.s=olGs(wg);
-    const P=[...hs.map(h=>({u:h.id,nm:h.name})),...shuffle(BOTS.map(b=>b.id),Math.random).slice(0,race?0:N-hs.length).map(b=>({b}))];
+    const used=olCols(C.code).slice(0,hs.length),P=[...hs.map(h=>({u:h.id,nm:h.name})),...shuffle(BOTS.filter(b=>!used.includes(b.c)).map(b=>b.id),Math.random).slice(0,race?0:N-hs.length).map(b=>({b}))];// 사람 색과 같은 봇은 뺌(12-23 감사 14번, olNewGame·s7Start와 같게)
     hw({st:'play',n:hs.length,g:pxPub({pg,sd:(Math.random()*4294967296)>>>0,P,L:[],cv:[]})});return}
   if(pg==='sv7'){if(hs.length<2||!ask())return;return s7Start(hs)}
   if(!ask())return;
@@ -755,7 +767,6 @@ function again(){C.rk0=C.H.rk;C.H=null;hw({st:'wait',g:'',n:Math.max(1,Math.min(
 // ── 판(모두 방 문서 g를 받아 그린다. 오프라인 화면 함수를 그대로 씀) ──
 function apply(V){
   C.V=V;vWatch(V);
-  if(V.ph==='end')return vEnd(V);
   const key=V.P.map(p=>p.id).join();
   if(C.key!==key){// 첫 판·다시 들어옴: 좌석 새로
     C.key=key;C.rk=0;closeDlg();hideCard();noIntro();
@@ -765,6 +776,7 @@ function apply(V){
     C.hus=new Set(V.P.filter(p=>p.hu&&!p.me).map(p=>p.id));C.miss=new Set();
     for(const id of C.hus)$('#s-'+id+' .av').insertAdjacentHTML('beforeend','<span class="ost"></span>');
   }
+  if(V.ph==='end')return vEnd(V);// 끝난 판에 새로 고침으로 돌아와도(12-23 감사 6번) 위에서 자리를 먼저 그림 — vEnd는 S가 있어야 함. 기록은 olBook이 한 번만
   if(V.rk!==C.rk&&(V.ph==='talk'||V.ph==='shut'))vRound(V);
   if(V.ph==='reveal'&&C.rv!==V.rk)vReveal(V);
   if(V.ph==='elim'&&C.el!==V.rk)vElim(V);
@@ -864,7 +876,7 @@ function pxApply(X){
     noIntro();
     // mine = 이 기기에서 정해 보낸 값(이 기기 저장소, 방 코드·시드별): 다시 들어오면 같은 값을 다시 내서 방장 기록과 어긋나지 않게(열쇠 ky 포함)
     const mk='ls_pxm_'+C.code+'_'+X.sd,mine=(()=>{try{const o=JSON.parse(lsGet(mk));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
-    C.pxq={p:[],k:[]};const rj=Date.now()-(C.rj||0)<8000;// 들어온 지 8초 안의 첫 판만(일곱 밤 화면으로 들어온 뒤 다음 판까지 남지 않게)
+    C.pxq={k:[]};const rj=Date.now()-(C.rj||0)<8000;// 들어온 지 8초 안의 첫 판만(일곱 밤 화면으로 들어온 뒤 다음 판까지 남지 않게)
     // ff(12-20): 다시 들어와(새로 고침) 판을 처음부터 다시 둘 때, 이미 정해진 값까지는 기다림·「다음」 단추 없이 빨리 감는다(처음 모르는 값에서 끝)
     R=C.px={pg:X.pg,sd:X.sd,P:X.P,me:ref?-1:me,ref,host:C.host,got:{},w:[],cv:new Set(X.cv),rc:{...X.rc},bkd:{},ha:false,L:[],hold:{},inb:{},dirty:false,mk,mine,ky:pxKyOk(mine.ky)?mine.ky:pxKey(),ff:rj&&X.L.length>0};
     if(C.host&&rj){const st=pxHl(R);if(st)Object.assign(R,st,{ff:true,dirty:true})}// 방장 새로 고침: 이 기기에 둔 판 상태(숨긴 값 포함)로 이어 함
@@ -874,7 +886,7 @@ function pxApply(X){
   // 남의 자리 봇 표시는 방 문서 그대로, 내 자리는 봇이 되면 그대로 두었다가 돌려받은 차례(rc)에 닿을 때 푼다
   const m=R.cv.has(R.me)||X.cv.includes(R.me);R.cv=new Set(X.cv);if(m)R.cv.add(R.me);else R.cv.delete(R.me);R.rc=X.rc||{};
   for(const[k,i,v]of X.L){const g=R.got[k]||(R.got[k]={});
-    if(!(i in g))g[i]=v;else if(i===R.me&&JSON.stringify(g[i])!==JSON.stringify(v))return R.cv.has(i)?pxRe(R):pxBad();}// 내가 낸 값과 다르면 판이 어긋난 것(내 자리가 이미 봇이면 다시 맞춤)
+    if(!(i in g))g[i]=v;else if(i===R.me&&JSON.stringify(g[i])!==JSON.stringify(v)&&JSON.stringify(g[i])!==JSON.stringify(pxOpen(R.ky,k,v)))return R.cv.has(i)?pxRe(R,X.L):pxBad();}// 내가 낸 값과 다르면 판이 어긋난 것(내 자리가 이미 봇이면 다시 맞춤)
   pxUp(R);pxWake(R);
 }
 // 게임 판 하나 시작(처음·방장 자리 봇으로 바꿈·돌려받음 때 다시). 기기마다 자기 자리가 'me'
@@ -902,7 +914,7 @@ function pxNx(R,ctx,p){const b=ctx.bar.querySelectorAll('button'),x=b.length===1
 const pxF=(R,w)=>()=>{R.inF=true;try{return w.f()}finally{R.inF=false}};
 // 처음 모르는 값 = 지금 차례: 빨리 감기 끝. 내 자리가 봇이면 「돌아왔어요」를 보내 다음 차례부터 돌려받음
 function pxFf(R){R.ff=false;if(!R.host&&R.me>=0&&R.cv.has(R.me))pxBk(R)}
-function pxBk(R){if(Date.now()-(R.bt||0)<5000)return;R.bt=Date.now();pxSend(R,'BACK',R.bt%1e9,false)}
+function pxBk(R){if(Date.now()-(R.bt||0)<5000)return;R.bt=Date.now();pxSend(R,'BACK',R.bt%1e9)}
 // 돌려받은 차례(rc)를 이미 기다리고 있었으면(봇 값 기다림) 이제 내가 둔다
 function pxUp(R){const k=R.rc[R.me];if(k==null)return;
   for(const w of R.w.slice())if(!w.done&&w.i===R.me&&!w.loc&&w.k===k&&!(w.i in(R.got[k]||{}))){R.cv.delete(R.me);w.loc=true;pxRun(R,w)}}
@@ -934,17 +946,24 @@ function pxWt(R){
 const olHome=()=>{const h=$('#home');if(h)h.textContent=!C?'로비로':C.host?'방 닫기':'방 나가기'};
 const pxBad=()=>leave('게임 기록이 맞지 않아 방에서 나왔어요.');
 // 12-18 점검: 시간 초과 경합(방장이 봇으로 정한 값 ≠ 내 늦은 값)으로 일곱 밤 방 전체에서 나갔음 → 이 판만 처음부터 다시 둔다(내 자리는 cv라 모든 값이 방장 기록에서 옴)
-function pxRe(R){if(C?.px!==R)return;lsSet(R.mk,null);C.px=null;stopGame();C.rj=Date.now();if(C.room)roomData(C.room)}
+// mine은 방장 기록 L에 있는 내 값만 지우고 남김: 열쇠(ky)와 봇이 되기 전에 정한 숨긴 값은 L에 없어 다시 둘 때 필요(12-23 감사 1번)
+function pxRe(R,L){if(C?.px!==R)return;const m={...R.mine};for(const[k,i]of L||[])if(i===R.me&&k!=='ky')delete m[k];lsSet(R.mk,JSON.stringify(m));C.px=null;stopGame();C.rj=Date.now();if(C.room)roomData(C.room)}
 // 방장: 정해진 값을 공개 줄에(숨긴 값은 see가 남의 사람 자리일 때만 — 아니면 방장 기기에만 둔다). see 값은 그 사람 열쇠로 잠가서
-function pxPut(R,w,v){if(!pxShow(w.a,R.P,U))return;
+// 봇이 대신 정한 남의 사람 자리 숨긴 값은 그 사람 열쇠로 잠가서(12-23 감사 1번 — 안 실으면 그 기기가 몰라 나중에 어긋나 방에서 나갔음)
+// v는 받는 순간 복사: 게임이 같은 배열을 나중에 바꿈(허세 카드 손 splice) — 열쇠를 기다렸다 잠그면 줄어든 손이 실렸음(12-23)
+function pxPut(R,w,v){const s=R.P[w.i];if(v!==undefined)v=JSON.parse(JSON.stringify(v));
+  if(!pxShow(w.a,R.P,U)){const kp=w.k!=='ky'&&s&&s.u&&s.u!==U&&R.cv.has(w.i)&&R.kp&&R.kp[w.i];if(kp)kp.then(K=>{if(C?.px!==R)return;pxAdd(R,w.k,w.i,pxLock(K,w.k,v),false);R.dirty=true});return}
   if(w.a.hide){const kp=R.kp&&R.kp[w.a.see];if(kp)kp.then(K=>{if(C?.px!==R)return;pxAdd(R,w.k,w.i,pxLock(K,w.k,v),false);R.dirty=true});return}
   pxAdd(R,w.k,w.i,v,!!w.a.secret);R.dirty=true;if(R.pf)R.pf()}
 // 남의 기기: 나에게 보여 준 see 값은 내 열쇠로 풀어서(틀리면 undefined → 게임 ok에서 걸림)
-const pxGot=(R,w,v)=>w.a.hide&&w.a.see===R.me&&w.i!==R.me?pxOpen(R.ky,w.k,v):v;
+// 내 자리 숨긴 값은 봇이 정했으면 잠긴 채로 옴(안 잠긴 건 내가 정한 값)
+const pxGot=(R,w,v)=>!w.a.hide?v:w.i===R.me?pxOpen(R.ky,w.k,v)??v:w.a.see===R.me?pxOpen(R.ky,w.k,v):v;
 // 판 시작: 방장이 아닌 사람은 열쇠(128비트)를 k로(본인·방장만 읽음) 한 번 보낸다. 다른 친구 기기는 모름(hide)
 const pxKey=()=>[...crypto.getRandomValues(new Uint32Array(4))].map(x=>x.toString(16).padStart(8,'0')).join('');
-function pxKeys(R,ctx){R.kp={};ctx.players.forEach((p,i)=>{const s=R.P[i];if(!s.u||s.u===C.hostId)return;
-  R.kp[i]=ctx.act(p.id,'ky',i===R.me?()=>R.ky:pxKey,{hide:true,quiet:true,ok:pxKyOk})})}
+// 열쇠는 그 사람 기기만 정함(봇이 대신 안 정함). 판을 다시 둬도(pxHa) 기다리던 잠금이 이어지게 받을 곳(R.kd)은 판 상태에 둔다
+function pxKeys(R,ctx){const D=R.kd||(R.kd={});R.kp={};ctx.players.forEach((p,i)=>{const s=R.P[i];if(!s.u||s.u===C.hostId)return;
+  if(!D[i]){let r;D[i]={p:new Promise(x=>r=x)};D[i].r=r}R.kp[i]=D[i].p;
+  ctx.act(p.id,'ky',()=>R.ky,{hide:true,quiet:true,ok:pxKyOk}).then(K=>{if(K)D[i].r(K)})})}
 // i: 자리 번호(-1=심판), k: 이 값의 이름(판 안에서 하나), f: 이 기기에서 정할 때 부름(내 차례=화면 입력, 봇·심판=계산), a.ok: 남이 정한 값 검사, a.secret: 몰래 고르기
 function pxAct(R,i,k,f,a,ctx){
   return new Promise(res=>{
@@ -954,11 +973,14 @@ function pxAct(R,i,k,f,a,ctx){
     // 12-20: 나갔다 돌아온 사람(BACK)의 자리는 다음 차례(숨긴 값 말고)부터 돌려준다 — 그 기기는 rc를 보고 같은 차례부터 직접 둠
     if(R.host&&!R.ff&&!(i in g)&&s&&s.u&&s.u!==U&&R.cv.has(i)&&!a.hide&&!a.wait){const q=R.inb[s.u];
       if(q&&q.BACK&&q.BACK!==R.bkd[i]){R.bkd[i]=q.BACK;R.cv.delete(i);R.rc[i]=k;R.dirty=true;ctx.say(null,`${s.nm} 님이 돌아왔어요. 이 차례부터 직접 둡니다.`)}}
-    const loc=i===R.me&&!R.cv.has(i)||R.host&&(i<0||!s.u||R.cv.has(i));
+    // 내 열쇠(ky)는 내 자리가 봇이어도 내가 보낸다(12-23 감사 1번). 남의 열쇠는 방장도 정하지 않고 받기만
+    const myKy=k==='ky'&&i===R.me&&!R.host,loc=myKy||k!=='ky'&&(i===R.me&&!R.cv.has(i)||R.host&&(i<0||!s.u||R.cv.has(i)));
     const w={i,k,f,a,ok,ctx,loc,t0:Date.now(),done:false};
     w.fin=v=>{if(w.done)return;w.done=true;R.w=R.w.filter(x=>x!==w);res(v)};
-    if(!pxKnow(a,i,R.me,R.host,R.cv))return w.fin(null);// 숨긴 값: 이 기기는 모름(방 문서에도 없음)
+    if(!myKy&&!pxKnow(a,i,R.me,R.host,R.cv))return w.fin(null);// 숨긴 값: 이 기기는 모름(방 문서에도 없음)
     if(i in g&&!(loc&&R.host&&!R.ff)){const v=R.host?g[i]:pxGot(R,w,g[i]);return ok(v)?w.fin(v):pxBad()}// 방장 기기의 값은 잠그지 않은 그대로
+    // 봇이 되기 전에 내가 정해 보낸 숨긴 값: 방장은 받은 그대로 둬서 L에 없음
+    if(!R.host&&i===R.me&&!loc&&a.hide&&Object.hasOwn(R.mine,k)){g[i]=R.mine[k];return w.fin(R.mine[k])}
     if(R.ff&&!(loc&&!R.host&&Object.hasOwn(R.mine,k)))pxFf(R);
     if(loc)pxRun(R,w);
     else if(!a.secret&&!a.quiet&&ctx.players[i])ctx.turn(ctx.players[i].id,`${ctx.players[i].name} 차례`);
@@ -969,7 +991,7 @@ function pxAct(R,i,k,f,a,ctx){
 // 이 기기가 정함: 내 차례(화면 입력)·봇·심판. 다시 들어온 기기는 전에 낸 값을 그대로
 function pxRun(R,w){const re=!R.host&&Object.hasOwn(R.mine,w.k),g=R.got[w.k];
   Promise.resolve().then(re?()=>R.mine[w.k]:pxF(R,w)).then(v=>{if(w.done||C?.px!==R||w.ctx.dead)return;g[w.i]=v;
-    if(R.host)pxPut(R,w,v);else{pxSave(R,w.k,v);pxSend(R,w.k,v,!!(w.a.secret||w.a.hide))}w.fin(v)},e=>console.error(e))}
+    if(R.host)pxPut(R,w,v);else{pxSave(R,w.k,v);pxSend(R,w.k,v)}w.fin(v)},e=>console.error(e))}
 function pxWake(R){
   for(const w of R.w.slice()){if(w.done)continue;const g=R.got[w.k]||(R.got[w.k]={});
     if(R.host){const s=R.P[w.i],q=s&&s.u&&R.inb[s.u];if(!q||!(w.k in q))continue;const v=q[w.k];delete q[w.k];
@@ -985,11 +1007,11 @@ function pxFeed(R,D){
   pxWake(R);
 }
 function pxSave(R,k,v){R.mine[k]=v;if(C?.px===R&&!R.fin)lsSet(R.mk,JSON.stringify(R.mine))}
-// 남의 기기: 내 값 보내기. 공개 값은 p, 몰래 고른 값은 k(본인·방장만 읽음). 앞 값이 덜 읽혔을 수 있어 끝 4개까지 같이
-function pxSend(R,k,v,sec){
-  const q=C.pxq[sec?'k':'p'];q.push([k,v]);if(q.length>4)q.shift();const m=pxOut(R.sd,q,!sec&&C.ch&&C.ch.sd===R.sd?C.ch.v:null);
-  if(!sec)return my({m});
-  if(FAKE)F.nw=(F.nw||0)+1,F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn);
+// 남의 기기: 내 값 보내기. 공개 값도 몰래 고른 값처럼 k로(본인·방장만 읽음) — 다른 친구는 방장이 쓴 방 문서 L로 받으니 p로 보내면 읽기만 사람 수만큼 늘었음(12-23 감사 9번).
+//  앞 값이 덜 읽혔을 수 있어 끝 4개까지 같이. 친구 한마디(olChat)는 모두가 보도록 그대로 p
+function pxSend(R,k,v){
+  const q=C.pxq.k;q.push([k,v]);if(q.length>4)q.shift();const m=pxOut(R.sd,q);
+  if(FAKE)fw(1),F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn);
 }
 function pxBot(R,w){
   R.cv.add(w.i);R.dirty=true;const p=w.ctx.players[w.i];if(p)p.type='calc';
@@ -1032,7 +1054,7 @@ function olChOpen(){if(!olChOn())return;const c=C.ch&&C.ch.sd===C.px.sd?C.ch:{n:
   $('#olcp').innerHTML=`<p>${left>0?`친구에게 한마디 · 이번 판 ${left}번 남음`:'이번 판 한마디를 다 썼어요'}</p><div>${OL_CHAT.map((t,k)=>`<button type="button" data-ch="${k}"${left>0&&!wait?'':' disabled'}>${esc(t)}</button>`).join('')}</div>`;
   $('#olcp').hidden=false;if(wait)setTimeout(()=>{if(!$('#olcp').hidden)olChOpen()},OL_CHT-(Date.now()-c.t)+50)}
 function olChat(k){if(!olChOn()||!(k>=0&&k<OL_CHAT.length))return;const R=C.px,t=Date.now();if(!C.ch||C.ch.sd!==R.sd)C.ch={sd:R.sd,n:0,t:0};const c=C.ch;
-  if(c.n>=OL_CHN||t-c.t<OL_CHT)return;c.n++;c.t=t;c.v=[Math.round(now()),k];my({m:pxOut(R.sd,C.pxq.p,c.v)});olChShow(U,k)}
+  if(c.n>=OL_CHN||t-c.t<OL_CHT)return;c.n++;c.t=t;c.v=[Math.round(now()),k];my({m:pxOut(R.sd,[],c.v)});olChShow(U,k)}
 // 받은 말: 위에 잠깐 띠 + 판 대화창(있으면)에 한 줄. 사람마다 마지막으로 본 시각보다 새 말만
 function olChFeed(PD){const R=C.px,seen=C.chs||(C.chs={});
   for(const[id,d]of Object.entries(PD)){if(id===U||!d.m)continue;const c=olChIn(d.m,R.sd);if(!c||c.t<=(seen[id]||0))continue;seen[id]=c.t;if(now()-c.t<30000)olChShow(id,c.k)}}
@@ -1077,10 +1099,15 @@ const s7Wait=(c,t)=>new Promise(r=>setTimeout(r,SVW(t))).then(()=>{if(C!==c)thro
 // 질문: 사람 자리 w에게 묻고, 모두 답하거나 마감(OL_T초 + 1.2초)까지. 답 없는 자리는 빠짐(부른 쪽이 봇 판단으로)
 function s7Ask(c,k,w,o,sec,ms){const K=c.S7;if(!w.length)return Promise.resolve({});
   K.q={i:++K.qi,k,w,o,dl:Math.round(now()+(ms||OL_T*1000)),s:sec?1:0};K.ans={};s7Send(c);
-  return new Promise((res,rej)=>{K.qr=()=>{if(C!==c){K.qr=null;return rej(S7X)}const q=K.q;if(!q.w.every(i=>i in K.ans)&&now()<q.dl+OL_GRACE)return;K.qr=null;K.q=null;res(K.ans)};s7Feed()})}
+  return new Promise((res,rej)=>{K.qr=()=>{if(C!==c){K.qr=null;return rej(S7X)}const q=K.q;if(!q.w.every(i=>i in K.ans)&&now()<q.dl+OL_GRACE)return;K.qr=null;K.q=null;s7Miss(c,q);res(K.ans)};s7Feed()})}
+// 무응답 셈(12-23 감사 8번): 앱을 쓸어 닫으면 p가 남아 질문마다 마감까지 기다렸음 → 꼭 고르는 질문(S7OPT 빼고)에 두 번 연속 답이 없으면 없는 사람(here)으로.
+//  그 사람이 p를 다시 쓰면(새로 고침·화면 다시 켬·화면 누름) s7Feed가 되돌림
+const S7OPT=['tk','pl','pa','db','of','ti'];
+function s7Miss(c,q){const K=c.S7;if(S7OPT.includes(q.k))return;for(const i of q.w){const s=K.S[i];if(!s||!s.u||s.u===U)continue;
+  if(i in K.ans)K.ms[i]=0;else if((K.ms[i]=(K.ms[i]|0)+1)===2)K.mt[i]=c.PD[s.u]?c.PD[s.u].t:0}}
 // 방장: 참가자 문서 m에서 이번 질문 답과 열쇠를 받는다(몰래 묻는 질문은 k 문서 답만)
 function s7Feed(){const K=C&&C.S7;if(!K)return;
-  K.S.forEach((s,i)=>{if(!s.u||s.u===U)return;for(const D of[C.PD,C.KD]){const d=D[s.u],a=d&&d.m&&olSvA(d.m);if(!a)continue;if(a.ky&&D===C.KD&&K.keys[i]!==a.ky){K.keys[i]=a.ky;if(K.ih&&K.st.idol&&!K.rk){K.ih=s7Ih(K,K.st.idol,K.ih.d);try{s7Send(C)}catch(e){}}}
+  K.S.forEach((s,i)=>{if(!s.u||s.u===U)return;if(K.ms[i]>=2&&C.PD[s.u]&&C.PD[s.u].t>K.mt[i])K.ms[i]=0;for(const D of[C.PD,C.KD]){const d=D[s.u],a=d&&d.m&&olSvA(d.m);if(!a)continue;if(a.ky&&D===C.KD&&K.keys[i]!==a.ky){K.keys[i]=a.ky;if(K.ih&&K.st.idol&&!K.rk){K.ih=s7Ih(K,K.st.idol,K.ih.d);try{s7Send(C)}catch(e){}}}
     const q=K.q;if(q&&a.i===q.i&&q.w.includes(i)&&!(i in K.ans)&&(D===C.KD)===!!q.s&&olSvOk(q,a.v)&&!(q.k==='vote'&&a.v===i))K.ans[i]=a.v}});
   if(K.qr)K.qr()}
 // 숨은 방패 알림: 사람 자리마다 그 사람 열쇠로 1(받음)/0을 잠가서(길이가 같아 g로는 누가 받았는지 모름). 열쇠가 아직 없는 사람은 못 받음(shortcut)
@@ -1108,12 +1135,12 @@ function s7Start(hs){
   const cols=olCols(C.code),used=cols.slice(0,hs.length),bots=shuffle(BOTS.filter(b=>!used.includes(b.c)),Math.random).slice(0,OL_MAX-hs.length);
   const S=[...hs.map(h=>({u:h.id,nm:h.name})),...bots.map(b=>({b:b.id}))],ids=S.map((s,i)=>s.u?'h'+i:s.b),st=svNew();
   st.ps.forEach((p,i)=>p.id=ids[i]);
-  const c=C;c.S7={st,S,ids,R:Math.random,rt:new Set(),back:[],n:0,ln:[],q:null,qi:0,ans:{},keys:{},r:{},ph:'am',ih:null,pxOn:false,px0:null,co:0,rk:null};
+  const c=C;c.S7={st,S,ids,R:Math.random,rt:new Set(),back:[],n:0,ln:[],q:null,qi:0,ans:{},keys:{},r:{},ph:'am',ih:null,pxOn:false,px0:null,co:0,rk:null,ms:{},mt:{}};
   s7Run(c).catch(e=>{if(e!==S7X)console.error('일곱 밤',e)});
 }
 async function s7Run(c){
   const K=c.S7,st=K.st,R=K.R,id=i=>K.ids[i],seat=x=>K.ids.indexOf(x),nm=x=>s7Nm(K.S,seat(x))+'님',al=()=>svAlive(st),hum=new Set(K.ids.filter((x,i)=>K.S[i].u));
-  const here=x=>{const s=K.S[seat(x)];return!!s.u&&(s.u===U||!!c.PD[s.u])},live=x=>svP(st,x).alive&&here(x);// 물을 사람: 방에 있는 사람 자리(here), 그중 살아 있는(live)
+  const here=x=>{const s=K.S[seat(x)];return!!s.u&&(s.u===U||!!c.PD[s.u]&&!(K.ms[seat(x)]>=2))},live=x=>svP(st,x).alive&&here(x);// 물을 사람: 방에 있는 사람 자리(here), 그중 살아 있는(live)
   // 심리전(12-19): 말 기록·믿음은 방장 st에만(CORE svSay·svVoteAfter·svPicked·svTieBot…), g엔 말 줄·믿음(tr)·오늘 약속(pc)만. 사람끼리 약속은 받은 사람이 고름
   const pacts=()=>(st.talk&&st.talk.day===st.day?st.talk.ls:[]).filter(r=>r.k==='pact'&&r.ok),paired=(a,b)=>pacts().some(r=>r.f===a&&r.to===b||r.f===b&&r.to===a);
   const avoid=(h,cs)=>{const m=pacts().filter(r=>r.f===h||r.to===h).map(r=>r.f===h?r.to:r.f),o=cs.filter(x=>!m.includes(x));return o.length&&o.length<cs.length?o:cs};// 답 없는 사람 자리를 봇 판단으로 정할 때 약속한 사람은 빼 줌
@@ -1316,7 +1343,7 @@ async function s7Run(c){
   K.ph='final';K.r={a:A,b:B};
   const jw=Object.keys(j.by).filter(x=>here(x)&&st.ghost[x]!==a&&st.ghost[x]!==b).map(seat),aj=await s7Ask(c,'jy',jw,[A,B],1);
   for(const[i,v]of Object.entries(aj)){const x=id(+i),t=id(v);if(t!==j.by[x]&&(t===a||t===b)){j.v[j.by[x]]--;j.v[t]++;j.by[x]=t}}
-  j.fav=j.v[a]!==j.v[b]?(j.v[a]>j.v[b]?a:b):svP(st,a).chips>=svP(st,b).chips?a:b;// svJury와 같은 기준(사람 표로 바뀐 뒤 다시)
+  {const ca=svP(st,a).chips,cb=svP(st,b).chips;j.fav=j.v[a]!==j.v[b]?(j.v[a]>j.v[b]?a:b):ca!==cb?(ca>cb?a:b):R()<.5?a:b}// svJury와 같은 기준(사람 표로 바뀐 뒤 다시 — 표·칩 모두 같으면 추첨, 12-23 감사 12번)
   const by=Object.fromEntries(Object.entries(j.by).map(([x,t])=>[seat(x),seat(t)])),F={a:A,b:B,jv:{a:j.v[a],b:j.v[b]},by,fav:seat(j.fav),g:[],w:[],sc:[0,0]};
   s7Put(c,'final',{...F,jy:1},[[-1,`배심원 표 ${j.v[a]} 대 ${j.v[b]}. ${nm(j.fav)}이 첫 판 보드를 고르고, 끝까지 비기면 우승합니다.`]]);await s7Wait(c,6000);
   let fs=shuffle(svSet('final').filter(g=>s7Ok(g,2)),R);if(!fs.length)fs=shuffle(svSet('cliff').filter(g=>s7Ok(g,2)),R);
@@ -1343,10 +1370,12 @@ const s7Me=Y=>Y.S.findIndex(s=>s.u===U);
 // 숨은 방패가 내 손에: 방장은 상태로, 친구는 내 열쇠로 푼 값
 function s7Mine(Y){if(!Y.id)return false;if(C.host)return!!C.S7&&C.S7.st.idol===C.S7.ids[0];const me=s7Me(Y),c=Y.ih&&Y.ih.v[me];return!!c&&!!C.s7k&&pxOpen(C.s7k,'svi'+Y.ih.d,c)===1}
 // 친구 답 보내기: 몰래 묻는 건 k(본인·방장만 읽음, 열쇠도 같이), 나머지는 p
-function s7Out(i,v,sec){if(sec){const m=JSON.stringify(['sv',i,v,C.s7k]);if(FAKE)F.nw=(F.nw||0)+1,F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn)}else my({m:JSON.stringify(['sv',i,v])})}
+function s7Out(i,v,sec){if(sec){const m=JSON.stringify(['sv',i,v,C.s7k]);if(FAKE)fw(1),F.k[U]={r:0,k:0,m};else sub('k').set({r:0,k:0,m,t:SV()}).catch(warn)}else my({m:JSON.stringify(['sv',i,v])})}
 function s7Apply(Y){
   C.Y=Y;C.sv7=true;const me=s7Me(Y);
   if(!C.host&&me>=0&&!C.s7k){const kk='ls_s7k_'+C.code;C.s7k=lsGet(kk);if(!pxKyOk(C.s7k)){C.s7k=pxKey();lsSet(kk,C.s7k)}s7Out(0,null,1)}// 판 시작: 내 열쇠를 k로 한 번(숨은 방패 알림을 풀 때 씀)
+  // 내가 놓친 꼭 고르는 질문 수(방장 s7Miss와 같은 셈) — 2번이면 방장이 없는 사람으로 보니 화면을 누를 때 알림(아래 pointerdown)
+  if(!C.host&&me>=0){const q0=C.s7q;if(q0&&q0.i!==(Y.q&&Y.q.i)&&!S7OPT.includes(q0.k)&&q0.w.includes(me))C.s7m=C.s7a===q0.i?0:(C.s7m|0)+1;C.s7q=Y.q}
   if(C.s7rr){if(Y.q&&Y.q.i===C.s7rr)return;C.s7rr=0;stopGame()}// 재도전 퍼즐 푸는 중: 마감 전엔 판 화면 그대로
   // 새로 고침으로 돌아왔는데 그 판 앞 기록이 잘렸으면(L0>0) 따라잡을 수 없으니 방에서 나가지 말고 그 판만 구경(내 자리는 방장 쪽에서 30초 뒤 봇)
   const inPx=!!Y.px&&Y.px.P.some(s=>s.u===U)&&(C.host||!Y.px.L0||!!C.px&&C.px.sd===Y.px.sd);

@@ -270,7 +270,7 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=op.lv||ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
@@ -280,9 +280,8 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.linkduel-info'),bd=wrap.querySelector('.linkduel-bd'),sv=wrap.querySelector('.linkduel-svg'),cells=wrap.querySelector('.linkduel-cells'),nx=wrap.querySelector('.linkduel-next');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 '생각 중…'을 띄운 채 0.7~2초 뒤에 둔다
-    let sayT=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=i=>{const t=!view.paths&&!ldFull(S)&&ldStep(S).who===i;
       return`<div class="linkduel-side${t?' linkduel-turn':''}"><span class="linkduel-dot" style="--c:${i?op.c:'#ecd29a'}"></span><div><b>${esc(nm(i))}</b><small>${S.first===i?'선공 · 짝 놓기':'후공 · 새 숫자'}</small></div><em>${'●'.repeat(score[i])}${'○'.repeat(LD_WIN-score[i])}</em></div>`};
     const draw=()=>{info.innerHTML=side(0)+`<div class="linkduel-mid">${bn}판</div>`+side(1);sv.innerHTML=ldSvg(S,view);

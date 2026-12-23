@@ -158,7 +158,7 @@ function tgReview(S,N){
   return o.map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tgTie=(S,o)=>{const c=(a,b)=>b.wins-a.wins||b.pulls-a.pulls,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tgTie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins||b.pulls-a.pulls);
 const EXPORT={tgTie,tgReview,TG_CH,TG_END,TG_WIN,TG_MAXG,TG_MAX,tgCap,TG_STY,TG_K,tgSt,tgNew,tgGame,tgOver,tgStep,tgNext,tgEv,tgV,tgH,tgEq,tgView,tgGuess,tgVals,tgBot,tgTalk,tgRank,tgSim};
 // CORE END
 
@@ -176,7 +176,7 @@ LS.register({
 <li>건 칩은 이기든 지든 <b>사라져요</b>. 걸고 나면 서로 몇 개 걸었는지 보여 줘요.</li>
 <li>같은 수면 줄이 <b>가운데 쪽으로 한 칸</b> 돌아가요(가운데면 그대로).</li>
 <li>칩이 없으면 0개를 낸 것으로 쳐요. 둘 다 없으면 줄이 넘어가 있는 쪽이 이기고, 가운데면 마지막으로 당긴 사람이 이겨요(아무도 못 당겼으면 그 판 다시).</li>
-<li>3판 중 <b>2판</b>을 먼저 이기면 최종 승리예요.</li></ol>`,
+<li>3판 중 <b>2판</b>을 먼저 이기면 최종 승리예요. 다시 하는 판까지 5판을 해도 안 끝나면 이긴 판, 그다음 당긴 횟수가 많은 쪽이 이기고, 그래도 같으면 추첨이에요.</li></ol>`,
   intro:{kick:'CLIFF 08',slides:[
     {art:`<div class="tcard"><div class="kick">CLIFF 08</div><div class="tt serif">칩 줄다리기</div><div class="ts">CLIFF MATCH · 1:1</div><div class="ln2"></div></div>`,line:'벼랑 끝 여덟 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw tug-mini">${TG_ROPE(0,'나','상대')}<div class="tl"><span>칩 20</span>vs<span>칩 20</span></div></div>`,
@@ -223,14 +223,14 @@ LS.register({
 .tug-b[aria-pressed="true"]{border-color:var(--gold2);background:#2a2314;box-shadow:0 0 0 2px rgba(236,210,154,.35)}
 @media (max-height:700px){.tug-rope{height:64px}.tug-ln{top:31px}.tug-rib{top:21px}.tug-b{min-height:40px}.tug-bt{height:44px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tgNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const I=id=>ctx.players.find(p=>p.id===id),mI=I(me.id),oI=I(op.id),nm=oI.name;
     ctx.body.innerHTML=`<div class="tug-sc"></div>${TG_ROPE(0,esc(mI.name)+' 쪽',esc(nm)+' 쪽')}<div class="tug-rv"><div class="tug-bt tug-bm"></div><div class="tug-log"></div><div class="tug-bt tug-bo"></div></div><div class="tug-gd"></div>`;
     ctx.body.appendChild(ctx.talk);
     const pad=document.createElement('div');pad.className='tug-pad';ctx.body.appendChild(pad);
     const q=s=>ctx.body.querySelector(s),rope=q('.tug-rope'),rib=q('.tug-rib'),bm=q('.tug-bm'),bo=q('.tug-bo'); // 공개 칸은 class를 바꾸니 처음에 잡아 둔다
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     const ch=i=>S.G?S.G.ch[i]:TG_CH,myPos=()=>S.G?(mi?-S.G.pos:S.G.pos):0;
     const dots=w=>`<span class="tug-dots">${Array.from({length:TG_WIN},(_,k)=>`<i class="${k<w?'tug-f':''}"></i>`).join('')}</span>`;
     const pl=(p,inf,i,r)=>`<div class="tug-pl${p.me?' tug-me':''}${r?' tug-r':''}">${mono(inf,1)}<div><b>${esc(inf.name)}</b>${dots(p.wins)}</div><em>${ch(i)}<small>${ctx.ico('chip',null,'칩')}</small></em></div>`;

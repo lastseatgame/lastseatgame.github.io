@@ -8,7 +8,6 @@ function auNew(R,players){
   return{R,round:0,boxes,carry:0,P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,chips:AU_START,tre:0,won:0,got2:0,h:[]}))};
 }
 const auValue=S=>S.boxes[S.round]+S.carry;
-const auLeft=S=>AU_ROUNDS-S.round;
 // q의 이번 입찰 어림: 공개된 지난 입찰 비율(입찰÷상자 값)의 평균·흩어짐으로 5점. 처음엔 누구나 0.6 근처로 본다
 const AU_Z=[-1.28,-.52,0,.52,1.28];
 function auGuess(S,q){
@@ -64,7 +63,7 @@ function auPlay(S,bids){
 const auScore=p=>p.tre+p.chips;
 function auRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>auScore(b)-auScore(a)||b.tre-a.tre).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const auTie=(S,o)=>{const c=(a,b)=>auScore(b)-auScore(a)||b.tre-a.tre,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const auTie=(S,o)=>tieBy(S,o,(a,b)=>auScore(b)-auScore(a)||b.tre-a.tre);
 const EXPORT={auTie,AU_ROUNDS,AU_START,auNew,auValue,auGuess,auEV,auBotBid,auPlay,auScore,auRank};
 // CORE END
 
@@ -89,7 +88,7 @@ LS.register({
 <li>모두 칩 15개로 시작해 <b>몰래</b> 입찰해요(0칩도 됨).</li>
 <li>가장 많이 낸 사람이 상자를 가져가고, 낸 칩은 <b>2등에게</b> 넘어가요. 2등이 여럿이면 똑같이 나눠요(나머지는 버림, 0칩을 낸 2등은 못 받아요).</li>
 <li>2등은 칩을 하나도 안 내고 1등 칩을 받아요. 1등 바로 아래 <b>아슬아슬한 2등</b>이 제일 짭짤해요.</li>
-<li>1등이 동점이면 아무도 못 가져가고 보물은 <b>다음 상자에 더해져요</b>.</li>
+<li>1등이 동점이면 아무도 못 가져가고 보물은 <b>다음 상자에 더해져요</b>. 마지막 상자에서 그러면 그 보물은 사라져요.</li>
 <li>끝나면 <b>보물 + 남은 칩</b>이 가장 많은 사람이 1위예요(같으면 보물이 많은 사람, 그래도 같으면 무작위).</li></ol>`,
   intro:{kick:'GAME 02',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 02</div><div class="tt serif">눈치 경매</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'두 번째 게임을 소개하겠습니다.'},
@@ -142,7 +141,7 @@ LS.register({
 .auction-flow div{text-align:center}.auction-flow b{display:block;font-size:22px;color:var(--gold2)}.auction-flow span{font-size:12px;color:var(--mu)}
 @media (max-height:740px){.auction-bx svg{display:none}.auction-bx{min-height:46px}.auction-pm{width:46px;height:46px}.auction-v{font-size:30px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=auNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n}; // 내 이름은 닉네임(없으면 '당신')
     ctx.body.innerHTML=`<div class="auction-strip"></div><div class="auction-ps"></div>`;
@@ -153,7 +152,7 @@ LS.register({
     // 지금까지 잇달아 이월된 상자 수(12-20 고칠 목록 30번: 이월이 쌓여 커진 걸 보이게)
     const cc=()=>{let n=0;for(let i=hist.length-1;i>=0&&hist[i].carry;i--)n++;return n};
     // 말 한 줄 뒤엔 읽을 틈(0.9초 + 글자당 0.04초), 봇은 0.7~2초 생각
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     const drawStrip=()=>{strip.innerHTML=S.boxes.map((v,i)=>{const h=hist[i];let cls='auction-bx',sub='';
       if(i===S.round&&!h)cls+=' on';else if(i>S.round)cls+=' dim';
       const g=!h&&i===S.round&&S.carry;
@@ -297,7 +296,7 @@ function blReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const blTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.lies-b.lies,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const blTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||a.lies-b.lies);
 // 33번(12-20): 사람(id)이 낀 결과 중 「계속」을 눌러 멈출 것 = 그 사람이 의심 승부에서 졌을 때(걸린 거짓말·틀린 의심)만. 나머지는 저절로 넘어감
 const blStop=(r,id)=>r.doubt&&(r.c===id||r.q===id)&&r.win!==id;
 const EXPORT={blStop,blTie,BL_ROUNDS,blReview,BL_START,BL_HAND,BL_PAY,blNew,blWho,blResp,blOver,blTrue,blBotDoubt,blBotClaim,blPlay,blRank};
@@ -324,7 +323,7 @@ LS.register({
 <li>내 차례: <b>참가비 1칩</b>을 판돈에 내고, 카드 한 장을 엎어 내며 "<b>N 이상</b>"(3~9)이라고 말해요. 거짓말도 돼요.</li>
 <li>왼쪽 사람이 <b>믿으면</b> 카드는 끝까지 비밀이고, 그 사람이 나에게 칩을 줘요(${PAYTXT}).</li>
 <li><b>의심하면</b> 카드를 뒤집어요. 말이 맞으면 의심한 사람이 <b>2배</b>를 주고 판돈도 내 것. 거짓이면 내가 2배를 주고 판돈은 의심한 사람 것.</li>
-<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
+<li>${BL_ROUNDS}바퀴가 끝나면 칩이 가장 많은 사람이 1위(같으면 의심받아 들킨 거짓말이 적은 사람, 그래도 같으면 무작위). 끝날 때 판돈에 남은 칩은 사라지고, 남은 카드 한 장은 쓰지 않아요.</li></ol>`,
   intro:{kick:'GAME 03',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 03</div><div class="tt serif">허세 카드</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'세 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw"><div class="bluff-hand">${[2,5,7,9].map(v=>CARD(v)).join('')}</div><div class="tlb">칩 ${BL_START}개 · 카드 ${BL_HAND}장</div></div>`,
@@ -383,7 +382,7 @@ LS.register({
 .bluff-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:5px;min-height:15px}
 @media (max-height:740px){.bluff-stage{margin-bottom:6px;min-height:56px}.bluff-ps{gap:5px;margin-bottom:6px}.bluff-mine{margin-top:6px}.bluff-mine .bluff-card{width:40px;height:52px}.bluff-mine .bluff-card b{font-size:21px}.bluff-n{margin-top:6px}.bluff-n button{min-height:40px}.bluff-tip{margin-top:3px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인: 카드는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R)로 나누고 각자 자기 손만 see로. 남의 손은 0(모르는 카드)으로 장수만 센다
     const DR=await ctx.hs('dl'),S=blNew(DR||ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.live(()=>`<h4>지금까지 뒤집힌 카드</h4><p>${S.shown.length?S.shown.slice().sort((a,b)=>a-b).join(' · ')+` (${S.shown.length}장)`:'아직 없어요.'}</p>`); // 의심으로 공개된 카드만(믿어서 안 뒤집힌 카드는 비밀)
@@ -512,7 +511,7 @@ function duPlay(S,presses){
 const duScore=p=>p.chips+p.tre;
 function duRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>duScore(b)-duScore(a)||b.chips-a.chips).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const duTie=(S,o)=>{const c=(a,b)=>duScore(b)-duScore(a)||b.chips-a.chips,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const duTie=(S,o)=>tieBy(S,o,(a,b)=>duScore(b)-duScore(a)||b.chips-a.chips);
 const EXPORT={duTie,DU_ROUNDS,DU_ROUNDS_BIG,duRounds,DU_START,DU_BOMB,DU_CROWN,DU_MAXX,duBag,duNew,duBox,duSet,duValue,duBotPrice,duPlay,duScore,duRank};
 // CORE END
 
@@ -583,7 +582,7 @@ LS.register({
       return`<div class="dutch-p${p.me?' dutch-me':''}${w?' dutch-won':''}">${w?`<span class="dutch-bd">−${r.price}</span>`:''}${mono(q,1)}<div class="nm">${esc(q.name)}</div><div class="st">${ctx.ico('chip',null,'칩')} <b>${p.chips}</b><br>${ctx.ico('gem',null,'보석')} <b>${p.tre}</b></div></div>`}).join('')};
     const drawPrice=(v,b,sold)=>{pv.className='dutch-pv'+(sold?' dutch-sold':'');pv.innerHTML=v?`<b>${v}</b>${ctx.ico('chip',null,'칩')}`:'<b>-</b>';bar.style.width=(b?Math.max(0,v/b.start*100):0)+'%'};
     // 말 한 줄 뒤엔 읽을 틈(0.9초 + 글자당 0.04초)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     const log=[];drawPs();
     ctx.card({kick:'GAME 04',big:'떨이 경매',sm:`상자 ${S.rounds}개 · 칩 ${DU_START}개로 시작`});
     await ctx.wait(1900);
@@ -719,7 +718,7 @@ function brPlay(S,ws){
 }
 function brRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.pts-a.pts||a.fell-b.fell).map(p=>p.id)}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const brTie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||a.fell-b.fell,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const brTie=(S,o)=>tieBy(S,o,(a,b)=>b.pts-a.pts||a.fell-b.fell);
 const EXPORT={brTie,BR_ROUNDS,BR_PEN,BR_W,brNew,brStart,brBot,brPlay,brRank,brEV,brDoom};
 // CORE END
 
@@ -797,11 +796,11 @@ LS.register({
 .bridge-tip{font-size:11.5px;color:var(--mu);text-align:center;margin-top:6px}
 @media (max-height:740px){.bridge-deck{padding:6px 10px 8px;margin-bottom:6px}.bridge-ps{gap:5px;margin-bottom:6px}.bridge-pick{margin-top:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=brNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 말 한 줄은 0.9초 + 글자당 0.04초 읽을 시간
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     ctx.body.innerHTML=`<div class="bridge-top"></div><div class="bridge-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
     const pick=document.createElement('div');pick.className='bridge-pick';ctx.body.appendChild(pick);
@@ -967,7 +966,7 @@ function c3Review(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const c3Tie=(S,o)=>{const c=(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const c3Tie=(S,o)=>tieBy(S,o,(a,b)=>b.pts-a.pts||(a.done||99)-(b.done||99));
 const EXPORT={c3Tie,C3_N,c3Review,C3_Q,C3_ROUNDS,C3_PTS,C3_MISS,c3New,c3Prop,c3Cands,c3Partners,c3Ask,c3Plan,c3Accept,c3Q,c3Guess,c3Over,c3Next,c3Turn,c3Rank,c3Name};
 // CORE END
 
@@ -1139,8 +1138,8 @@ LS.register({
           const a=await ask('ask',-1);endInput();return tv(a)}
         :async()=>{await ctx.think(p.id,fast?180:undefined);const g=c3Plan(S,i);return tv(g?{guess:g}:c3Ask(S,i,c3Partners(S,i)))},{ok:tOk(i)}); // 봇 생각 0.7~2초(내가 맞힌 뒤엔 빠르게)
       if(v[0]<0){const g=v.slice(1);
-        if(i===me)await line('me',`맞히겠습니다. ${cn(g)}!`);
-        else{if(!hu(i))await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다. ${cn(g)}…`)}
+        if(i===me)await line('me','맞히겠습니다!');
+        else{if(!hu(i))await line(p.id,GOL[p.type]||'맞히겠습니다.');await line(null,`${ga(i)} 맞히기를 선언합니다.`)}
         // 판정(심판 값): 맞으면 맞힌 사람 패(공개하고 일어남), 틀리면 ''
         const r=await ctx.act(null,'g'+x,()=>g.join()===S.hid.join()?hx(S.P[i].hand):'',{ok:w=>w===''||hOk(h)(w)&&xh(w).every(c=>!g.includes(c)&&!S.open.includes(c)&&(i===me)===M.hand.includes(c))});
         if(r){S.hid=g.slice();S.P[i].hand=xh(r)}
@@ -1243,7 +1242,7 @@ function vaEnd(S){for(const p of S.P)if(!p.open&&p.cracks)p.chips+=VA_KEEP} // �
 const vaRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.cracks-a.cracks).map(p=>p.id);
 function vaTurn(S,i){const t=vaAim(S,i),g=vaGuess(S,i,t);return{t,g,...vaTry(S,i,t,g)}}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const vaTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.cracks-a.cracks,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const vaTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.cracks-a.cracks);
 const EXPORT={vaTie,VA_ROUNDS,VA_START,VA_TAKE,VA_KEEP,VA_CODES,vaHint,vaOk,vaNew,vaTargets,vaOver,vaGuess,vaAim,vaTry,vaNext,vaEnd,vaRank,vaTurn,vaH};
 // CORE END
 
@@ -1326,7 +1325,7 @@ LS.register({
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name;
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가'),whose=t=>call(t)+'의';
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="vault-vs" style="grid-template-columns:repeat(${n>4?3:n},minmax(0,1fr))"></div><div class="vault-log"></div>`;
     ctx.body.appendChild(ctx.talk);
     const inp=document.createElement('div');inp.className='vault-in';ctx.body.appendChild(inp);
@@ -1573,7 +1572,7 @@ LS.register({
 .dice-pr{font-size:11.5px;color:var(--mu);text-align:center}
 @media (max-height:740px){.dice-top{margin-bottom:6px}.dice-ps{gap:5px;margin-bottom:6px}.dice-pick{gap:5px;margin-top:6px}.dice-q button{width:40px;height:40px}.dice-f button{height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=diNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     // 온라인: 주사위는 숨긴 무작위(방장 기기만 DR, 혼자면 ctx.R) → 각자 자기 것만 see로 받고 남의 것은 null(모름). 의심하면 심판 값으로 모두 공개
     const DR=await ctx.hs('dl'),ix=id=>S.P.findIndex(p=>p.id===id),hu=id=>!!id&&(S.P[ix(id)]||{}).type==='human';
@@ -1728,7 +1727,7 @@ function dtBot(S,type,plain){
 }
 const dtRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.boxes-a.boxes).map(p=>p.id);
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const dtTie=(S,o)=>{const c=(a,b)=>b.boxes-a.boxes,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const dtTie=(S,o)=>tieBy(S,o,(a,b)=>b.boxes-a.boxes);
 const EXPORT={dtTie,DT_SIZE,dtNew,dtMove,dtFree,dtOver,dtTakes,dtSafe,dtGift,dtBot,dtRank,dtSides};
 // CORE END
 
@@ -1795,7 +1794,7 @@ LS.register({
     const info=i=>ctx.players.find(p=>p.id===S.P[i].id),nm=i=>info(i).name;
     const call=i=>{const x=nm(i);return x==='나'?'당신':x}; // 딜러가 부르는 이름(닉네임이 있으면 닉네임)
     const ga=i=>jo(call(i),'이','가');
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="dots-sc" style="grid-template-columns:repeat(${n},minmax(0,1fr))"></div><div class="dots-bd"></div>`;
     ctx.body.appendChild(ctx.talk);
     const sc=ctx.body.querySelector('.dots-sc'),bd=ctx.body.querySelector('.dots-bd');
@@ -1946,7 +1945,7 @@ function coSim(R,players){
   return S;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const coTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.got-a.got,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const coTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.got-a.got);
 const EXPORT={coTie,CO_POT,CO_FINE,CO_START,coRounds,coNew,coChair,coNeed,coFix,coVote,coPropose,coPlay,coRank,coSim};
 // CORE END
 
@@ -2009,7 +2008,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
 .council-demo .council-y{color:var(--grn)}.council-demo .council-n{color:var(--red)}
 @media (max-height:740px){.council-p{min-height:0;padding:5px 2px 4px}.council-top{min-height:0;padding:5px 10px;margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=coNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="council-top"></div><div class="council-ps"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -2023,7 +2022,7 @@ button.council-p{border-color:var(--line);background:linear-gradient(180deg,#181
       return pick&&p!==c?`<button class="${cls}" data-id="${p.id}" aria-label="${esc(q.name)}에게 1칩 더">${inner}</button>`:`<div class="${cls}">${inner}</div>`}).join('')};
     const head=(html,right)=>{top.innerHTML=`${CO_IC}<div>${html}</div><div class="council-r">${right||''}</div>`};
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름(닉네임 그대로)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const log=[];draw();
     ctx.card({kick:'GAME 10',big:'의자 회의',sm:`안건 ${S.rounds}개 · 칩 ${CO_START}개로 시작`});
     await ctx.wait(1900);
@@ -2102,7 +2101,7 @@ function mqNew(R,players){
     chips:MQ_START,pouch:0,out:false,clear:false,pairs:0,robbed:0,got:0}));
   const sus={},know={},book={};
   for(const a of P){sus[a.id]={};know[a.id]={};book[a.id]={};for(const b of P){sus[a.id][b.id]=0;book[a.id][b.id]=0}}
-  return{R,n,round:0,P,sus,know,book,last:{},partner:{},cnt:{},hit:{},prev:{}};
+  return{R,n,round:0,P,sus,know,book,last:{},partner:{},hit:{},prev:{}};
 }
 const mqAct=S=>S.P.filter(p=>!p.out);
 const mqById=(S,id)=>S.P.find(p=>p.id===id);
@@ -2120,8 +2119,8 @@ const MQ_PA={loyal:5,safe:4,calc:4,greedy:3,coward:3,bluff:2,fox:2};
 // 봇이 찾아갈 사람(steal: 도둑이 이번에 훔치는지)
 function mqBotVisit(S,p,steal){
   const R=S.R,T=mqOthers(S,p),t=p.type;
-  if(p.role==='thief'&&steal){ // 누구를 털까: 욕심=부자, 계산·여우=손님이 몰리는 사람 틈에 숨기, 털었던 사람은 피한다
-    const w=T.map(q=>{let x=1+(t==='greedy'?q.chips*.3:0)+((t==='calc'||t==='fox')?(S.cnt[q.id]||0)*1.2:0);
+  if(p.role==='thief'&&steal){ // 누구를 털까: 욕심=부자, 계산·여우=짝 없는 사람(짝끼리 또 맞방문하면 남는 손님이 도둑뿐이라 들킴 — 남이 받은 손님 수는 화면에 없어 안 봄, 12-23), 털었던 사람은 피한다
+    const w=T.map(q=>{let x=1+(t==='greedy'?q.chips*.3:0)+((t==='calc'||t==='fox')&&!S.partner[q.id]?1.2:0);
       if(S.hit[q.id])x*=t==='bluff'?1:.35;if(t==='coward'&&S.sus[q.id][p.id]>0)x*=.2;return x});
     return T[pickW(w,R)].id;
   }
@@ -2144,7 +2143,6 @@ function mqPlay(S,visits,steal){
   for(const p of act){let t=visits[p.id];if(!act.some(q=>q.id===t&&q!==p))t=mqOthers(S,p)[0].id;visits[p.id]=t;vis[p.id]=[]}
   for(const p of act){vis[visits[p.id]].push(p.id);S.prev[p.id]=visits[p.id]}
   for(const p of act){res.cnt[p.id]=vis[p.id].length;for(const v of vis[p.id])S.book[p.id][v]++;S.last[p.id]=vis[p.id]}
-  S.cnt=res.cnt;
   for(const a of act)for(const b of act)if(a.id<b.id&&a!==th&&b!==th&&visits[a.id]===b.id&&visits[b.id]===a.id){
     a.chips++;b.chips++;a.pairs++;b.pairs++;S.partner[a.id]=b.id;S.partner[b.id]=a.id;res.pairs.push([a.id,b.id])}
   const paired=id=>res.pairs.some(x=>x.includes(id));
@@ -2165,7 +2163,7 @@ function mqPlay(S,visits,steal){
 function mqClaims(S){
   const R=S.R,out={},act=mqAct(S);
   for(const p of act){if(p.me)continue;const T=mqOthers(S,p).filter(q=>!mqSafe(S,p,q));if(!T.length){out[p.id]=null;continue}
-    if(p.role==='thief'){out[p.id]=(p.type==='coward'&&R()<.5)?null:mqTop(shuffle(T,R),q=>(q.robbed?0:.5)+S.cnt[q.id]*.2+R()).id;continue}
+    if(p.role==='thief'){out[p.id]=(p.type==='coward'&&R()<.5)?null:mqTop(shuffle(T,R),q=>(q.robbed?0:.5)+(S.partner[q.id]?0:.2)+R()).id;continue}
     const k=p.role==='det'&&mqThiefKnown(S,p);
     if(k){out[p.id]=R()<(S.n<=6?.25:.6)?k:null;continue} // 탐정은 들킬까 봐 말을 아낀다(적은 인원일수록)
     if(p.type==='bluff'&&R()<.4){out[p.id]=T[Math.floor(R()*T.length)].id;continue}
@@ -2190,7 +2188,7 @@ function mqCount(S,votes){
 }
 function mqAccuse(S,votes){
   const act=mqAct(S),{cnt,who}=mqCount(S,votes),res={cnt,who:null,thief:false,share:0,to:[]};
-  if(!who)return res;
+  if(!who){(S.log=S.log||[]).push({vote:1,k:S.round,v:{...votes},who:null,thief:false});return res} // 표 갈림도 판 기록에(12-23: 전엔 빠져 돌아보기의 '표 갈림'이 안 나왔음)
   const q=mqById(S,who);res.who=q.id;
   if(q.role==='thief'){ // 나머지 모두가 도둑의 칩(가진 칩 + 훔친 칩)을 똑같이 나눈다(나머지는 버림)
     const to=act.filter(p=>p!==q),all=q.chips+q.pouch,each=to.length?Math.floor(all/to.length):0;
@@ -2218,7 +2216,7 @@ function mqReview(S,nm){
   return L.length>40?[...L.slice(0,39),`(뒤 ${L.length-39}줄 생략)`]:L;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mqTie=(S,o)=>{const c=(a,b)=>mqScore(b)-mqScore(a),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mqTie=(S,o)=>tieBy(S,o,(a,b)=>mqScore(b)-mqScore(a));
 const EXPORT={mqTie,mqReview,mqOver,mqBotSteal,MQ_ROUNDS,MQ_START,MQ_FALSE,MQ_DET,MQ_VOTE,mqNew,mqAct,mqOthers,mqBotVisit,mqPlay,mqClaims,mqVote,mqAccuse,mqVoteNow,mqScore,mqRank,mqSim,mqSafe};
 // CORE END
 
@@ -2287,13 +2285,13 @@ button.masque-p[aria-pressed="true"]{border-color:var(--gold2);box-shadow:0 0 0 
 .masque-flow div{text-align:center}.masque-flow b{display:block;font-size:26px;color:var(--gold2)}.masque-flow span{font-size:12px;color:var(--mu)}
 @media (max-height:740px){.masque-p{min-height:0;padding:5px 2px 3px}.masque-role{padding:4px 10px;margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 가면은 숨긴 값: 방장 기기만 아는 무작위(ctx.hs — 혼자 하기는 ctx.R 그대로)로 나누고 각자 자기 가면만 받는다(see, 0 손님·1 도둑·2 탐정 — 길이가 같아 잠근 값으로 안 샘).
     //  친구 기기는 남의 가면을 손님으로 둔 채(판정에 안 씀) 방장이 알려 주는 라운드 결과로 판을 맞추고, 도둑이 잡히거나 판이 끝나면 공개된다
     const DR=await ctx.hs('dl'),RL=['guest','thief','det'],S=mqNew(DR||ctx.R,ctx.players),n=S.n,six=id=>S.P.findIndex(p=>p.id===id);
     for(const[i,p]of S.P.entries()){const r=await ctx.act(null,'r'+i,()=>RL.indexOf(p.role),{hide:true,see:p.id,ok:v=>v===0||v===1||v===2});if(!DR)p.role=RL[r??0]}
     const me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=id=>info(id).name,dn=id=>{const n=nm(id);return n==='나'?'당신':n}; // dn: 딜러가 부르는 이름(닉네임이 있으면 닉네임)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 줄 간격 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 줄 간격 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="masque-role masque-${me.role}">${MQ_MASK}<div><b></b><span></span></div></div><div class="masque-ps"></div><p class="masque-key"></p>`;
     ctx.body.appendChild(ctx.talk);
     const roleBox=ctx.body.querySelector('.masque-role'),ps=ctx.body.querySelector('.masque-ps'),key=ctx.body.querySelector('.masque-key');
@@ -2455,16 +2453,18 @@ function mkGuess(S,g){
     s+=k*(ok.length?(h.cut[j]+ok.reduce((a,x)=>a+x.p,0)/ok.length)/2:1);w+=k}} // 마감가와 팔린 값 평균의 중간
   return s/w;
 }
-// 1등(나 말고 칩이 가장 많은 사람)의 버릇: 지난 두 라운드 같은 순위 물건에 '같은 값' 또는 '손님 수 + 같은 수'로 냈으면 이번 값을 어림
+// 1등(나 말고 칩이 가장 많은 사람)이 있으면 버릇 끊기: 지난 두 라운드 같은 순위 물건에서 내 것 빼고 가장 싼 값(값 칸에 공개)이 '같은 값' 또는 '손님 수 + 같은 수'였으면 이번 값을 어림
+// (12-23 감사 11번: 전엔 화면에 없는 1등의 상자 값을 봤음)
 function mkHabit(S,p,g){
   const L=S.P.filter(q=>q!==p).reduce((a,b)=>b.chips>a.chips?b:a);if(L.chips<=p.chips||S.hist.length<2)return 0;
-  const rk=mkRk(S.cust).indexOf(g),[h1,h2]=S.hist.slice(-2),v=h=>{const j=mkRk(h.cust)[rk],x=(h.box[L.id]||[]).find(b=>b.g===j);return x?[x.p,x.p-h.cust[j]]:null};
+  const rk=mkRk(S.cust).indexOf(g),[h1,h2]=S.hist.slice(-2),v=h=>{const j=mkRk(h.cust)[rk],x=h.lines[j].find(b=>b.id!==p.id);return x?[x.p,x.p-h.cust[j]]:null};
   const a=v(h1),b=v(h2);if(!a||!b)return 0;
   return a[0]===b[0]?a[0]:a[1]===b[1]?mkCl(S.cust[g]+a[1],1,MK_PMAX):0;
 }
 // 봇 상자(12-07 고침): 남들이 물건마다 상자를 내 온 비율(공개 기록)로 '나까지 들어가면 손님이 남을지' 어림해 물건마다 낼지 정한다
 // (성격마다 대담함 MK_F). 값은 어림 마감가 −0.5 ± 성격·기분·흔들림, 신중·겁쟁이는 손님이 남아 보이면 값을 올린다.
-// 계산·여우는 1등의 늘 같은 값을 1칩 밑으로 끊고, 의리는 단골 물건을 늘 내고, 여우는 가끔 1등이 판 값 −1, 허세는 크게 흔든다.
+// 계산·여우는 늘 같은 가장 싼 값을 1칩 밑으로 끊고, 의리는 단골 물건을 늘 내고, 허세는 크게 흔든다.
+// (12-23 감사 11번: 여우의 「가끔 1등이 낸 값 −1」은 화면에 없는 1등 상자를 봐서 뺌 — 공개된 팔린 값으로 바꾸면 4인 여우 판 '생각' 51~53%로 기준 50% 넘음, 빼면 44.5%)
 // (12-07 전: 남의 상자 수를 안 보고 늘 2~3개를 내서, 4인 판 겁쟁이 셋 상대로 '모두 2칩' 62%·'손님+1칩' 71%가 이겼다)
 const MK_OFF={greedy:.3,safe:-.3,calc:-.1,bluff:0,loyal:0,fox:0,coward:-.5};
 const MK_F={greedy:3,safe:1.6,calc:2.2,bluff:2.4,loyal:2.3,fox:2.2,coward:1.6}; // 낼 확률 = 대담함 × 손님 ÷ (남의 상자 어림 + 1)
@@ -2481,7 +2481,6 @@ function mkBot(S,p){
     let pr;const room=Math.max(0,Math.min(2,c[g]-oth-.5))*(MK_UP[t]||0);
     const hb=mkHabit(S,p,g);
     if(hb>=2&&R()<(MK_CUT[t]||.2))pr=hb-1;
-    else if(t==='fox'&&last&&R()<.25&&(last.box[mkLead(S).id]||[]).length&&mkLead(S)!==p){const lb=last.box[mkLead(S).id];pr=lb[Math.floor(R()*lb.length)].p-1}
     // 사람이 많을수록 지난 값 기록이 쌓여 덜 흔들린다(8명에서 지난 값만 읽는 사람이 29%로 공정 몫 2.3배였다, 12-06)
     else pr=Math.round(mkGuess(S,g)-.5+.04*(S.n-3)+(S.tone||0)+(MK_OFF[t]||0)+p.mood*.5+room+(R()-.5)*(t==='bluff'?2.5:Math.max(.6,1.8-.24*(S.n-3))));
     out.push({g,p:mkCl(pr|0,t==='coward'||t==='safe'?2:1,MK_PMAX)});
@@ -2514,7 +2513,7 @@ function mkPlay(S,boxes){
 const mkRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.sold-a.sold).map(p=>p.id);
 function mkSim(R,players){const S=mkNew(R,players);while(S.round<MK_ROUNDS){mkDeal(S);const b={};for(const p of S.P)b[p.id]=mkBot(S,p);mkPlay(S,b)}return S}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mkTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.sold-a.sold,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mkTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.sold-a.sold);
 const EXPORT={mkTie,MK_ROUNDS,MK_START,MK_BOX,MK_PMAX,MK_G,mkNew,mkDeal,mkFix,mkBot,mkPlay,mkRank,mkSim};
 // CORE END
 
@@ -2576,7 +2575,7 @@ LS.register({
 .market-lr .market-ok{border-color:var(--grn);background:rgba(91,191,138,.12)}.market-lr .market-no{border-color:var(--red);opacity:.6}.market-lr .market-sh{border-color:var(--gold);background:rgba(201,164,92,.14)}
 @media (max-height:740px){.market-cell{min-height:40px}.market-g{margin-bottom:5px}.market-ps{margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=mkNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="market-ps"></div><div class="market-info"></div><div class="market-gs"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -2595,7 +2594,7 @@ LS.register({
     const dec=a=>a.map(k=>({g:Math.floor(k/10),p:k%10})),enc=b=>b.map(x=>x.g*10+x.p);
     const bok=p=>v=>Array.isArray(v)&&v.every(Number.isInteger)&&mkFix(dec(v),p.chips).length===v.length;
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름(닉네임 그대로)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const fromBoxes=b=>{const m={};for(const x of b)m[x.g*10+x.p]=(m[x.g*10+x.p]||0)+1;return m};
     drawPs();
     ctx.card({kick:'GAME 12',big:'마감 장터',sm:`${MK_ROUNDS}라운드 · 칩 ${MK_START}개로 시작`});
@@ -2725,7 +2724,7 @@ function rcSim(R,players){
   return S;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const rcTie=(S,o)=>{const c=(a,b)=>rcScore(S,b)-rcScore(S,a)||(S.pos[b.back[0]]+S.pos[b.back[1]])-(S.pos[a.back[0]]+S.pos[a.back[1]]),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const rcTie=(S,o)=>tieBy(S,o,(a,b)=>rcScore(S,b)-rcScore(S,a)||(S.pos[b.back[0]]+S.pos[b.back[1]])-(S.pos[a.back[0]]+S.pos[a.back[1]]));
 const EXPORT={rcTie,RC_H,RC_LEN,RC_PTS,rcNew,rcCur,rcBotBack,rcSetBack,rcOrder,rcScore,rcGuess,rcBotMove,rcPlay,rcRank,rcSim};
 // CORE END
 
@@ -3014,7 +3013,7 @@ function paReview(S,nm,anns=[]){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const paTie=(S,o)=>{const c=paCmp,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const paTie=(S,o)=>tieBy(S,o,paCmp);
 const EXPORT={paTie,PA_START,paReview,PA_MIN,PA_MAX,PA_CLEAN,PA_CUP,PA_HURT,PA_BOTH,paOut,paPay,paNew,paGet,paTrust,paFuture,paFixPick,paFixAct,paMatch,paLead,paPickBot,paRival,paActBot,paBotPicks,paPlay,paEnd,paCmp,paRank,paBotActs,paSim};
 // CORE END
 
@@ -3114,7 +3113,7 @@ button.pact-p{border-color:var(--line)}
     const top=ctx.body.querySelector('.pact-top'),ps=ctx.body.querySelector('.pact-ps');
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름
     const tag=id=>id==='me'&&info(id).name==='나'?'당신':info(id).name+' 님'; // 봇이 부르는 이름
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const head=(html,right)=>{top.innerHTML=`${PA_IC}<div>${html}</div>${right!=null?`<div class="pact-r">${right}</div>`:''}`};
     const myChips=()=>`내 ${ctx.ico('chip',null,'칩')}<br><b>${me.chips}</b>`;
     // 얼굴 칸: o.to=고른 사람(짝 못 됨), o.badge=[글, 클래스], o.solo=짝 없음(흐리게), o.off=방금 짝(못 고름)
@@ -3378,7 +3377,7 @@ function tfReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tfTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.fit-a.fit,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tfTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.fit-a.fit);
 const EXPORT={tfTie,TF_ROUNDS,tfReview,TF_START,TF_NT,TF_PEN,TF_V1R,tfRep,tfV,tfNew,tfDeal,tfOdds,tfPred,tfDist,tfBot,tfTalk,tfSay,tfPlay,tfRank,tfSim,tfTop};
 // CORE END
 
@@ -3483,7 +3482,7 @@ button.tablefit-t{cursor:pointer}button.tablefit-t:active{transform:scale(.96)}
     const annOf=k=>Object.keys(shown).filter(id=>shown[id]===k).map(id=>{const p=tfById(S,id);return{p:info(id),kept:p.kept,made:p.made}});
     const drawG=(btn,r)=>{gs.innerHTML=S.T.map((t,k)=>tfCard(t,k,{btn,sel:sel===k,res:r&&r.res[k],pp:info,anim:first,ann:annOf(k),v:mv[k]})).join('');first=false};
     const setInf=(l,rt)=>{inf.innerHTML=`<span>${l}</span><span>${rt!=null?rt:`내 ${ctx.ico('chip',null,'칩')} <b>${me.chips}</b>`}</span>`};
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const botLine=l=>{const b=tfById(S,l.id);
       if(l.how==='quip'){const sum=S.T.reduce((a,t)=>a+t.c,0),x=TF_QUIP[sum<S.n?'lo':sum>S.n?'hi':'eq'];return x[Math.floor(R()*x.length)]}
       if(l.how==='follow')return`${l.k+1}번, ${call(l.of)} 옆에 앉을게요.`;
@@ -3686,7 +3685,7 @@ function jrRank(S){return shuffle(S.P.slice(),S.R).sort(jrCmp).map(p=>p.id)}
 function jrRound(S,pick){const said=jrTalk(S),picks={};for(const p of jrIn(S))picks[p.id]=pick&&pick(S,p,said)||jrBot(S,p,said);for(const p of S.P)delete p.plan;return jrPlay(S,picks)}
 function jrSim(R,players){const S=jrNew(R,players);while(!S.over)jrRound(S);return S}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const jrTie=(S,o)=>{const c=jrCmp,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const jrTie=(S,o)=>tieBy(S,o,jrCmp);
 const EXPORT={jrTie,jrLastTry,jrFirstTry,jrCmp,JR_K,JR_T,JR_START,JR_BASE,JR_ADD,JR_PEN,JR_MIN,JR_MAX,jrNew,jrIn,jrCan,jrPlay,jrTalk,jrTh,jrLock,jrWant,jrHz0,jrHz,jrGuess,jrSig,jrCrowd,jrBot,jrRank,jrRound,jrSim};
 // CORE END
 
@@ -3755,7 +3754,7 @@ LS.register({
 .jar-solo{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:110px}.jar-solo .mono{width:40px;height:40px;font-size:16px}.jar-solo small{flex-basis:100%;text-align:center;font-size:12px;color:var(--gold2);font-weight:800}
 @media (max-height:700px){.jar-pot{height:96px}.jar-num b{font-size:34px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 라운드 수(비밀)는 숨긴 무작위 ctx.hs로: 혼자면 ctx.R 그대로, 온라인은 방장 기기만 알고 친구 기기는 null
     const S=jrNew(ctx.R,ctx.players,await ctx.hs('dl')),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=p=>p.me?'당신':nm(p),byId=id=>S.P.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="jar-ps"></div><div class="jar-stage"><div class="jar-num"><small>항아리</small><b></b><em></em></div>${POT(0)}</div><div class="jar-hist"></div>`;
@@ -3966,7 +3965,7 @@ function gaSim(R,players){
   const score={};for(const p of S.P)score[p.id]=p.score;const o=gaRank(S);return{order:o,tie:gaTie(S,o),score};
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const gaTie=(S,o)=>{const c=(a,b)=>b.score-a.score||b.firsts-a.firsts,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const gaTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||b.firsts-a.firsts);
 const EXPORT={gaTie,GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaBot,gaMed,gaRank,gaSim};
 // CORE END
 
@@ -4077,7 +4076,7 @@ LS.register({
     const inBox=document.createElement('div');ctx.body.appendChild(inBox);
     const $q=c=>ctx.body.querySelector(c),muls=$q('.gauge-muls'),ps=$q('.gauge-ps'),gg=$q('.gauge-g'),nums=$q('.gauge-nums');
     ps.style.gridTemplateColumns=`repeat(${Math.min(4,n)},minmax(0,1fr))`;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)};
+    const line=lineQ(ctx);
     const place=(r,id)=>r.bust.includes(id)?'void':r.groups[0]&&r.groups[0].includes(id)&&r.first.length?'1':r.got[id]<0?'far':r.got[id]>0?'2':'';
     const drawMuls=()=>{muls.innerHTML=S.muls.map((m,i)=>{const h=S.hist[i],cur=i===S.round;
       return`<div class="gauge-m${cur?' on':i>S.round?' dim':''}"><b>${m!=null&&(i<=S.round||h)?MUL(m):'?'}</b><i>${h?fmt(h.got.me??0):''}</i></div>`}).join('')};
@@ -4262,7 +4261,7 @@ function ckReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const ckTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.win-a.win,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const ckTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.win-a.win);
 const EXPORT={ckTie,CK_ROUNDS,CK_START,CK_STAKE,CK_CRASH,CK_TURNS,CK_W,ckPairs,ckNew,ckLeft,ckOppW,ckMatch,ckStep,ckEV,ckBot,ckCard,ckAuto,ckRank,ckSim,ckReview};
 // CORE END
 
@@ -4350,13 +4349,13 @@ LS.register({
 .chicken-bang{font-weight:900;color:#fff;background:var(--crim);border-radius:10px;padding:3px 10px;animation:thud .5s}
 @media (max-height:740px){.chicken-road{height:94px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=ckNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id),nm=p=>info(p.id).name,who=id=>id===me.id?'당신':info(id).name;
     ctx.body.innerHTML=`<div class="chicken-ps"></div><div class="chicken-road"><div class="chicken-car chicken-l"></div><div class="chicken-car chicken-r"></div><div class="chicken-boom">충돌!</div></div><div class="chicken-stk"></div><div class="chicken-lf"></div>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),ps=q('.chicken-ps'),cl=q('.chicken-l'),cr=q('.chicken-r'),boom=q('.chicken-boom'),stk=q('.chicken-stk'),lf=q('.chicken-lf');
     let hot=[];
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간(0.9초 + 글자당 0.04초)
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간(0.9초 + 글자당 0.04초)
     const think=id=>ctx.think(id,700+ctx.R()*900); // 봇 생각 0.7~1.6초(차례 띠에 '생각 중…')
     const pick=(id,n)=>{ctx.picked(id);if(S.P.length>2)ctx.turn(null,`${n}/2명 골랐어요`)}; // 3~4명이면 이 승부의 두 명만 센다
     const drawPs=()=>{ps.innerHTML=S.P.map(p=>`<div class="chicken-p${p.me?' chicken-me':''}${hot.includes(p.id)?' chicken-on':''}">${mono(info(p.id),1)}<b>${esc(nm(p))}</b><span>${ctx.ico('chip',null,'칩')} <em>${p.chips}</em> · ${p.win}승</span></div>`).join('')};
@@ -4548,7 +4547,7 @@ function d9Review(S,N){
     `상금 합 ${N(a.id)} ${a.score} : ${N(b.id)} ${b.score}`];
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const d9Tie=(S,o)=>{const c=(a,b)=>b.score-a.score||b.won-a.won,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const d9Tie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||b.won-a.won);
 const EXPORT={d9Tie,D9_N,D9_STY,D9_K,d9New,d9Val,d9Play,d9RankCard,d9Bot,d9Guess,d9Hands,d9Rank,d9Sim,d9Review};
 // CORE END
 
@@ -4618,7 +4617,7 @@ LS.register({
 .duel9-back{color:#b9a0f5!important;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px)!important}
 @media (max-width:359px){.duel9-fan{grid-template-columns:repeat(9,26px);gap:4px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=d9New(await ctx.rs('s'),ctx.players,(await ctx.hs('pz'))||(()=>0)),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 참고표 창: 아직 안 가져간 상금(지금 판 포함). 1~9 중 지난 상금을 뺀 것이라 순서 없이 숫자만 보여 준다
     ctx.live(()=>{const r=S.prizes.slice(S.round).sort((a,b)=>a-b);return r.length?`<h4>남은 상금 (지금 판 포함)</h4><p>${r.join(' · ')} → 합 ${r.reduce((a,b)=>a+b,0)}${S.carry?` + 이월 ${S.carry}`:''}</p>`:''});
@@ -4781,6 +4780,7 @@ function hdSettle(S){
     const lv=[...new Set(S.P.filter(p=>p.put>0).map(p=>p.put))].sort((a,b)=>a-b);let prev=0;
     for(const L of lv){
       const amt=S.P.reduce((a,p)=>a+Math.max(0,Math.min(p.put,L)-prev),0);prev=L;
+      const up=S.P.filter(p=>p.put>=L);if(up.length===1&&!up[0].fold){up[0].chips+=amt;continue} // 혼자 낸 맨 위 칩은 받아 줄 사람이 없으니 그냥 돌려줌 — 팟·가져간 판에 안 셈(12-23 감사 20번)
       let el=live.filter(p=>p.put>=L);if(!el.length)el=live;
       const top=Math.max(...el.map(p=>res.hands[p.id]));give(amt,el.filter(p=>res.hands[p.id]===top));
     }
@@ -4837,7 +4837,7 @@ function hdReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const hdTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const hdTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99));
 const EXPORT={hdTie,HD_HANDS,hdReview,HD_START,HD_SB,HD_BB,HD_CAP,hv,hvCat,hdName,hdNew,hdLive,hdPot,hdOver,hdStart,hdOpts,hdActor,hdAct,hdStreet,hdSettle,hdEq,hdBot,hdHand,hdOrder,hdSim};
 // CORE END
 
@@ -4932,7 +4932,7 @@ LS.register({
 .holdem-fan .holdem-c:first-child{transform:rotate(-9deg)}.holdem-fan .holdem-c:last-child{transform:rotate(9deg) translateY(4px)}
 @media (max-height:740px){.holdem-ops{margin:10px 0 6px}.holdem-me{margin:6px 0;padding:5px 10px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=hdNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     ctx.body.innerHTML=`<div class="holdem-ops" style="grid-template-columns:repeat(${others.length},minmax(0,1fr))"></div><div class="holdem-tb"><div class="holdem-pot"></div><div class="holdem-bd"></div></div><div class="holdem-p holdem-me"></div>`;
@@ -5111,7 +5111,7 @@ function bzReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const bzTie=(S,o)=>{const c=(a,b)=>b.score-a.score||a.wrong-b.wrong,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const bzTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||a.wrong-b.wrong);
 const EXPORT={bzTie,bzReview,bzSim,bzEase,bzPace,BZ_PEN,BZ_ROUNDS,BZ_W,BZ_LIMIT,BZ_BOT,BZ_CH,bzAdj,bzChain,bzSum,bzBoard,bzNew,bzStart,bzOk,bzBuzz,bzEnd,bzPlan,bzAuto,bzRank};
 // CORE END
 
@@ -5409,7 +5409,7 @@ function p21Review(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const p21Tie=(S,o)=>{const c=(a,b)=>b.wins-a.wins,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const p21Tie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins);
 const EXPORT={p21Tie,p21Review,P21_BIG,P21_MV,p21Tell,p21StopTell,P21_V,P21_CP,P21_PASS,P21_WIN,P21_MAXH,P21_STY,P21_K,p21Sum,p21Sc,p21New,p21Over,p21Deal,p21Can,p21Act,p21End,p21EGot,p21View,p21AfterStop,p21BotTurn,p21BotCard,p21Bot,p21Rank,p21Sim};
 // CORE END
 
@@ -5490,7 +5490,7 @@ LS.register({
 .pass21-fan{display:grid;grid-template-columns:repeat(4,38px);gap:8px}.pass21-fan .pass21-cd{width:38px;height:52px;font-size:21px}
 @media (max-height:700px){.pass21-cd{height:38px;font-size:16px}.pass21-cards{min-height:38px}.pass21-big,.pass21-slot,.pass21-empty{height:62px}.pass21-mid{min-height:62px;margin-bottom:6px}.pass21-row{padding:5px 8px;margin-bottom:6px}.pass21-lab{margin-bottom:4px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=p21New(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),mi=S.P.indexOf(me),oi=1-mi;
     const info=id=>ctx.players.find(p=>p.id===id),on=info(op.id),hum=on.type==='human'; // 상대가 사람이면 봇 대사는 뺀다
     ctx.body.innerHTML=`<div class="pass21-sc"></div><div class="pass21-row pass21-o"></div><div class="pass21-mid"></div><div class="pass21-row pass21-m"></div>`;
@@ -5502,7 +5502,7 @@ LS.register({
       for(const v of open?H.h.flatMap(x=>[...x.own,...x.got,...x.blind]):[...hm.own,...ho.got,...(H.turn===mi&&H.draw!=null?[H.draw]:[])])if(v>0)c[v]--;
       return`<h4>이번 판 남은 카드</h4><table><tr><th>숫자</th><th>남음</th><th>숫자</th><th>남음</th></tr>${[1,2,3,4].map(v=>`<tr><td>${v}</td><td>${c[v]}장</td><td>${v+4}</td><td>${c[v+4]}장</td></tr>`).join('')}</table>
         <p class="mu">${open?'판이 끝나 모든 카드를 뺐어요.':'내 패·내가 떠넘긴 카드·지금 뽑은 카드만 뺐어요. 상대 패와 엎어 받은 카드는 몰라서 남은 쪽에 들어 있어요.'}</p>`});
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     const pick=(a,T)=>a[Math.floor(T()*a.length)];
     // 처음 그리는 카드에만 나타나는 움직임(매번 다시 그려도 깜빡이지 않게)
     const cd=(v,c,key)=>{const nw=!seen.has(key);seen.add(key);return P21_CD(v,(c||'')+(nw?' pass21-nw':''))};
@@ -5687,7 +5687,7 @@ function rpReview(S,nm){
   return[`말한 손(✗=말과 다르게 냄) · ${nm(a.id)} 대 ${nm(b.id)}`,...S.hist.map(x=>`${x.round}판 말 ${RP_N[x.d[0]]}·${RP_N[x.d[1]]} → 냄 ${h(0,x)}·${h(1,x)} · ${x.w<0?'비김':nm(S.P[x.w].id)+' +'+x.pts}`)].slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const rpTie=(S,o)=>{const c=(a,b)=>b.score-a.score,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const rpTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score);
 const EXPORT={rpTie,RP_N,rpReview,RP_GOAL,RP_MAX,RP_STY,RP_K,rpBeat,rpWin,rpNew,rpDeclare,rpPlay,rpPost,rpGuess,rpVal,rpSoft,rpBotPlay,rpBotDecl,rpRank,rpDraw,rpSim};
 // CORE END
 
@@ -5754,7 +5754,7 @@ LS.register({
 .bub .mono{width:26px;height:26px;font-size:12px}
 @media (max-height:700px){.rps-sl{height:42px}.bar .btn.rps-hb{min-height:50px;padding:4px 3px}.rps-ar{padding:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=rpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),me=S.P[mi],op=S.P[1-mi],I=id=>ctx.players.find(p=>p.id===id),M=I(me.id),O=I(op.id);
     const two=(a,b)=>mi===0?[a,b]:[b,a];
     ctx.body.innerHTML='<div class="rps-sc"></div><div class="rps-ar"><div class="rps-gd"></div><div class="rps-gr"></div></div><div class="rps-hs"></div>';
@@ -5805,7 +5805,8 @@ LS.register({
       else if(!S.over)await ctx.input(done=>{ctx.bar.innerHTML='<button class="btn">다음 판</button>';ctx.bar.firstChild.onclick=()=>done()});
       ctx.bar.innerHTML='';
     }
-    const order=rpRank(S),score={};for(const p of S.P)score[p.id]=p.score;
+    const w0=await ctx.act(null,'rk',()=>S.P.findIndex(p=>p.id===rpRank(S)[0]),{ok:v=>(v===0||v===1)&&S.P[1-v].score<=S.P[v].score}); // 끝 순위는 방장 값으로(동점이면 기기마다 섞어 달랐음, 12-23)
+    const order=[S.P[w0].id,S.P[1-w0].id],score={};for(const p of S.P)score[p.id]=p.score;
     const draw=rpDraw(S),win=!draw&&order[0]===me.id;
     await ctx.wait(1900); // 마지막 판 알림(1.5초)과 대사를 읽은 뒤 최종 결과
     ctx.turn(null,draw?'무승부':`${win?M.name:O.name} 승리`);
@@ -5944,7 +5945,7 @@ function bxReview(S,nm){
   return L.slice(0,40);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const bxTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||a.booms-b.booms,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const bxTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||a.booms-b.booms);
 const EXPORT={bxTie,BX_SETS,bxReview,BX_VALS,BX_BONUS,BX_LINES,BX_LN,BX_TY,BX_K,bxNew,bxDeal,bxHide,bxOpen,bxStop,bxTrust,bxBelief,bxGains,bxBotOpen,bxBotHide,bxHabit,bxLine,bxRank,bxSim};
 // CORE END
 
@@ -6015,7 +6016,7 @@ LS.register({
 .bomb-mini .bomb-mx{border-color:var(--crim);color:#ff8a8f;background:#2a0e12}.bomb-mini svg{width:24px;height:24px}
 @media (max-height:740px){.bomb-b{min-height:46px}.bomb-b b{font-size:19px}.bomb-hint{min-height:32px;padding:4px 8px;margin-bottom:6px}.bomb-grid{gap:6px;margin-bottom:6px}.bomb-sc{margin-bottom:6px}.bomb-l{min-height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=bxNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     // 온라인: 먼저 숨길 자리는 심판 값. 폭탄 자리는 숨긴 사람(과 방장)만 알고(hide), 힌트·터짐은 심판이 알려 준다. 모르는 기기는 M.bomb=-1
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -6023,7 +6024,7 @@ LS.register({
     ctx.body.innerHTML=`<div class="bomb-sc"></div><div class="bomb-info"><span></span><span></span></div><div class="bomb-hint bomb-idle"></div><div class="bomb-grid"></div><div class="bomb-pick"></div><p class="bomb-guide"></p>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),grid=q('.bomb-grid'),pick=q('.bomb-pick'),guide=q('.bomb-guide'),hintEl=q('.bomb-hint'),[roleEl,bankEl]=q('.bomb-info').children;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     let M=null,sel=null,selH=null,boomAt=-1;
     const drawSc=()=>{q('.bomb-sc').innerHTML=[me,null,op].map(p=>p?`<div class="bomb-pl${p.me?' bomb-me':''}">${mono(p.me?mi:oi,1)}<div><b>${esc((p.me?mi:oi).name)}</b><span>${ctx.ico('bomb',null,'폭탄')} ${p.booms}번</span></div><em>${p.chips}</em></div>`:'<span class="bomb-vs">VS</span>').join('')};
     const drawInfo=()=>{const iHide=M.hider===me;
@@ -6287,7 +6288,7 @@ function tgReview(S,N){
   return o.map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tgTie=(S,o)=>{const c=(a,b)=>b.wins-a.wins||b.pulls-a.pulls,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tgTie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins||b.pulls-a.pulls);
 const EXPORT={tgTie,tgReview,TG_CH,TG_END,TG_WIN,TG_MAXG,TG_MAX,tgCap,TG_STY,TG_K,tgSt,tgNew,tgGame,tgOver,tgStep,tgNext,tgEv,tgV,tgH,tgEq,tgView,tgGuess,tgVals,tgBot,tgTalk,tgRank,tgSim};
 // CORE END
 
@@ -6305,7 +6306,7 @@ LS.register({
 <li>건 칩은 이기든 지든 <b>사라져요</b>. 걸고 나면 서로 몇 개 걸었는지 보여 줘요.</li>
 <li>같은 수면 줄이 <b>가운데 쪽으로 한 칸</b> 돌아가요(가운데면 그대로).</li>
 <li>칩이 없으면 0개를 낸 것으로 쳐요. 둘 다 없으면 줄이 넘어가 있는 쪽이 이기고, 가운데면 마지막으로 당긴 사람이 이겨요(아무도 못 당겼으면 그 판 다시).</li>
-<li>3판 중 <b>2판</b>을 먼저 이기면 최종 승리예요.</li></ol>`,
+<li>3판 중 <b>2판</b>을 먼저 이기면 최종 승리예요. 다시 하는 판까지 5판을 해도 안 끝나면 이긴 판, 그다음 당긴 횟수가 많은 쪽이 이기고, 그래도 같으면 추첨이에요.</li></ol>`,
   intro:{kick:'CLIFF 08',slides:[
     {art:`<div class="tcard"><div class="kick">CLIFF 08</div><div class="tt serif">칩 줄다리기</div><div class="ts">CLIFF MATCH · 1:1</div><div class="ln2"></div></div>`,line:'벼랑 끝 여덟 번째 게임을 소개하겠습니다.'},
     {art:`<div class="tlw tug-mini">${TG_ROPE(0,'나','상대')}<div class="tl"><span>칩 20</span>vs<span>칩 20</span></div></div>`,
@@ -6352,14 +6353,14 @@ LS.register({
 .tug-b[aria-pressed="true"]{border-color:var(--gold2);background:#2a2314;box-shadow:0 0 0 2px rgba(236,210,154,.35)}
 @media (max-height:700px){.tug-rope{height:64px}.tug-ln{top:31px}.tug-rib{top:21px}.tug-b{min-height:40px}.tug-bt{height:44px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tgNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const I=id=>ctx.players.find(p=>p.id===id),mI=I(me.id),oI=I(op.id),nm=oI.name;
     ctx.body.innerHTML=`<div class="tug-sc"></div>${TG_ROPE(0,esc(mI.name)+' 쪽',esc(nm)+' 쪽')}<div class="tug-rv"><div class="tug-bt tug-bm"></div><div class="tug-log"></div><div class="tug-bt tug-bo"></div></div><div class="tug-gd"></div>`;
     ctx.body.appendChild(ctx.talk);
     const pad=document.createElement('div');pad.className='tug-pad';ctx.body.appendChild(pad);
     const q=s=>ctx.body.querySelector(s),rope=q('.tug-rope'),rib=q('.tug-rib'),bm=q('.tug-bm'),bo=q('.tug-bo'); // 공개 칸은 class를 바꾸니 처음에 잡아 둔다
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 다음 줄까지 읽을 시간
+    const line=lineQ(ctx); // 다음 줄까지 읽을 시간
     const ch=i=>S.G?S.G.ch[i]:TG_CH,myPos=()=>S.G?(mi?-S.G.pos:S.G.pos):0;
     const dots=w=>`<span class="tug-dots">${Array.from({length:TG_WIN},(_,k)=>`<i class="${k<w?'tug-f':''}"></i>`).join('')}</span>`;
     const pl=(p,inf,i,r)=>`<div class="tug-pl${p.me?' tug-me':''}${r?' tug-r':''}">${mono(inf,1)}<div><b>${esc(inf.name)}</b>${dots(p.wins)}</div><em>${ch(i)}<small>${ctx.ico('chip',null,'칩')}</small></em></div>`;
@@ -6572,7 +6573,7 @@ function eqReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const eqTie=(S,o)=>{const c=(a,b)=>b.wins-a.wins||b.greens-a.greens,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const eqTie=(S,o)=>tieBy(S,o,(a,b)=>b.wins-a.wins||b.greens-a.greens);
 const EXPORT={eqTie,eqReview,EQ_LEN,EQ_ROUNDS,EQ_SETS,EQ_STY,EQ_K,eqShow,eqShape,eqVal,eqWhy,eqOk,eqAll,eqHint,eqGreens,eqNew,eqStart,eqLearn,eqBot,eqBotSecret,eqPlay,eqRank,eqSim};
 // CORE END
 
@@ -6646,10 +6647,10 @@ LS.register({
 .eqguess-face{display:flex;align-items:center;gap:10px}.eqguess-face>span:not(.eqguess-vs){width:40px;height:40px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;font-weight:900;color:#b9a0f5;background:#15151a}
 @media (max-height:740px){.eqguess-c{height:24px;font-size:15px}.eqguess-bd,.eqguess-row{gap:3px}.eqguess-kp{margin-top:6px}.eqguess-kp button{height:40px}.eqguess-talk{margin-top:4px}.eqguess-talk .talk{height:52px}.eqguess-msg{margin-top:3px}.eqguess-sec{margin-bottom:5px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=eqNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),op=S.P.find(p=>!p.me),oi=ctx.players.find(p=>p.id===op.id),mi=ctx.players.find(p=>p.me);
     const MN=mi.name==='나'?'당신':mi.name,ON=oi.name;
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+40*t.length)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     ctx.body.innerHTML=`<div class="eqguess-top"></div><div class="eqguess-sec"></div><div class="eqguess-bd"></div><div class="eqguess-msg"></div><div class="eqguess-talk"></div><div class="eqguess-kp"></div>`;
     const q=s=>ctx.body.querySelector(s);
     q('.eqguess-talk').appendChild(ctx.talk);
@@ -6878,7 +6879,7 @@ function fpReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const fpTie=(S,o)=>{const c=(a,b)=>a!==b&&fpWinner(S)>=0,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const fpTie=(S,o)=>tieBy(S,o,(a,b)=>a!==b&&fpWinner(S)>=0);
 const EXPORT={fpTie,fpReview,FP_ROUNDS,FP_NEED,FP_N,FP_COLS,FP_SHOW,FP_BOT,fpHv,fpCat,fpName,fpNew,fpRemember,fpDeal,fpOpen,fpWho,fpTake,fpResolve,fpOver,fpWinner,fpEval,fpChoose,fpPlayRound,fpRank,fpSim};
 // CORE END
 
@@ -6963,7 +6964,7 @@ LS.register({
 .flippoker-rk b{color:var(--gold2)}.flippoker-rk span{color:var(--mu);font-size:11px}
 @media (max-height:740px){.flippoker-cell{height:52px}.flippoker-cm .flippoker-c{width:32px;height:44px}.flippoker-rk div{padding:2px 8px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=fpNew(ctx.R,ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     // 온라인: 선·격자는 심판이 정해 공개, 공용 카드는 열 때 심판이 공개(그 전엔 방장 기기만 앎 — 섞기를 ctx.hs로 해서. 친구 기기는 ()=>0로 섞은 가짜 카드를 공개 값으로 바꾼다). 8초는 기기마다 따로 센다
     S.first=await ctx.act(null,'f',()=>S.first,{ok:v=>v===0||v===1});
@@ -6972,13 +6973,13 @@ LS.register({
     ctx.body.innerHTML=`<div class="flippoker-sc"></div><div class="flippoker-mid"><div class="flippoker-cm"></div><div class="flippoker-msg"></div></div><div class="flippoker-tm"><i></i></div><div class="flippoker-g"></div>`;
     ctx.body.appendChild(ctx.talk);
     const q=s=>ctx.body.querySelector(s),g=q('.flippoker-g'),msg=q('.flippoker-msg'),tm=q('.flippoker-tm i');
-    let phase='wait',sel=null,fresh=-1,last=null;
-    const handName=pi=>{const c=S.cur||last;if(!c)return'';const h=c.hands[pi];if(h.length<2||(S.cur&&fpOpen(S)<3))return'';return fpName(fpHv(h.concat(c.comm)))};
+    let phase='wait',sel=null,fresh=-1,last=null,cm=1; // cm = 이 기기가 받은 공용 카드 수(친구 기기는 'e'를 받기 전 뒤 두 장이 가짜, 12-23)
+    const handName=pi=>{const c=S.cur||last;if(!c)return'';const h=c.hands[pi];if(h.length<2||(S.cur&&Math.min(fpOpen(S),cm)<3))return'';return fpName(fpHv(h.concat(c.comm)))};
     const drawSc=()=>{const c=S.cur||last,who=S.cur&&phase==='pick'?fpWho(S):-1;
       q('.flippoker-sc').innerHTML=[mi,null,oi].map(i=>{if(i==null)return'<span class="flippoker-vs">VS</span>';const p=S.P[i],h=c?c.hands[i]:[],hn=handName(i);
         return`<div class="flippoker-pl${i===mi?' flippoker-me':''}${who===i?' flippoker-turn':''}">${mono(info(i),1)}<b>${esc(info(i).name)}${c&&c.seq[0]===i?'<small>선</small>':''}</b>
           <div class="flippoker-ph">${[0,1].map(k=>h[k]!=null?CARD(h[k]):BACK()).join('')}${hn?`<em class="flippoker-hn">${hn}</em>`:`<em class="flippoker-dots" aria-label="${p.wins}승">${'●'.repeat(p.wins)}${'○'.repeat(Math.max(0,FP_NEED-p.wins))}</em>`}</div></div>`}).join('')};
-    const drawCm=()=>{const c=S.cur||last,open=!c?0:S.cur?(phase==='show'?0:fpOpen(S)):3;q('.flippoker-cm').innerHTML='<small>공용</small>'+[0,1,2].map(k=>c&&k<open?CARD(c.comm[k]):BACK()).join('')};
+    const drawCm=()=>{const c=S.cur||last,open=!c?0:S.cur?(phase==='show'?0:Math.min(fpOpen(S),cm)):3;q('.flippoker-cm').innerHTML='<small>공용</small>'+[0,1,2].map(k=>c&&k<open?CARD(c.comm[k]):BACK()).join('')};
     const drawG=(can=false)=>{const c=S.cur||last;if(!c){g.innerHTML='';return}
       g.innerHTML=c.grid.map((x,i)=>{const o=c.own[i],up=phase==='show'||phase==='end'||o!=null;
         const lab=o!=null?`${o===mi?'내':esc(info(o).name)} 카드 `:'';
@@ -6994,7 +6995,7 @@ LS.register({
       S.cur.grid=gs.match(/../g).map(Number);
       const A=S.cur.seq[0];ctx.pill(`${k}/${FP_ROUNDS}판`);
       // 1) 8초 보여 주기
-      phase='show';draw();msg.textContent='외우세요';
+      phase='show';cm=1;draw();msg.textContent='외우세요';
       let t=`${k}판, 선은 ${nm(A)}입니다. 카드 열두 장을 8초 동안 보여 드립니다.`;ctx.say(null,t);ctx.turn(null,'모두 외우는 중');
       tm.className='';void tm.offsetWidth;tm.style.animationDuration=FP_SHOW+'ms';tm.className='flippoker-run';
       for(let s=FP_SHOW/1000;s>0;s--){msg.textContent=`외우세요 · ${s}초`;await ctx.clock(1000)}
@@ -7005,7 +7006,7 @@ LS.register({
       while(S.cur.k<4){
         const pi=fpWho(S),kk=S.cur.k;
         if(kk===2){const cb=await ctx.act(null,'e'+k,()=>S.cur.comm.slice(1),{ok:v=>Array.isArray(v)&&v.length===2&&v.every(cOk)&&v[0]!==v[1]&&!v.includes(S.cur.comm[0])});
-          S.cur.comm[1]=cb[0];S.cur.comm[2]=cb[1];draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
+          S.cur.comm[1]=cb[0];S.cur.comm[2]=cb[1];cm=3;draw();msg.textContent='공용 카드 두 장 더';t=`공용 카드 두 장을 더 엽니다. 이번엔 ${nm(pi)}부터 고릅니다.`;ctx.say(null,t);await pace(t)}
         phase='pick';
         if(pi!==mi&&S.P[pi].type==='human'){draw();msg.textContent=`${jo(info(pi).name,'이','가')} 고르는 중`;ctx.turn(S.P[pi].id)}
         const cell=await ctx.act(S.P[pi].id,'p'+k+'n'+kk,async()=>{let cell;
@@ -7137,14 +7138,14 @@ function mcRank(S){const w=mcWinner(S),ids=S.P.map(p=>p.id);return w<0?shuffle(i
 function mcSim(R,players){const S=mcNew(R,players);while(!mcOver(S))mcAuto(S);const score={};for(const p of S.P)score[p.id]=p.score;const o=mcRank(S);return{order:o,tie:mcTie(S,o),score}}
 // 판 기록: 처음 숫자판(*=상대가 처음 4초에 외운 칸) + 문제마다 모든 정답과 누가 무엇을 골랐는지. N(id)=보일 이름
 function mcReview(S,N){
-  const bot=S.P.findIndex(p=>!p.me),o=['처음 숫자판'+(bot<0?'':` (*=${jo(N(S.P[bot].id),'이','가')} 처음 외운 칸)`)];
+  const bot=S.P.findIndex(p=>!p.me&&p.type!=='human'),o=['처음 숫자판'+(bot<0?'':` (*=${jo(N(S.P[bot].id),'이','가')} 처음 외운 칸)`)];
   for(let y=0;y<MC_N;y+=MC_W)o.push('  '+S.b.slice(y,y+MC_W).map((x,j)=>String(x).padStart(2)+(bot>=0&&S.mem0[bot].includes(y+j)?'*':' ')).join(' '));
   S.log.forEach((c,k)=>{const v=pr=>pr.map(i=>S.b[i]).join(c.op);
     o.push(`${k+1}. ${c.op}${c.t} 답 ${c.sol.map(v).join(' ')} | `+(c.tries.length?c.tries.map(t=>`${N(S.P[t.pi].id)} ${t.ok?'○':t.pr?'✕'+v(t.pr):t.buzz?'✕시간':'넘김'}`).join(' → '):'버저 없음'))});
   return o.slice(0,40).map(l=>l.length>60?l.slice(0,59)+'…':l);
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mcTie=(S,o)=>{const c=(a,b)=>b.score-a.score||a.wrong-b.wrong,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mcTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||a.wrong-b.wrong);
 const EXPORT={mcTie,mcReview,MC_N,MC_W,MC_MAX,MC_SHOW,MC_GOAL,MC_BUZZ,MC_ANS,MC_PEEK,MC_PEN,MC_LIMIT,MC_BOT,mcVal,mcNew,mcSee,mcAsk,mcOk,mcTry,mcEnd,mcOver,mcWinner,mcKnow,mcGuess,mcPlan,mcSecond,mcAuto,mcRank,mcSim};
 // CORE END
 
@@ -7206,7 +7207,7 @@ LS.register({
 .tlw .memcalc-tg{margin-bottom:10px}
 @media (max-height:740px){.memcalc-c{height:50px}.memcalc-ig{grid-template-columns:repeat(4,40px)}.memcalc-ic{height:34px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인: 판은 두 기기가 같은 공개 무작위, 문제는 심판 값, 버저는 기기마다 잰 시각을 주고받는다(통신 지연과 상관없이 빠른 쪽)
     const S=mcNew(await ctx.rs('b'),ctx.players),mi=S.P.findIndex(p=>p.me),oi=1-mi,me=S.P[mi],op=S.P[oi];
     const solOf=(op,t)=>{const o=[];for(let i=0;i<MC_N;i++)for(let j=i+1;j<MC_N;j++)if(mcVal(op,S.b[i],S.b[j])===t)o.push([i,j]);return o};
@@ -7489,7 +7490,7 @@ function tbReview(S,N){
   return o;
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const tbTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99),P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const tbTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||(b.out||99)-(a.out||99));
 const EXPORT={tbTie,tbReview,TB_HANDS,TB_START,TB_ANTE,TB_UP,TB_CAP,TB_MORE,TB_TG,TB_K,tbSum,tbT,tbNew,tbLive,tbPot,tbOver,tbStart,tbOpts,tbActor,tbAct,tbDrawer,tbStartDraw,tbDraw,tbReveal,tbBetter,tbNoUp,tbFar,tbByCount,tbSettle,tbPool,tbAgg,tbFoldR,tbWant,tbRoll,tbEq,tbBotDraw,tbBot,tbHand,tbOrder,tbSim};
 // CORE END
 
@@ -7592,7 +7593,7 @@ LS.register({
 .targetbet-big .targetbet-tg{width:62px;height:84px;font-size:38px;padding-top:12px}.targetbet-big .targetbet-tg i{font-size:12px;top:6px}
 @media (max-height:740px){.targetbet-ops{margin-bottom:6px}.targetbet-me{margin:6px 0;padding:6px 8px 9px}.targetbet-tb{padding:5px 10px}.targetbet-tg{width:36px;height:48px;font-size:21px}.targetbet-n{width:34px;height:47px;font-size:20px}.targetbet-me .targetbet-cs{min-height:47px}.targetbet-sm{width:22px;height:30px;font-size:13px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=tbNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     const others=S.P.filter(p=>!p.me),NM=id=>{const n=info(id).name;return id==='me'&&n==='나'?'당신':n};
     // 참고표 창: 봇과 같은 tbPool(32장 − 내 카드 − 남의 공개 카드)로 숫자별 남은 장수, 목표 카드는 열린 것만
@@ -7901,7 +7902,7 @@ LS.register({
 .halves-msg{font-size:13px;color:var(--gold2);text-align:center;min-height:20px}
 @media (max-height:700px){.halves-wrap{gap:6px}.halves-gs{min-height:62px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',ag=hvAgent(op.type),line=k=>(HV_TALK[op.type]||HV_TALK.calc)[k];
     const nm=i=>i?op.name:'당신',ga=i=>i?jo(op.name,'이','가'):'당신이';
     const tot=[0,0],hist=[],log=[];let d=ctx.R()<.5?0:1,r=0,g=null,m=0,kn=null,phase='',got=null,left=null,lastCh=-1;
@@ -7911,9 +7912,8 @@ LS.register({
     ctx.body.innerHTML=`<div class="halves-wrap"><div class="halves-info"></div><div class="halves-piles"></div><div class="halves-msg"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.halves-info'),piles=wrap.querySelector('.halves-piles'),msg=wrap.querySelector('.halves-msg');
     wrap.appendChild(ctx.talk);
-    let sayT=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const x=f();await w;return x};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=i=>{const t=phase==='div'&&d===i||phase==='ch'&&d!==i;return`<div class="halves-side${t?' halves-turn':''}"><span class="halves-dot" style="--c:${i?op.c:'#ecd29a'}"></span><div><b>${esc(nm(i))}</b><small>${r<HV_RN?(d===i?'나누는 사람':'고르는 사람'):'끝'}</small></div><em>${fmt(tot[i])}</em></div>`};
     const est=lf=>{let s=0,u=0;for(let i=0;i<HV_G;i++)if(hvIn(m,i)===lf){if(i in kn[0])s+=kn[0][i];else u++}return`아는 합 ${fmt(s)}${u?` · 모름 ${u}`:''}`};
     const draw=()=>{
@@ -8047,7 +8047,6 @@ const mgSim=R=>({solved:R()<MG_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={mgReview,mgSim,MG_T,MG_BOT,MG_HOLES,mgSquare,mgLeft,mgStage,mgNew,mgLines,mgSums,mgSolved,mgFree,mgPut,mgHint,mgNext,mgCount};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 소개용 작은 판: g=숫자(null은 빈칸), 합 표시
 const mini=(g,n,s)=>`<div class="magic-mini" style="--n:${n}">${g.map((v,i)=>`<i class="${v==null?'magic-mh':''}" style="animation-delay:${i*50}ms">${v==null?'':v}</i>`).join('')}${s?`<b>${s}</b>`:''}</div>`;
 
@@ -8144,7 +8143,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;sel=holes()[0];draw();ctx.say(null,`1단계, 목표 합은 ${stg().target}입니다. 아래 숫자를 눌러 빈칸을 채우십시오.`);
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;if(lock)continue;left--;tick();
         if(left===10){bd.classList.add('magic-hot');ctx.say(null,'10초 남았습니다.')} // 마지막 10초는 판이 빨갛게 깜빡임
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 1단계는 두 숫자를 바꿔 넣어 틀려 본 뒤(답이 하나라 늘 틀림) 고치고, 2단계는 힌트를 쓰고 푼다
@@ -8254,7 +8253,6 @@ const lkOdds=n=>n===5?.7:.55; // 봇이 풀 확률
 const EXPORT={lkReview,LK_T,lkNb,lkAdj,lkGen,lkCount,lkShort,lkCheck,lkSize,lkOdds};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 선, 칠한 칸, 숫자 점
 function lkSvg(P,paths,act){
   const n=P.n,xy=c=>[c%n+.5,(c-c%n)/n+.5];let s=`<svg viewBox="0 0 ${n} ${n}" aria-hidden="true">`;
@@ -8395,7 +8393,7 @@ function knSolve(n,path,bl=[],cap=KN_CAP){
     const nx=knMoves(n,p[p.length-1]).filter(j=>!seen[j]).sort((a,b)=>deg(a)-deg(b)||a-b);
     for(const j of nx){seen[j]=true;p.push(j);if(go())return true;p.pop();seen[j]=false;if(nodes>cap)return false}
     return false};
-  return path.length&&go()?p:null;
+  return path.length&&go()?p:nodes>cap?false:null; // false = 찾기 한도에 걸림(길이 없다는 뜻 아님), null = 길 없음
 }
 // 요령 한 번(갈 곳 적은 칸부터, 같으면 무작위 / edge면 바깥 칸 중 무작위)으로 끝까지 가는가
 function knGreedy(n,bl,s,R,edge){
@@ -8426,8 +8424,8 @@ function knMove(S,j){if(!Number.isInteger(j)||!knLegal(S).includes(j))return fal
 function knUndo(S){if(S.path.length<2)return false;S.path.pop();return true}
 const knDone=S=>S.path.length===S.n*S.n-S.bl.length;
 const knStuck=S=>!knDone(S)&&!knLegal(S).length;
-function knHint(S){ // {next:칸} 이어 갈 칸, 또는 {back:k} k칸 되돌리면 끝까지 가는 길이 있음
-  const p=knSolve(S.n,S.path,S.bl);if(p)return{next:p[S.path.length]};
+function knHint(S){ // {next:칸} 이어 갈 칸, {back:k} k칸 되돌리면 끝까지 가는 길이 있음, {lost:true} 찾기 한도에 걸려 모름
+  const p=knSolve(S.n,S.path,S.bl);if(p)return{next:p[S.path.length]};if(p===false)return{lost:true};
   for(let k=S.path.length-1;k>=1;k--)if(knSolve(S.n,S.path.slice(0,k),S.bl))return{back:S.path.length-k};
   return{back:S.path.length-1};
 }
@@ -8509,6 +8507,7 @@ LS.register({
     const reset=()=>{if(lock||S.path.length<2)return;S.path.length=1;hl=-1;draw();ctx.say(null,'★ 시작 칸으로 돌아갑니다.')};
     const useHint=()=>{if(lock||!hints)return;hints=0;const h=knHint(S);
       if(h.next!=null){hl=h.next;ctx.say(null,'힌트입니다. 빛나는 칸으로 가십시오.')}
+      else if(h.lost){hints=1;ctx.say(null,'확실한 길을 못 찾았습니다. 힌트는 그대로 남겨 둡니다.')}
       else{hl=S.path[S.path.length-1-h.back];ctx.say(null,`이 길로는 끝까지 못 갑니다. 빛나는 칸까지 ${h.back}칸 되돌리십시오.`)}
       draw()};
     bd.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)move(+t.dataset.i)};
@@ -8663,7 +8662,6 @@ const FC_ODDS=.55; // 봇이 풀 확률
 const EXPORT={fcReview,FC_N,FC_T,FC_ODDS,FC_HARD,fcGraph,fcLoop,fcCheck,fcSolve,fcEasy,fcDeduce,fcRegionOk,fcGen,fcCount};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const PD=.5; // 판 바깥 여백(칸 단위). 45° 돌린 선 단추의 반대각(0.5칸)이 판 밖으로 안 나가게
 // 판 그림(게임·소개 함께 씀). st: 변마다 0 빈칸 / 1 선 / 2 ×
 function fcSvg(n,clue,st){
@@ -8875,7 +8873,6 @@ const TG_ODDS=.6; // 봇이 풀 확률
 const EXPORT={tgNew,tgReview,TG_AB,tgTurn,TG_T,TG_W,TG_H,TG_TOP,TG_TY,TG_SET,TG_SHAPES,TG_ODDS,tgPoly,tgQ,tgBox,tgShape,tgOrients,tgCheck};
 // CORE END
 
-const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 const COL=['#c9a45c','#c0605a','#5b8fc7','#5bbf8a','#a77bdb','#e0874a','#4cb5c2'];
 // 조각 상자: 처음 놓이는 자리(판 아래쪽, 그림자 칸 밖)
 const HOME=[[0,0,6.6],[0,4.6,6.6],[0,0,8.9],[0,2.4,8.9],[0,4.8,8.9],[0,4.8,10],[0,7,10]];
@@ -9040,7 +9037,6 @@ const lrSim=R=>({solved:R()<LR_ODDS});
 const EXPORT={lrReview,lrText,LR_T,LR_LIFE,LR_ODDS,LR_ST,LR_NAMES,LR_TY,lrTrue,lrWorlds,lrCount,lrNeed,lrStage,lrNew,lrCheck,lrHint,lrSim};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 const LR_C=['#7fb3d5','#e0a96d','#9ccc8a','#c39bd3','#e08a8a'];
 const lrHead=P=>P.kind==='K'?`${P.n}명 중 범인 1명`:`${P.n}명 중 거짓말쟁이 ${P.k}명`; // 범인만 거짓말한다는 건 딜러가 말함(320 폭)
 // 소개용 카드
@@ -9126,7 +9122,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;draw();stageSay();
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;if(lock)continue;left--;tick();
         if(left===10){list.classList.add('liar-hot');ctx.say(null,'10초 남았습니다.')}
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 1단계는 정직한 사람을 골라 한 번 틀린 뒤 맞히고, 2단계는 힌트를 쓰고 맞힌다
@@ -9243,7 +9239,6 @@ const scSim=R=>({solved:R()<SC_ODDS});
 const EXPORT={scReview,scPath,SC_T,SC_ODDS,SC_KIND,SC_FIRST,scRes,scStage,scNew,scWeigh,scPairs,scCands,scCheck,scSplits,scNext,scOk,scState,sc2Ok,scSolvable,scNeed,scBest,scSim};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 const SC_RES={1:'왼쪽이 무겁습니다',[-1]:'오른쪽이 무겁습니다',0:'평형입니다'};
 const SC_SYM={1:'&gt;',[-1]:'&lt;',0:'='};
 // 조건 글: 판 위 조건 줄·단계 카드·딜러 말이 함께 쓴다
@@ -9355,7 +9350,7 @@ LS.register({
       chips.classList.add('scale-clear');
       ctx.flash(S.k+1<N?'정답':'성공','good',S.k+1<N?`${scNums(picks)}이 가짜 · 다음은 조건이 바뀝니다`:`${mmss(left)} 남기고 풀었습니다`);
       ctx.say(null,`정답입니다. ${scNums(picks)}이 가짜입니다.`);
-      if(S.k+1>=N)hold=true; // 마지막 정답이면 축하 중에 시계가 0이 돼 실패로 바뀌지 않게 먼저 멈춤(12-18 점검 4번)
+      hold=true; // 축하 1.7초 동안 시계 멈춤 — 마지막 판이면 실패로, 중간 판이면 시간 0으로 바뀌지 않게(12-23 감사 5번)
       await ctx.wait(1700);chips.classList.remove('scale-clear');S.k++;
       if(S.k<N){pos=[];last=null;showC=false;barW();await stageOpen()}else{over=true;fin(true)}};
     chips.onclick=e=>{const t=e.target.closest('button[data-i]');if(t)tap(+t.dataset.i)};
@@ -9444,7 +9439,6 @@ const skFresh=P=>P.giv.slice();
 // 판정: 줄마다·칸 줄마다 1~n 한 번씩, 보이는 바깥 숫자가 모두 맞음(만든 답과 같을 필요 없음)
 function skDup(n,g){const bad=new Set(); // 같은 줄에 같은 숫자가 겹친 칸
   for(let i=0;i<n*n;i++)if(g[i])for(let j=0;j<n*n;j++)if(j!==i&&g[j]===g[i]&&(Math.floor(i/n)===Math.floor(j/n)||i%n===j%n))bad.add(i);return bad}
-const skFull=(n,g,k)=>skLine(n,k).every(i=>g[i]);
 const skClueOk=(n,g,clue,k)=>skSee(skLine(n,k).map(i=>g[i]))===clue[k];
 function skCheck(n,clue,g){
   if(!Array.isArray(g)||g.length!==n*n||!g.every(v=>Number.isInteger(v)&&v>=1&&v<=n))return false;
@@ -9458,7 +9452,6 @@ function skReview(P,g,ok){const n=P.n,sh=P.clue.filter(Boolean).length;
 const skSim=R=>({solved:R()<SK_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={SK_N,SK_T,SK_BOT,SK_KEEP,skLine,skSee,skClues,skLatin,skCount,skLogic,skGen,skFresh,skDup,skCheck,skReview,skSim};
 // CORE END
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 바깥 숫자 + 칸. cell(i)=칸 하나의 HTML, done=줄이 다 찼을 때 바깥 숫자를 초록/빨강으로
 function skGrid(n,clue,g,cell,done){const q=k=>{const c=clue[k];if(!c)return'<span></span>';
     const f=done&&skLine(n,k).every(i=>g[i]),ok=f&&skSee(skLine(n,k).map(i=>g[i]))===c;return`<span class="skyline-q${f?ok?' skyline-ok':' skyline-bad':''}">${c}</span>`},a=[...Array(n).keys()];
@@ -9619,7 +9612,6 @@ function pxReview(P,st,ok){const n=P.n,hs=c=>c.length?c.join(' '):'0';
 const pxSim=R=>({solved:R()<PX_BOT}); // 봇이 혼자 풀 확률
 const EXPORT={PX_N,PX_T,PX_BOT,pxRuns,pxLines,pxClues,pxPlace,pxSolve,pxDone,pxGen,pxLineOk,pxCheck,pxReview,pxSim};
 // CORE END
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 // 판 그림(게임·소개 함께 씀): 위 세로 힌트, 왼쪽 가로 힌트, 칸. cell(i)=칸 하나의 HTML. 다 맞은 줄의 힌트는 흐리게
 function pxGrid(n,clues,st,cell){const a=[...Array(n).keys()],hs=k=>clues[k].length?clues[k]:[0],dn=k=>pxLineOk(n,st,clues,k)?' pixel-done':'';
   return`<span></span>${a.map(c=>`<span class="pixel-cq${dn(n+c)}">${hs(n+c).join('<br>')}</span>`).join('')}${a.map(r=>`<span class="pixel-rq${dn(r)}">${hs(r).join(' ')}</span>${a.map(c=>cell(r*n+c)).join('')}`).join('')}`}
@@ -9888,7 +9880,7 @@ LS.register({
 .tiger-vs .tiger-pc{width:72px;height:72px;animation:fin .5s backwards}.tiger-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.tiger-wrap{gap:6px}.tiger-side .tiger-pc{width:20px;height:20px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||tgLevel(op.type),line=(k)=>(TG_TALK[op.type]||TG_TALK.calc)[k];
     // 역할: 심판 값(자리 0의 역할, 온라인이면 방장 기기가 정함) → 내 역할. 수는 [f,t,x]로 주고받고 지금 둘 수 있는 수인지 검사
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?2:1,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,role=r=>r===2?'호랑이':'염소',who=r=>r===mine?me:op;
@@ -9899,9 +9891,9 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.tiger-info'),pts=wrap.querySelector('.tiger-pts');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    let sayT=0,tip=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    let tip=0;
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=(r)=>{const p=who(r);return`<div class="tiger-side${S.turn===r&&!o?' tiger-turn':''}">${tgPc(r)}<div><b>${esc(p.name)}</b><small>${role(r)}</small></div></div>`};
     const draw=()=>{
       info.innerHTML=side(mine)+`<div class="tiger-mid"><span>잡힌 염소</span><span><b class="${S.cap>=3?'tiger-hot':''}">${S.cap}</b>/${TG_WIN}</span>${S.hand?`<span>놓을 염소 ${S.hand}</span>`:''}</div>`+side(3-mine);
@@ -10019,16 +10011,18 @@ function mlEval(S,p){const b=S.b,q=3-p;
   return v}
 // 봇 실력: s 강함 / m 보통 / w 약함. noise=비슷한 수 중 무작위. 12-06 '생각하는 사람'(2수 앞, 실수 5%)이 봇 평균 55~70% 이기게 낮춤(전: 강함 12수 앞 → 47%)
 const ML_LV={s:{d:3,n:4000,noise:15,err:.03},m:{d:2,n:2000,noise:40,err:.08},w:{d:2,n:1200,noise:50,err:.15}};
+// 반복 무승부(돌림판)를 봇 쪽에선 말 1.5개 잃은 것만큼 나쁘게 봄: 크게 뒤지지 않았으면 피함(12-23 감사 17번 — 잡고 막고 왔다 갔다만 해도 무승부 26%였음)
+const ML_CT=150;
 const mlLevel=t=>({calc:'s',fox:'s',safe:'w',coward:'w'})[t]||'m';
 // 미니맥스(알파베타, 반복 깊이, 읽는 판 수 제한). seen=이 판에 나온 판 수(반복 무승부를 알고 피하거나 노림)
 function mlThink(S,lv,R,k=1,seen=null){
-  const L=ML_LV[lv]||ML_LV.m,root=mlMoves(S);
+  const L=ML_LV[lv]||ML_LV.m,root=mlMoves(S),me=S.turn;
   if(root.length<2)return root[0];
   if(R()<L.err)return root[Math.floor(R()*root.length)];
   const STOP={},cap=L.n*k;let nodes=0;
   const nm=(S,d,a,be,h)=>{
     if(++nodes>cap)throw STOP;
-    if(seen&&h<4&&(seen.get(mlKey(S))||0)>=2)return 0; // 세 번째 같은 판 = 무승부
+    if(seen&&h<4&&(seen.get(mlKey(S))||0)>=2)return S.turn===me?-ML_CT:ML_CT; // 세 번째 같은 판 = 무승부
     if(S.on[S.turn]+S.hand[S.turn]<3)return h-1e5; // 끝난 판은 늘 '방금 둔 쪽'이 이겼다
     if(S.quiet>=ML_QUIET)return 0;
     if(!d)return mlEval(S,S.turn)+(R()-.5)*L.noise; // 막힘은 수를 만들어 봐야 알아서 잎에선 생략
@@ -10140,7 +10134,7 @@ LS.register({
 .mill-vs .mill-st{width:64px;height:64px;animation:fin .5s backwards}.mill-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.mill-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     // 온라인(docs/online-practice.md): 자리 순서는 모든 기기가 같고 '나'만 다르다. 판을 바꾸는 값은 ctx.act — 첫 자리 색은 심판(null), 수는 둘 차례인 사람
     const P0=ctx.players,me=P0.find(p=>p.me)||P0[0],op=P0.find(p=>p!==me),lv=op.lv||mlLevel(op.type),line=k=>(ML_TALK[op.type]||ML_TALK.calc)[k];
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===P0[0]?c0:3-c0,who=p=>p===mine?me:op;
@@ -10149,9 +10143,9 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.mill-info'),pts=wrap.querySelector('.mill-pts');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    let sayT=0,tip=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    let tip=0;
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const phase=p=>S.hand[p]?'놓기':mlCount(S,p)===3?'날기':'옮기기';
     const side=p=>{const q=who(p);return`<div class="mill-side${S.turn===p&&!o?' mill-turn':''}">${mlStone(p===mine,op.c)}<div><b>${esc(q.name)}</b><small>${S.hand[p]?`놓을 말 ${S.hand[p]}`:`말 ${mlCount(S,p)}개`}</small></div></div>`};
     const draw=()=>{
@@ -10359,7 +10353,7 @@ LS.register({
 .umul-vs{display:flex;align-items:center;gap:16px}.umul-vs div{display:grid;grid-template-columns:auto auto;gap:6px;justify-items:center;font-size:13px;color:var(--mu);font-weight:700}
 .umul-vs span:last-child{grid-column:1/3}.umul-vs .umul-st{width:40px;height:40px;animation:fin .5s backwards}.umul-vs b{font-size:16px;color:var(--gold);white-space:nowrap}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||umLevel(op.type),line=k=>(UM_TALK[op.type]||UM_TALK.calc)[k];
     // 나는 늘 왼쪽(1), 상대는 오른쪽(2). 온라인 값은 자리 0이 왼쪽인 판 기준: 자리 1 기기는 좌우를 뒤집어(0↔1, 3↔4) 주고받는다
     const fl=me!==PL[0],mir=i=>fl?[1,0,2,4,3][i]:i;
@@ -10367,10 +10361,10 @@ LS.register({
     const hit=v=>m=>m.f===mir(v[0])&&m.t===mir(v[1]);
     const ask=(pid,f)=>ctx.act(pid,'g'+M.games+'m'+S.ply,async()=>{const m=await f();return[mir(m.f),mir(m.t)]},
       {ok:v=>Array.isArray(v)&&v.length===2&&umMoves(S).some(hit(v))}).then(v=>umMoves(S).find(hit(v)));
-    let S=umNew(M.first1),last=null,mv=new Set(),can=-1,stuck=new Set(),o=null,myN=0,sayT=0,tip=0,repTip=0;
+    let S=umNew(M.first1),last=null,mv=new Set(),can=-1,stuck=new Set(),o=null,myN=0,tip=0,repTip=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     ctx.body.innerHTML=`<div class="umul-wrap"><div class="umul-info"></div><div class="umul-bd">${umBoard()}<div class="umul-pts"></div></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.umul-info'),pts=wrap.querySelector('.umul-pts');
     wrap.appendChild(ctx.talk);
@@ -10581,7 +10575,7 @@ button.kalah-pit:disabled{cursor:default}
 .kalah-pile{display:flex;flex-wrap:wrap;gap:4px;width:150px;justify-content:center}.kalah-pile i{width:16px;height:16px;border-radius:50%;box-shadow:inset -2px -2px 3px rgba(0,0,0,.45),inset 2px 2px 2px rgba(255,255,255,.4);animation:fin .4s backwards}
 /* 누를 곳 40px 이상: 짧은 폰에서 38→40 */@media (max-height:740px){.kalah-pit{height:40px}.kalah-store{height:40px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1;
     const S=kaNew(ctx.R,[me,op]),lv=({s:3,m:2,w:1})[op.lv]||KA_LV[op.type]||2,T=TALK[op.type]||TALK.calc,on=esc(op.name);
     // 선: 심판 값(자리 0 기준, 온라인이면 방장 기기가 정함). 혼자면 kaNew가 정한 그대로
@@ -10589,10 +10583,10 @@ button.kalah-pit:disabled{cursor:default}
     const lab=['내 창고',`${on} 창고${op.type==='human'?'':' · '+KA_LVN[lv]}`,'내 구멍',`${on} 구멍`];
     ctx.body.innerHTML=boardHTML(S.b,lab);ctx.body.appendChild(ctx.talk);
     const bd=ctx.body.querySelector('.kalah-bd'),cells=[];bd.querySelectorAll('[data-c]').forEach(e=>{cells[+e.dataset.c]=e});
-    let V=S.b.slice(),sayT=0;
+    let V=S.b.slice();
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const draw=(cls={},can=false)=>{for(let i=0;i<14;i++){const e=cells[i],st=i===6||i===13;
       e.innerHTML=st?storeIn(V,i,lab[i===6?0:1]):pitIn(V,i);
       e.className=(st?'kalah-store'+(i===6?' kalah-mys':'')+(!S.over&&kaStore(S.turn)===i?' kalah-on':''):'kalah-pit'+(i>6?' kalah-opp':''))+(i<6&&can&&V[i]?' kalah-can':'')+(cls[i]?' '+cls[i]:'');
@@ -10843,14 +10837,14 @@ LS.register({
 .bid4-chip.bid4-back{color:#b9a0f5;background:repeating-linear-gradient(45deg,#17151f,#17151f 4px,#1d1a27 4px,#1d1a27 8px);border:1px solid #b9a0f5}
 @media (max-width:359px){.bid4-mini{grid-template-columns:repeat(5,30px)}.bid4-mini i{height:30px}.bid4-mini i .bid4-st{width:22px;height:22px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=B4_LV[op.lv]?op.lv:b4Level(op.type),line=k=>(B4_TALK[op.type]||B4_TALK.calc)[k];
     // 편은 화면 기준(나 1, 상대 2). 첫 ★ 주인은 심판 값(자리 0이 1인 기준) → 자리 1 기기는 1↔2를 바꿔 읽는다
     const G=p=>me!==PL[0]?3-p:p,M={wins:[0,0,0],games:0},res=[];let star0=G(await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}));
-    let S=b4New(ctx.R,star0),last=-1,can=false,bet=null,sayT=0,tip=0,myBids=0,myStones=0,pick=1;
+    let S=b4New(ctx.R,star0),last=-1,can=false,bet=null,tip=0,myBids=0,myStones=0,pick=1;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가'),toWho=p=>p===1?'당신에게':op.name+'에게';
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
+    const say=sayQ(ctx);
     ctx.body.innerHTML=`<div class="bid4-wrap"><div class="bid4-info"></div><div class="bid4-bd"></div><div class="bid4-tip"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.bid4-info'),bd=wrap.querySelector('.bid4-bd'),tipEl=wrap.querySelector('.bid4-tip');
     wrap.appendChild(ctx.talk);
@@ -11097,15 +11091,15 @@ LS.register({
 .seize-mini i .seize-st{width:24px;height:24px}
 @media (max-width:359px){.seize-mini{grid-template-columns:repeat(5,32px)}.seize-mini i{height:32px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||szLevel(op.type),line=k=>(SZ_TALK[op.type]||SZ_TALK.calc)[k];
     // 판은 화면 기준(나 1·왼쪽 위 0번 칸). 온라인 값은 자리 0이 1인 판 기준: 자리 1 기기는 판을 180도 돌려(칸 24-i, 위↔아래·왼쪽↔오른쪽) 읽는다
     const S=szNew(await ctx.rs('s')),fl=me!==PL[0],RM={S:'S',U:'D',D:'U',L:'R',R:'L'},gm=m=>fl?RM[m]:m;
     if(fl)S.val=S.val.map((v,i)=>S.val[24-i]);
     const mv=(pid,p,f)=>ctx.act(pid,'m'+S.round,async()=>gm(await f()),{secret:true,ok:v=>szMoves(S,p).includes(gm(v))}).then(gm);
-    let sel=null,can=[],sayT=0,tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
+    let sel=null,can=[],tip=0,flips=new Set(),bumped=false,myCaps=0,mySteal=0,myBump=0;
     const nm=p=>p===1?'당신':op.name,sub=p=>p===1?'당신이':jo(op.name,'이','가');
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
+    const say=sayQ(ctx);
     ctx.body.innerHTML=`<div class="seize-wrap"><div class="seize-info"></div><div class="seize-bd"><div class="seize-g"></div><span class="seize-pw" data-p="1">${szSt(1)}</span><span class="seize-pw" data-p="2">${szSt(0,op.c)}</span></div><div class="seize-tip"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.seize-info'),g=wrap.querySelector('.seize-g'),tipEl=wrap.querySelector('.seize-tip'),pw=[0,...wrap.querySelectorAll('.seize-pw')];
     wrap.appendChild(ctx.talk);
@@ -11445,7 +11439,7 @@ LS.register({
 .linkduel-ord .linkduel-chip{width:20px;height:20px;font-size:11px}
 @media (max-height:700px){.linkduel-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),fl=me===PL[0]?0:1,hum=op.type==='human',lv=op.lv||ldLevel(op.type),mlv=ldLevel(me.type),line=k=>(LD_TALK[op.type]||LD_TALK.calc)[k]; // mlv: 관전이면 내 자리 봇 실력(12-18 점검 17번)
     const ga=i=>i?jo(op.name,'이','가'):'당신이',nm=i=>i?op.name:'당신';
     let first=ctx.R()<.5?0:1,bn=0,S=null,view={},lastBy=-1;const score=[0,0],calls=[0,0],hits=[0,0],proofs=[0,0];
@@ -11455,9 +11449,8 @@ LS.register({
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.linkduel-info'),bd=wrap.querySelector('.linkduel-bd'),sv=wrap.querySelector('.linkduel-svg'),cells=wrap.querySelector('.linkduel-cells'),nx=wrap.querySelector('.linkduel-next');
     wrap.appendChild(ctx.talk);
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 '생각 중…'을 띄운 채 0.7~2초 뒤에 둔다
-    let sayT=0;
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const side=i=>{const t=!view.paths&&!ldFull(S)&&ldStep(S).who===i;
       return`<div class="linkduel-side${t?' linkduel-turn':''}"><span class="linkduel-dot" style="--c:${i?op.c:'#ecd29a'}"></span><div><b>${esc(nm(i))}</b><small>${S.first===i?'선공 · 짝 놓기':'후공 · 새 숫자'}</small></div><em>${'●'.repeat(score[i])}${'○'.repeat(LD_WIN-score[i])}</em></div>`};
     const draw=()=>{info.innerHTML=side(0)+`<div class="linkduel-mid">${bn}판</div>`+side(1);sv.innerHTML=ldSvg(S,view);
@@ -11739,15 +11732,15 @@ button.reversi-can{cursor:pointer}button.reversi-can:active{background:#2a6e55}
 .reversi-vs .reversi-st{width:64px;height:64px;animation:fin .5s backwards}.reversi-vs b{font-size:24px;color:var(--gold)}
 @media (max-height:700px){.reversi-wrap{gap:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const PL=ctx.players,me=PL.find(p=>p.me)||PL[0],op=PL.find(p=>p!==me),lv=op.lv||rvLevel(op.type),T=RV_TALK[op.type]||RV_TALK.calc;
     // 돌 색: 심판 값(자리 0의 색, 온라인이면 방장 기기가 정함) → 내 색
     const c0=await ctx.act(null,'c',()=>ctx.R()<.5?1:2,{ok:v=>v===1||v===2}),mine=me===PL[0]?c0:3-c0,who=p=>p===mine?me:op,S=rvNew();
     const ask=(pid,f)=>ctx.act(pid,'m'+S.ply,f,{ok:v=>rvMoves(S.b,S.turn).includes(v)});
-    let last=-1,sayT=0,tip=0,spoke=-9,myFlips=0,passTalk=0;
+    let last=-1,tip=0,spoke=-9,myFlips=0,passTalk=0;
     // 대사는 앞 줄을 읽을 시간(0.9초 + 글자당 0.04초)을 두고, 봇은 차례 띠에 '생각 중…'을 띄운 채 0.7~2초(계산 시간 포함) 뒤에 둔다
-    const say=async(id,t)=>{const w=sayT-Date.now();if(w>0)await ctx.wait(w);ctx.say(id,t);sayT=Date.now()+900+40*t.length};
-    const think=async f=>{const w=ctx.think(op.id);await ctx.wait(30);const m=f();await w;return m};
+    const say=sayQ(ctx);
+    const think=thinkQ(ctx,op.id);
     const subj=p=>p===mine?'당신이':jo(op.name,'이','가');
     ctx.body.innerHTML=`<div class="reversi-wrap"><div class="reversi-info"></div><div class="reversi-bd"></div></div>`;
     const wrap=ctx.body.firstChild,info=wrap.querySelector('.reversi-info'),bd=wrap.querySelector('.reversi-bd');

@@ -29,16 +29,18 @@ function mkGuess(S,g){
     s+=k*(ok.length?(h.cut[j]+ok.reduce((a,x)=>a+x.p,0)/ok.length)/2:1);w+=k}} // 마감가와 팔린 값 평균의 중간
   return s/w;
 }
-// 1등(나 말고 칩이 가장 많은 사람)의 버릇: 지난 두 라운드 같은 순위 물건에 '같은 값' 또는 '손님 수 + 같은 수'로 냈으면 이번 값을 어림
+// 1등(나 말고 칩이 가장 많은 사람)이 있으면 버릇 끊기: 지난 두 라운드 같은 순위 물건에서 내 것 빼고 가장 싼 값(값 칸에 공개)이 '같은 값' 또는 '손님 수 + 같은 수'였으면 이번 값을 어림
+// (12-23 감사 11번: 전엔 화면에 없는 1등의 상자 값을 봤음)
 function mkHabit(S,p,g){
   const L=S.P.filter(q=>q!==p).reduce((a,b)=>b.chips>a.chips?b:a);if(L.chips<=p.chips||S.hist.length<2)return 0;
-  const rk=mkRk(S.cust).indexOf(g),[h1,h2]=S.hist.slice(-2),v=h=>{const j=mkRk(h.cust)[rk],x=(h.box[L.id]||[]).find(b=>b.g===j);return x?[x.p,x.p-h.cust[j]]:null};
+  const rk=mkRk(S.cust).indexOf(g),[h1,h2]=S.hist.slice(-2),v=h=>{const j=mkRk(h.cust)[rk],x=h.lines[j].find(b=>b.id!==p.id);return x?[x.p,x.p-h.cust[j]]:null};
   const a=v(h1),b=v(h2);if(!a||!b)return 0;
   return a[0]===b[0]?a[0]:a[1]===b[1]?mkCl(S.cust[g]+a[1],1,MK_PMAX):0;
 }
 // 봇 상자(12-07 고침): 남들이 물건마다 상자를 내 온 비율(공개 기록)로 '나까지 들어가면 손님이 남을지' 어림해 물건마다 낼지 정한다
 // (성격마다 대담함 MK_F). 값은 어림 마감가 −0.5 ± 성격·기분·흔들림, 신중·겁쟁이는 손님이 남아 보이면 값을 올린다.
-// 계산·여우는 1등의 늘 같은 값을 1칩 밑으로 끊고, 의리는 단골 물건을 늘 내고, 여우는 가끔 1등이 판 값 −1, 허세는 크게 흔든다.
+// 계산·여우는 늘 같은 가장 싼 값을 1칩 밑으로 끊고, 의리는 단골 물건을 늘 내고, 허세는 크게 흔든다.
+// (12-23 감사 11번: 여우의 「가끔 1등이 낸 값 −1」은 화면에 없는 1등 상자를 봐서 뺌 — 공개된 팔린 값으로 바꾸면 4인 여우 판 '생각' 51~53%로 기준 50% 넘음, 빼면 44.5%)
 // (12-07 전: 남의 상자 수를 안 보고 늘 2~3개를 내서, 4인 판 겁쟁이 셋 상대로 '모두 2칩' 62%·'손님+1칩' 71%가 이겼다)
 const MK_OFF={greedy:.3,safe:-.3,calc:-.1,bluff:0,loyal:0,fox:0,coward:-.5};
 const MK_F={greedy:3,safe:1.6,calc:2.2,bluff:2.4,loyal:2.3,fox:2.2,coward:1.6}; // 낼 확률 = 대담함 × 손님 ÷ (남의 상자 어림 + 1)
@@ -55,7 +57,6 @@ function mkBot(S,p){
     let pr;const room=Math.max(0,Math.min(2,c[g]-oth-.5))*(MK_UP[t]||0);
     const hb=mkHabit(S,p,g);
     if(hb>=2&&R()<(MK_CUT[t]||.2))pr=hb-1;
-    else if(t==='fox'&&last&&R()<.25&&(last.box[mkLead(S).id]||[]).length&&mkLead(S)!==p){const lb=last.box[mkLead(S).id];pr=lb[Math.floor(R()*lb.length)].p-1}
     // 사람이 많을수록 지난 값 기록이 쌓여 덜 흔들린다(8명에서 지난 값만 읽는 사람이 29%로 공정 몫 2.3배였다, 12-06)
     else pr=Math.round(mkGuess(S,g)-.5+.04*(S.n-3)+(S.tone||0)+(MK_OFF[t]||0)+p.mood*.5+room+(R()-.5)*(t==='bluff'?2.5:Math.max(.6,1.8-.24*(S.n-3))));
     out.push({g,p:mkCl(pr|0,t==='coward'||t==='safe'?2:1,MK_PMAX)});
@@ -88,7 +89,7 @@ function mkPlay(S,boxes){
 const mkRank=S=>shuffle(S.P.slice(),S.R).sort((a,b)=>b.chips-a.chips||b.sold-a.sold).map(p=>p.id);
 function mkSim(R,players){const S=mkNew(R,players);while(S.round<MK_ROUNDS){mkDeal(S);const b={};for(const p of S.P)b[p.id]=mkBot(S,p);mkPlay(S,b)}return S}
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
-const mkTie=(S,o)=>{const c=(a,b)=>b.chips-a.chips||b.sold-a.sold,P=id=>S.P.find(p=>p.id===id),g=x=>o.filter(y=>!c(P(x),P(y))),a=g(o[0]),b=g(o[o.length-1]);return[a,...(b[0]===a[0]?[]:[b])].filter(x=>x.length>1).map(ids=>({ids}))};
+const mkTie=(S,o)=>tieBy(S,o,(a,b)=>b.chips-a.chips||b.sold-a.sold);
 const EXPORT={mkTie,MK_ROUNDS,MK_START,MK_BOX,MK_PMAX,MK_G,mkNew,mkDeal,mkFix,mkBot,mkPlay,mkRank,mkSim};
 // CORE END
 
@@ -150,7 +151,7 @@ LS.register({
 .market-lr .market-ok{border-color:var(--grn);background:rgba(91,191,138,.12)}.market-lr .market-no{border-color:var(--red);opacity:.6}.market-lr .market-sh{border-color:var(--gold);background:rgba(201,164,92,.14)}
 @media (max-height:740px){.market-cell{min-height:40px}.market-g{margin-bottom:5px}.market-ps{margin-bottom:6px}}`,
   async play(ctx){
-    const TK=(...k)=>rng(k.reduce((a,x)=>Math.imul(a^(x+1),0x9E3779B1)>>>0,ctx.seed)); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
+    const TK=(...k)=>tkRng(ctx.seed,k); // 대사(누가·무엇·할지)만 판 시드+판·차례 번호로 뽑음 — 온라인 기기마다 같게(ctx.R·S.R은 봇 값을 정하는 방장 기기만 더 써서 달랐음, 12-20 고칠 목록 7번)
     const S=mkNew(ctx.R,ctx.players),me=S.P.find(p=>p.me),info=id=>ctx.players.find(p=>p.id===id);
     ctx.body.innerHTML=`<div class="market-ps"></div><div class="market-info"></div><div class="market-gs"></div>`;
     ctx.body.appendChild(ctx.talk);
@@ -169,7 +170,7 @@ LS.register({
     const dec=a=>a.map(k=>({g:Math.floor(k/10),p:k%10})),enc=b=>b.map(x=>x.g*10+x.p);
     const bok=p=>v=>Array.isArray(v)&&v.every(Number.isInteger)&&mkFix(dec(v),p.chips).length===v.length;
     const call=id=>{const n=info(id).name;return n==='나'?'당신':n}; // 딜러가 부르는 이름(닉네임 그대로)
-    const line=async(id,t)=>{ctx.say(id,t);await ctx.wait(900+t.length*40)}; // 읽을 틈: 0.9초 + 글자당 0.04초
+    const line=lineQ(ctx); // 읽을 틈: 0.9초 + 글자당 0.04초
     const fromBoxes=b=>{const m={};for(const x of b)m[x.g*10+x.p]=(m[x.g*10+x.p]||0)+1;return m};
     drawPs();
     ctx.card({kick:'GAME 12',big:'마감 장터',sm:`${MK_ROUNDS}라운드 · 칩 ${MK_START}개로 시작`});

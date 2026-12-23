@@ -63,7 +63,6 @@ const lrSim=R=>({solved:R()<LR_ODDS});
 const EXPORT={lrReview,lrText,LR_T,LR_LIFE,LR_ODDS,LR_ST,LR_NAMES,LR_TY,lrTrue,lrWorlds,lrCount,lrNeed,lrStage,lrNew,lrCheck,lrHint,lrSim};
 // CORE END
 
-const mmss=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
 const LR_C=['#7fb3d5','#e0a96d','#9ccc8a','#c39bd3','#e08a8a'];
 const lrHead=P=>P.kind==='K'?`${P.n}명 중 범인 1명`:`${P.n}명 중 거짓말쟁이 ${P.k}명`; // 범인만 거짓말한다는 건 딜러가 말함(320 폭)
 // 소개용 카드
@@ -149,7 +148,7 @@ LS.register({
     await ctx.wait(1900);
     lock=false;draw();stageSay();
     const ok=await new Promise(res=>{fin=res;
-      (async()=>{while(!over){await ctx.clock(1000);if(over)return;left--;tick();
+      (async()=>{while(!over){await ctx.clock(1000);if(over)return;if(lock)continue;left--;tick();
         if(left===10){list.classList.add('liar-hot');ctx.say(null,'10초 남았습니다.')}
         if(left<=0){over=true;lock=true;draw();res(false)}}})();
       if(ctx.auto)(async()=>{ // 자동 시험: 1단계는 정직한 사람을 골라 한 번 틀린 뒤 맞히고, 2단계는 힌트를 쓰고 맞힌다
