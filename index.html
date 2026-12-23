@@ -566,7 +566,7 @@ body::before{z-index:-1;opacity:1;background:url("data:image/svg+xml,%3Csvg xmln
 </div>
 
 <script src="icons.js?v=20261208k"></script>
-<script src="survival.js?v=20261223a"></script>
+<script src="survival.js?v=20261224a"></script>
 <script>
 // CORE START — 화면과 상관없는 게임 규칙(봇 시험 sim/balance.js가 이 구간을 읽어 돌린다)
 const ROUNDS=3;
@@ -1133,7 +1133,7 @@ function netWait(run,ms){const n=Date.now();if(n-(run.lt||0)>1000)run.lag=0;cons
   if(c>=ms){run.lt=n;return Promise.resolve()}
   const t=n+ms-c;return new Promise(r=>setTimeout(()=>{const f=Date.now(),e=f-Math.max(t,run.lt||0);run.lt=Math.max(run.lt||0,f);if(e>300)run.lag+=e;r()},ms-c))}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261223a';
+const GVER='20261224a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1422,7 +1422,7 @@ document.addEventListener('keydown',e=>{
 $('#stc').onclick=hideCard;
 lobby();opening();loadGames();
 </script>
-<script src="account.js?v=20261223a"></script>
+<script src="account.js?v=20261224a"></script>
 <script src="online.js?v=20261223a"></script>
 <script src="rank.js?v=20261218d"></script>
 <script src="sound.js?v=20261223a"></script>

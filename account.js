@@ -22,9 +22,10 @@ function accMerge(L,R,gameIds){
     return IDR.test(o.id)&&f.includes(o.id)&&o.rec!==true?null:{s:x,o}}; // 끝난 판이면 없는 것으로(읽을 수 없는 글은 예전처럼 그대로 — 서바이벌이 읽을 때 검사)
   // 재도전(retry)은 한 판에 한 번 false→true라 맨 앞(게임 부서 12-20: 없으면 벼랑 끝 탈락 저장이 재도전 성공 저장을 덮음). 1:1 도중(duel)·결승 판 도중(fin.on) 저장은 나가면 진 것으로 치는 판이라(survival.js forfeit) 같은 날 안에서 한 칸 더로 본다
   // (12-21: duel을 탈락 칸에 두었더니 1:1을 이기고 다음 날로 간 판이 15초 동기화 때 서버의 옛 「1:1 도중」 저장에 덮여 튕기고, 이어 하면 이긴 1:1이 패배가 됐음 → 날짜 뒤로)
+  // (12-23: 지목 순간부터 duel 저장 — 내가 숨은 방패로 피하면 duel을 지우고 dodge=그날을 남김. 같은 칸으로 쳐서 줄지 않음)
   // (12-21 밤: 재도전 성공 뒤 다음 날 아침 돌아오면 outs에서 'me'가 빠져 수가 줄어 서버 옛 저장이 이겼음 → 떠난 사람 수는 나를 빼고 셈. 이 key는 한 판 안에서 줄면 안 됨)
   const key=o=>{const m=Array.isArray(o.ps)&&o.ps[0]||{},fi=o.fin&&typeof o.fin==='object'?o.fin:{};
-    return[o.retry===true?1:0,m.alive===false&&o.back!==true?1:0,n(o.day),o.phase==='final'?1:0,o.duel?1:0,Array.isArray(o.outs)?o.outs.filter(x=>x!=='me').length:0,n(fi.k)+(fi.on===true?1:0)]};
+    return[o.retry===true?1:0,m.alive===false&&o.back!==true?1:0,n(o.day),o.phase==='final'?1:0,o.duel||(o.dodge&&o.dodge===o.day)?1:0,Array.isArray(o.outs)?o.outs.filter(x=>x!=='me').length:0,n(fi.k)+(fi.on===true?1:0)]};
   const ahead=(x,y)=>{const a=key(x),b=key(y);for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]>b[i];return false};
   const lr=run(L.lastseat_surv),rr=run(R.lastseat_surv);
   const sv=lr&&rr&&IDR.test(lr.o.id)&&lr.o.id===rr.o.id&&ahead(rr.o,lr.o)?rr.s:(lr||rr||{s:null}).s;

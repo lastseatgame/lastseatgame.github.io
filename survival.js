@@ -320,6 +320,7 @@ function load(){try{
   // 1:1 도중 표시(duel: 벼랑 끝, fin.on: 결승 판)와 결승 점수 — 틀린 값은 버림(그러면 그날 아침·결승 처음부터)
   const du=obj(o.duel),fi=obj(o.fin),al=ids.filter(live),x={};
   if(o.phase==='day'&&du.nom!==du.t&&[du.nom,du.t].includes('me')&&al.includes(du.nom)&&al.includes(du.t))x.duel={nom:du.nom,t:du.t};
+  if(o.phase==='day'&&o.dodge===o.day)x.dodge=o.dodge; // 숨은 방패로 지목을 피한 날(12-23): 1:1 표시가 지워져도 계정 합치기 순서값(accMerge key)이 줄지 않게
   // 아침이 끝나고 뽑힌 메인 게임(am): 메인 게임 도중 나갔다 이어 하면 금고를 건너뛰고 이 게임부터(대표 12-18 '같은 게임부터')
   const am=obj(o.am);if(o.phase==='day'&&am.day===o.day&&(am.id===null||gid.includes(am.id))&&Array.isArray(am.puts))x.am={day:am.day,id:am.id,puts:am.puts.filter((id,i,a)=>al.includes(id)&&a.indexOf(id)===i)};
   if(o.phase==='final'&&al.length===2&&isN(fi.wa,0,1)&&isN(fi.wb,0,1)&&isN(fi.k,0,4)&&al.includes(fi.fav))x.fin={wa:fi.wa,wb:fi.wb,k:fi.k,fs:L(fi.fs),fav:fi.fav,on:fi.on===true&&live('me')};
@@ -842,13 +843,15 @@ async function night(order,ev){
   let asks=[];if(nom==='me'&&c.length>1){asks=await botAsks(c,1);if(R.dead)return}
   else if(nom!=='me'&&me.alive&&c.length>1&&c.includes('me')){await plead(nom,c,0);if(R.dead)return}
   let t=await choose(c);if(R.dead)return;
+  // 내가 낀 지목이 정해지는 순간 저장: 1:1이 시작되기 전(숨은 방패 창 포함) ←·새로 고침도 진 것(대표 12-23, begin→left). 방패로 빠지면 표시를 지우고 저장
+  const mark=()=>{const m=nom==='me'||t==='me';if(m||st.duel){if(m)st.duel={nom,t};else delete st.duel;save()}};mark();
   // 투표 없는 밤: 지목당한 사람이 숨은 방패를 꺼내면 꼴찌가 다시 지목
   if(!ev.vote&&svCanIdol(st,t,nom)){
     const u=t==='me'?await ask(`<div class="kick">NIGHT · HIDDEN SHIELD</div><h3>숨은 방패를 꺼낼까요?</h3><p class="mu">꺼내면 오늘 밤 지목을 피하고, ${esc(jo(who(nom),'이','가'))} 다시 지목합니다. 꺼내는 순간 모두가 알게 됩니다.</p>`,
       [{t:'꺼낸다',v:1},{t:'아껴 둔다',v:0,ghost:1}],1):svIdolBot(st,t,0);
     if(R.dead)return;
-    if(u){svUseIdol(st,t);render();flash('숨은 방패','good',`${who(t)} · 지목을 피합니다`);say(t,t==='me'?'숨은 방패를 꺼내겠습니다.':'숨은 방패, 여기!');await wait(1600);
-      c=alive().length>=5?svTargets(st,nom):svCands(st,nom);t=await choose(c);if(R.dead)return}}
+    if(u){svUseIdol(st,t);if(t==='me'){delete st.duel;st.dodge=st.day;save()}render();flash('숨은 방패','good',`${who(t)} · 지목을 피합니다`);say(t,t==='me'?'숨은 방패를 꺼내겠습니다.':'숨은 방패, 여기!');await wait(1600);
+      c=alive().length>=5?svTargets(st,nom):svCands(st,nom);t=await choose(c);if(R.dead)return;mark()}}
   let btr=false; // 지목 배신이 나면 띠·도장을 잠깐 보여 준 뒤 벼랑 끝으로
   if(nom==='me'){const br=pacted(t);svPicked(st,'me',[t]);svAskDone(st,'me',asks,[t]);btr=!!br;
     if(br){stamp={me:{c:'bad',t:'배신!'}};band={c:'bad',t:'💥 배신! 당신이 약속을 깼어요',s:'다들 나를 덜 좋아해요 😠'};render();window.SND?.play('betray');say(t,'약속했잖아요!')}}
@@ -858,6 +861,7 @@ async function night(order,ev){
     if(d.f==='me'&&d.kept)say(null,`약속대로 당신이 ${nm(nom)}에게 칩 ${d.n}개를 건넸습니다.`);
     else if(d.f==='me'){flash('거래 깸','bad',`${jo(nm(nom),'이','가')} 거래를 깼어요!`);say(null,`${jo(nm(nom),'이','가')} 거래를 깨고 당신을 지목했습니다. 칩은 건너가지 않습니다.`)}
     else if(d.kept&&d.n)say(d.f,`약속대로 칩 ${d.n}개 드릴게요.`);render()}
+  if(st.duel)save(); // 뒷거래 칩·약속 정산까지 저장
   if(btr){await wait(1600);if(R.dead)return}
   hot=[t];psyOff();render('cliff');
   const pair=cliffPair();let gid=pair[0]||null;
@@ -873,7 +877,7 @@ async function night(order,ev){
   let w;
   if(nom==='me'||t==='me'){const opp=nom==='me'?t:nom;
     await next('벼랑 끝 승부 시작',`나 vs ${nm(opp)}${gid?' · '+T(gid):''}`);if(R.dead)return;
-    st.duel={nom,t};save(); // 판이 시작되는 순간 저장: 이 1:1 도중 ←·새로 고침·탭 닫기는 진 것(대표 12-18, begin→left)
+    save(); // 고른 게임(used.cliff)까지 다시 저장 — 1:1 표시는 지목 때 이미 남김
     if(gid){const r=await play(gid,['me',opp]);if(R.dead)return;w=norm(r.order,['me',opp])[0]}else w=coin('me',opp);
     show('surv');render('cliff');
   }else{
@@ -1060,12 +1064,12 @@ function rules(){SUMS.survival=SV_SUM;INTRO.survival=INTRO.survival||INTRO_SV();
 <li><b>재도전 방</b>: 내가 탈락하면 퍼즐을 풀어 한 번 돌아올 수 있어요.</li>
 <li><b>결승</b>: 배심원 표를 더 받은 쪽이 첫 판 보드를 고르고, 비기면 이겨요. 세 판 중 두 판을 먼저 이기면 <b>우승</b>이에요.</li></ol>`)}
 <button class="btn" data-close>알겠어요</button><button class="btn ghost" data-intro="survival" style="margin-top:8px">딜러 설명 다시 보기</button>`)}
-// 1:1 도중 ←·새로 고침·탭 닫기로 나간 판(대표 12-18 '1:1 도중 나가면 패배'): 저장된 표시대로 그 판은 내가 진 것(화면 없이 — 새로 시작할 때 기록용)
+// 1:1 도중(지목된 뒤부터, 12-23) ←·새로 고침·탭 닫기로 나간 판(대표 12-18 '1:1 도중 나가면 패배'): 저장된 표시대로 그 판은 내가 진 것(화면 없이 — 새로 시작할 때 기록용)
 function forfeit(s){if(s.duel){svOut(s,'me');delete s.duel}
   const f=s.fin;if(f&&f.on){const[a,b]=svAlive(s).map(p=>p.id);f.on=false;a==='me'?f.wb++:f.wa++;const ch=finCh(f.wa,f.wb,f.k,a,b,f.fav);f.k++;if(ch)svOut(s,ch===a?b:a)}}
 // 벼랑 끝 1:1 도중 나갔다가 이어 하기: 진 것으로 치고 실제로 졌을 때와 같은 흐름(빈 의자 표·재도전 방). 결승은 final()이 이어 감
 async function left(){const R=run,{nom,t}=st.duel,w=nom==='me'?t:nom;forfeit(st);show('surv');render('cliff');
-  say(null,`1:1 승부 도중 자리를 떠나 ${jo(who(w),'이','가')} 이긴 것으로 처리했습니다.`);
+  say(null,`1:1 승부에서 자리를 떠나 ${jo(who(w),'이','가')} 이긴 것으로 처리했습니다.`);
   const r=await cliffOut(w,'me',{});if(R.dead)return;return dayEnd(r)}
 let booting=false; // 파일을 받는 동안 「이어 하기」를 또 누르면 서바이벌이 둘 돌던 것 막기
 async function begin(resume){
