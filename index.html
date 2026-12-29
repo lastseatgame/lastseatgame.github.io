@@ -814,7 +814,7 @@ addEventListener('scroll',()=>document.body.classList.toggle('scd',scrollY>2),{p
 function loadRec(){try{const r=JSON.parse(localStorage.getItem('lastseat_rec')||'{}'),ok=v=>Number.isInteger(v)&&v>=0&&v<1e6;
   return{plays:ok(r.plays)?r.plays:0,wins:ok(r.wins)?r.wins:0,best:ok(r.best)&&r.best<=8?r.best:0}}catch(e){return{plays:0,wins:0,best:0}}}
 function saveRec(r){try{localStorage.setItem('lastseat_rec',JSON.stringify(r))}catch(e){}}
-const NOTE={id:'1218sv7',t:'친구와 「일곱 밤」 온라인',items:['친구와 온라인에서 방을 만들 때 모드를 「일곱 밤」으로 고르면 아침 금고부터 결승까지 친구와 함께 해요. 빈 자리는 봇이 앉아요.','족보·참고표: 판 위 「족보」(홀덤·플립 포커)·「참고」 단추로 규칙 표를 바로 봐요. 창을 연 동안 판이 멈춰요.','여럿이 하는 게임은 시작 전에 몇 명이서 할지 골라요.','3명 이상 판에는 「빠르게」 단추가 있어요. 누르면 기다리는 시간이 짧아져요.','퍼즐 남은 시간이 실제 시계와 같게 줄어요.','혼자 하는 「일곱 밤」에서 1:1 승부 도중 나가면 그 승부는 패배예요. 메인 게임은 나갔다 와도 금고 없이 그 게임 처음부터 이어 해요.','게임을 한 번에 받아 첫 로딩이 빨라졌어요.']};
+const NOTE={id:'1229word',t:'새 게임 「비밀 단어」',items:['힌트의 온도를 보고 남의 단어를 맞히는 게임이에요. 3~8명이 해요.','모두의 눈금·만칼라·우물고누가 쉬워졌어요.']}; // 대표 12-29: 하는 사람이 바로 느끼는 것만 두세 줄, 자세한 규칙·고친 내역은 안 적음
 function noteSeen(set){try{if(set){localStorage.setItem('ls_note',NOTE.id);$('#note').hidden=true}return localStorage.getItem('ls_note')===NOTE.id}catch(e){return!!set}}
 try{if(!Object.keys(localStorage).some(k=>/^(lastseat|ls_)/.test(k)))localStorage.setItem('ls_note',NOTE.id)}catch(e){} // 12-18: 처음 온 기기(이 게임 기록 없음)엔 업데이트 공지 띠를 안 보임
 function openNote(){openDlg(`<h3>${esc(NOTE.t)}</h3><ul class="nl">${NOTE.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="btn" data-close>알겠어요</button>`)}
