@@ -11,7 +11,7 @@ const SV_SPLIT_P={coward:.9,loyal:.8,safe:.7,bluff:.4,fox:.3,greedy:.1};
 // 게임 배치표 — 서바이벌에 나올 게임은 여기 한곳만 고치면 된다(GAMES에 아직 없거나 인원이 안 맞는 게임은 저절로 빠짐 — 새로 만드는 중인 pass21·rps·bomb·tug·bid4·seize·liar·scale 포함)
 // main: [최소 인원, 게임들] 묶음 중 남은 인원이 처음 맞는 것(7명 이상 눈치·경매, 5~6명 추리·투표, 4명 이하 수읽기)
 const SV_SET={
-  main:[[7,['chair','auction','dutch','bridge','market','race','bluff','dice','masque','tablefit','pact','jar','gauge']],[5,['cards3','vault','council','masque','dots','tablefit','pact','jar','gauge']],[0,['dots','bluff','dice','bridge','auction','jar','gauge']]],
+  main:[[7,['chair','auction','dutch','bridge','market','race','bluff','dice','masque','tablefit','pact','jar','gauge','wordtemp']],[5,['cards3','vault','council','masque','dots','tablefit','pact','jar','gauge','wordtemp']],[0,['dots','bluff','dice','bridge','auction','jar','gauge']]],
   cliff:['chicken','duel9','holdem','buzzer','pass21','rps','bomb','tug','eqguess','flippoker','memcalc','targetbet','halves'], // 밤 1:1 벼랑 끝(지목당한 사람이 2개 중 고름)
   puzzle:['magic','link','knight','fence','tangram','liar','scale','skyline','pixel'],      // 재도전 방
   final:['tiger','mill','umul','kalah','bid4','seize','linkduel','reversi'],                   // 결승 보드(배심원 표를 더 받은 쪽이 3개 중 첫 판을 고름)

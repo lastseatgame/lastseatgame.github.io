@@ -19,9 +19,9 @@ function umNext(S,m){const b=S.b.slice();b[m.t]=b[m.f];b[m.f]=0;const turn=3-S.t
 const umOver=(S,ms=umMoves(S))=>ms.length?null:3-S.turn;
 // 둘 수 있는 말이 반복 금지로만 막혔는가(안내용)
 const umRepOnly=S=>!umMoves(S).length&&UM_ADJ[S.b.indexOf(0)].some(f=>S.b[f]===S.turn);
-// 봇 실력: s 12수 앞 / m 4수 앞 + 가끔 실수 / w 2수 앞 + 잦은 실수. 같은 값의 수는 무작위
-// '생각하는 사람'(4수 앞, 실수 없음)이 봇 평균 상대 약 56% 이기게 맞춤
-const UM_LV={s:{d:12,err:0},m:{d:4,err:.1},w:{d:3,err:.18}};
+// 봇 실력: s 6수 앞 / m 4수 앞 / w 3수 앞, err=아무 수나 두는 실수 비율. 같은 값의 수는 무작위
+// 12-29 「너무 어렵다」: 전엔 s 12수·실수 없음, m 실수 10%, w 18%라 3수 앞을 보며 15% 실수하는 사람이 강함에게 14% 이김 → 37%
+const UM_LV={s:{d:6,err:.1},m:{d:4,err:.2},w:{d:3,err:.25}};
 const umLevel=t=>({calc:'s',fox:'s',safe:'w',coward:'w'})[t]||'m';
 function umThink(S,lv,R){
   const L=UM_LV[lv]||UM_LV.m,root=umMoves(S);

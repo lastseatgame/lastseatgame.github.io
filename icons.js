@@ -20,6 +20,7 @@ const GICON={
   tablefit:'<circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="3.8" r="1.6"/><circle cx="12" cy="20.2" r="1.6"/><circle cx="3.8" cy="12" r="1.6"/><circle cx="20.2" cy="12" r="1.6"/><circle cx="6.2" cy="6.2" r="1.6"/><circle cx="17.8" cy="17.8" r="1.6"/>',
   jar:'<path d="M8 3.5h8M9 3.5V6c-3 1.3-4.5 4-4.5 7.5 0 4.2 3 7 7.5 7s7.5-2.8 7.5-7c0-3.5-1.5-6.2-4.5-7.5V3.5M7 12h10"/><circle cx="10.3" cy="16" r="1.3"/><circle cx="13.7" cy="16" r="1.3"/>',
   gauge:'<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle class="d" cx="12" cy="17" r="1.4"/><path d="M6.3 11.3l1 .8M12 7v1.3M17.7 11.3l-1 .8"/>',
+  wordtemp:'<path d="M4 5.5h9.5a1.8 1.8 0 0 1 1.8 1.8v5a1.8 1.8 0 0 1-1.8 1.8H9l-3.2 2.9v-2.9H4a1.8 1.8 0 0 1-1.8-1.8v-5A1.8 1.8 0 0 1 4 5.5z"/><path d="M5.6 9.8h.1M8.7 9.8h.1M11.8 9.8h.1"/><path d="M18 13.4V7.3a1.5 1.5 0 0 1 3 0v6.1a3 3 0 1 1-3 0z"/><circle class="d" cx="19.5" cy="16" r="1.2"/>',
   chicken:'<path d="M2.5 12h7M6.5 8.5l3.5 3.5-3.5 3.5M21.5 12h-7M17.5 8.5L14 12l3.5 3.5M12 5.5v2.5M12 16v2.5"/>',
   duel9:'<path d="M4.5 4.5L16 16M13.5 18.5l5-5M16 16l3.5 3.5M19.5 4.5L8 16M10.5 18.5l-5-5M8 16l-3.5 3.5"/>',
   holdem:'<rect class="f" x="3.5" y="5" width="10" height="14" rx="1.5" transform="rotate(-8 8.5 12)"/><rect class="f" x="10.5" y="5" width="10" height="14" rx="1.5" transform="rotate(8 15.5 12)"/><path d="M15.6 8.8c-1.7 1.7-2.7 2.6-2.7 3.7a1.3 1.3 0 0 0 2.4.7l-.4 1.7h1.4l-.4-1.7a1.3 1.3 0 0 0 2.4-.7c0-1.1-1-2-2.7-3.7z"/>',

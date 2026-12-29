@@ -6,7 +6,7 @@ const GA_ROUNDS=6,GA_MULS=[.5,.6,.7,.8],GA_MAX=100,GA_HOUSE=50; // 딜러 몫: �
 function gaNew(R,players,DR=R){
   if(players.length<3)throw new Error('모두의 눈금은 3명 이상');
   const muls=DR?shuffle([...GA_MULS,GA_MULS[Math.floor(DR()*4)],GA_MULS[Math.floor(DR()*4)]],DR):Array(GA_ROUNDS).fill(null);
-  return{R,round:0,muls,hist:[],P:players.map(p=>{const k=gaKnob(R,p.type||'calc');k.d-=GA_K.dn*Math.max(0,players.length-4);return{id:p.id,type:p.type||'calc',me:!!p.me,score:0,firsts:0,h:[],k}})};
+  return{R,round:0,muls,hist:[],P:players.map(p=>{return{id:p.id,type:p.type||'calc',me:!!p.me,score:0,firsts:0,h:[],k:gaKnob(R,p.type||'calc')}})};
 }
 const gaMul=S=>S.muls[S.round];
 // 봇마다 판 시작 때 몰래 정하는 성향 값: 생각 깊이 d(성격별 범위 안 소수), 흔들림 sd, 겁쟁이·의리의 기준(40~60), 욕심의 거듭(1.5~2.5), 여우의 빼기(1~3), 허세의 부풀림(1.3~1.7)
@@ -43,11 +43,11 @@ function gaPlay(S,picks){
 // 깊이 k는 남이 깊이 k−1로 낸다고 보고 내 숫자·딜러 50까지 넣은 눈금에 맞춘다. 사람은 지난 숫자들로 버릇을 읽어 어림한다.
 // 성격: dl 처음 깊이 범위, lr 깊이 배우는 빠르기, sd 흔들림, pw 성격대로 두는 수 확률(겁쟁이 50×배수, 욕심 50×배수², 허세 부풀림, 의리 지난 1등, 여우 지난 1등보다 조금 아래, 짠돌이 지난 가운데값)
 // 12-07 시험: 성격 닻을 늘 섞으면(비율 .1) 한쪽으로 치우쳐 정확한 사람에게 털림(8인 31%·한 성격 판 72%) → 평소엔 깊게, 성격은 가끔 두는 수로만
-const GA_STY={coward:{dl:[2.5,4],sd:.97,pw:.06,lr:.25},greedy:{dl:[3.5,5],sd:.8,pw:.06,lr:.4},calc:{dl:[3,4.5],sd:.8,pw:0,lr:.6},bluff:{dl:[3,4.5],sd:.97,pw:.08,lr:.3},
-  loyal:{dl:[3,4.5],sd:.8,pw:.06,lr:.35},fox:{dl:[3,5],sd:.8,pw:.06,lr:.55},safe:{dl:[3,4.5],sd:.8,pw:.06,lr:.35}};
-// sn: 한 명 늘 때마다 흔들림 +21%. 5인부터는 한 명마다 흔들림 +5%(sx)·처음 생각 깊이 −0.125(dn) 더(3·4인 봇은 12-07 그대로).
-// 12-08 새 무효·점수 규칙에서 8인 생각하는 사람이 14%(기준 15 밑) → 8인 봇을 조금 덜 정확하게. 4인까지 걸면 한 성격 판 '늘 균형값' 50.4%
-const GA_K={first:35,trend:1,decay:.7,hs:3,sn:.21,sx:.05,dn:.125};
+// 12-29 「너무 어렵다」: 화면 도움말(예상 목표) 근처로 내는 사람이 8인 5%·3인 14%만 이김 → 생각 깊이 −1, 흔들림 두 배, 성격대로 두는 수 40%(코코 25%)(레오만 0, 대신 흔들림을 더 키움)로 8인 15%·3인 30%
+//   흔들림만 키우면 정확히 계산하는 사람만 더 세져서(3인 80%대) 성격 수를 늘림. 인원이 늘 때 더 흔들리던 손잡이(sn·sx·dn)는 필요 없어져 뺌
+const GA_STY={coward:{dl:[1.5,3],sd:1.94,pw:.25,lr:.125},greedy:{dl:[2.5,4],sd:1.6,pw:.4,lr:.2},calc:{dl:[2,3.5],sd:2.8,pw:0,lr:.3},bluff:{dl:[2,3.5],sd:1.94,pw:.4,lr:.15},
+  loyal:{dl:[2,3.5],sd:1.6,pw:.4,lr:.175},fox:{dl:[2,4],sd:1.6,pw:.4,lr:.275},safe:{dl:[2,3.5],sd:1.6,pw:.4,lr:.175}};
+const GA_K={first:35,trend:1,decay:.7,hs:3};
 const gaMed=a=>{const s=a.slice().sort((x,y)=>x-y),k=s.length>>1;return s.length%2?s[k]:(s[k-1]+s[k])/2};
 // 깊이 0 어림: q의 지난 숫자 × (이번 배수/지난 배수) × 판 흐름(지난 평균/그 전 평균, 0.7~1.05). 처음엔 GA_K.first×배수/0.65
 function gaPred(S,q){
@@ -87,12 +87,14 @@ function gaAnchor(S,p,T){
     default:return T;
   }
 }
+// 화면 도움말 '예상 목표'(12-29): 남들이 지난 흐름대로 내고 나도 그 목표를 낼 때의 값. 공개된 것만 씀
+const gaTip=(S,p)=>gaClamp(gaLv(S,p,1,false));
 const gaZ=R=>Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R());
 // R: 기본 S.R. 화면 판은 방장만 아는 무작위(12-18 점검: 공개 S.R로 모든 기기에서 미리 계산해 친구 기기가 봇 값을 알 수 있었음)
 function gaBot(S,p,R=S.R){
   const k=p.k,T=gaDepth(S,p,k.d),z=gaZ(R);
-  if(R()<k.pw)return gaClamp(gaAnchor(S,p,T)+z); // 가끔 성격대로 두는 수
-  return gaClamp(T+k.sd*(1+GA_K.sn*(S.P.length-3)+GA_K.sx*Math.max(0,S.P.length-4))*z); // 사람이 많을수록 넓게 흩어 같은 숫자(무효)를 피한다
+  if(R()<k.pw)return gaClamp(gaAnchor(S,p,T)+z); // 성격대로 두는 수
+  return gaClamp(T+k.sd*z);
 }
 // 순위: 점수 → 가장 가까웠던 횟수 → 무작위
 function gaRank(S){return shuffle(S.P.slice(),S.R).sort((a,b)=>b.score-a.score||b.firsts-a.firsts).map(p=>p.id)}
@@ -103,7 +105,7 @@ function gaSim(R,players){
 }
 // 끝 순위에서 무작위로 가른 동점 묶음(1등·꼴찌 자리만) — 돌림판용(12-19). c = 순위 기준 비교(0이면 모든 기준이 같음)
 const gaTie=(S,o)=>tieBy(S,o,(a,b)=>b.score-a.score||b.firsts-a.firsts);
-const EXPORT={gaTie,GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaBot,gaMed,gaRank,gaSim};
+const EXPORT={gaTie,GA_ROUNDS,GA_MULS,GA_MAX,GA_HOUSE,GA_STY,GA_K,gaNew,gaMul,gaKnob,gaPts,gaClamp,gaPlay,gaPred,gaLv,gaBestDepth,gaDepth,gaHum,gaAnchor,gaZ,gaTip,gaBot,gaMed,gaRank,gaSim};
 // CORE END
 
 const LINES={coward:['저는 무난하게 갈게요…','가운데쯤이면 덜 무섭죠.'],greedy:['한 단계 더 낮게 간다.','다들 생각보다 낮게 낼걸.'],calc:['두 단계 앞을 읽었습니다.','딜러 50까지 넣어 계산했죠.'],
@@ -137,6 +139,7 @@ LS.register({
 <li>목표에 가장 가까운 사람 <b>+3</b>, 가장 먼 사람 <b>−2</b>, 나머지는 모두 <b>+1</b>이에요(둘만 남으면 +3·+1).</li>
 <li><b>가장 가까운 숫자</b>를 둘 이상이 냈다면 그 사람들은 무효(0점)예요. 그다음 가까운 사람이 1등이 되고, 그 숫자도 겹쳤으면 또 무효예요.</li>
 <li>거리가 같으면(1등이 아닌 자리에서 같은 숫자를 낸 사람 포함) 그 자리 점수를 더해 똑같이 나눠요(소수는 버림. 1등이 둘이면 +2씩).</li>
+<li>숫자 칸 아래에 <b>예상 목표</b>가 나와요. 모두 지난 흐름대로 낼 때의 어림값이라 실제 목표와 다를 수 있어요.</li>
 <li>지난 라운드 숫자는 모두 공개. 끝나면 점수 1위가 이기고, 같으면 가장 가까웠던 횟수가 많은 쪽(그래도 같으면 추첨).</li></ol>`,
   intro:{kick:'GAME 17',slides:[
     {art:`<div class="tcard"><div class="kick">GAME 17</div><div class="tt serif">모두의 눈금</div><div class="ts">MAIN GAME · 참가자 8인</div><div class="ln2"></div></div>`,line:'열일곱 번째 게임을 소개하겠습니다.'},
@@ -237,8 +240,8 @@ LS.register({
       // 봇 숫자는 내 숫자를 보기 전에 정한다(지난 라운드 기록만 씀). 온라인: 숫자는 모두 몰래 동시에(ctx.act secret, 내 것부터), 봇 자리는 방장 기기만 계산
       const BR=await ctx.hs('gb'+k),picks={},pre={},gk='g'+k,gok=v=>Number.isInteger(v)&&v>=0&&v<=GA_MAX;if(BR)for(const p of S.P)if(!p.me&&p.type!=='human')pre[p.id]=gaBot(S,p,BR); // 친구 기기(BR=null)는 봇 숫자를 정하지 않음
       const mine=await ctx.act(me.id,gk,ctx.auto?async()=>{await ctx.wait(100);return gaBot(S,me)}:()=>ctx.input(res=>{ // 관전이면 내 자리 봇도 제 성격대로(12-18 점검 17번)
-        let v=last()?Math.round(last().target):25;
-        inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효</div>`;
+        const tip=gaTip(S,me);let v=tip;
+        inBox.innerHTML=`<div class="gauge-pick"><button class="gauge-pm" data-d="-5" aria-label="5 빼기">−5</button><button class="gauge-pm" data-d="-1" aria-label="1 빼기">−1</button><b class="gauge-v"></b><button class="gauge-pm" data-d="1" aria-label="1 더하기">+1</button><button class="gauge-pm" data-d="5" aria-label="5 더하기">+5</button></div><input class="gauge-sl" type="range" min="0" max="${GA_MAX}" step="1" aria-label="낼 숫자"><div class="gauge-tip">(모두 + 딜러 50) 평균 ${MUL(m)} · 1등 숫자가 겹치면 무효<br><b>예상 목표 약 ${tip}</b> · ${last()?'모두 지난 흐름대로 낼 때':'첫 라운드 어림값'}</div>`;
         const sl=inBox.querySelector('.gauge-sl'),draw=()=>{v=gaClamp(v);inBox.querySelector('.gauge-v').textContent=v;sl.value=v;const b=inBox.querySelectorAll('.gauge-pm');b[0].disabled=b[1].disabled=v<=0;b[2].disabled=b[3].disabled=v>=GA_MAX};
         inBox.onclick=e=>{const t=e.target.closest('button');if(t&&t.dataset.d){v+=+t.dataset.d;draw()}};
         sl.oninput=()=>{v=+sl.value;draw()};

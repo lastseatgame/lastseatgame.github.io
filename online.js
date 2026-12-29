@@ -162,7 +162,7 @@ function olView(g,U){
 // ── 연습장 게임 온라인(12-13 1단계, 만드는 법 docs/online-practice.md): 방장 기기가 심판, 사람은 자기 폰에서 자기 차례만 넣는다 ──
 // 대기실 g = {pg 고른 게임}(없으면 마지막 의자). 판 g = {pg, sd 시드, P 자리[{u 사람 uid}|{b 봇 id}](방장이 첫 자리),
 //  L 정해진 값 [[key, 자리(-1=심판), 값]…](끝 OL_PL개만), L0 L[0]의 번호, cv 봇이 맡은 사람 자리}
-const OL_PX=['mill','rps','kalah','reversi','tiger','umul','bid4','tug','seize','duel9','bomb','eqguess','pass21','halves','linkduel','flippoker','memcalc','magic','link','knight','fence','tangram','liar','scale','skyline','pixel','auction','bridge','council','market','tablefit','jar','gauge','dots','chicken','dutch','buzzer','bluff','cards3','vault','dice','masque','race','pact','holdem','targetbet'],OL_PL=120,OL_WT=10000;
+const OL_PX=['mill','rps','kalah','reversi','tiger','umul','bid4','tug','seize','duel9','bomb','eqguess','pass21','halves','linkduel','flippoker','memcalc','magic','link','knight','fence','tangram','liar','scale','skyline','pixel','auction','bridge','council','market','tablefit','jar','gauge','wordtemp','dots','chicken','dutch','buzzer','bluff','cards3','vault','dice','masque','race','pact','holdem','targetbet'],OL_PL=120,OL_WT=10000;
 // 12-20 사람 자리 기다림 제한(방장 자기 차례 포함): 결승 보드(둘이 한 수씩 깊게 둠) 90초, 메인(여럿이 한 사람을 기다림)·벼랑 끝(짧게 고름) 60초. 일곱 밤은 그대로(30초)
 const OL_NX=5000,pxPT=pg=>GAMES[pg]&&GAMES[pg].cat==='final'?90000:60000;
 const OL_LS=['chair',...OL_PX];// 대기실 단독 게임 목록(12-18 대표: 마지막 의자를 따로 두지 말고 메인 탭 맨 앞에). 방 문서 g ''=chair는 그대로
@@ -422,7 +422,7 @@ const PXT={sv7:['일곱 밤','2~8명 서바이벌'],chair:['마지막 의자','3
   kalah:['만칼라','1:1 보드'],reversi:['흑백 뒤집기','1:1 보드'],tiger:['호랑이와 염소','1:1 보드'],umul:['우물고누','1:1 보드'],bid4:['경매 사목','1:1 몰래 걸기'],tug:['칩 줄다리기','1:1 몰래 고르기'],seize:['의자 쟁탈','1:1 동시 이동'],duel9:['숫자 결투','1:1 몰래 고르기'],bomb:['폭탄 상자','1:1 숨기고 열기'],eqguess:['수식 맞히기','1:1 몰래 정답'],pass21:['떠넘기기 21','1:1 카드'],halves:['나누고 고르기','1:1 몰래 보기'],linkduel:['선 잇기 대결','1:1 보드'],flippoker:['뒤집힌 포커','1:1 기억 카드'],memcalc:['기억 계산 버저','1:1 버저'],
   magic:['마방진','2~8명 시간 겨루기'],link:['선 잇기','2~8명 시간 겨루기'],knight:['나이트 투어','2~8명 시간 겨루기'],fence:['울타리','2~8명 시간 겨루기'],tangram:['칠교 실루엣','2~8명 시간 겨루기'],liar:['거짓말쟁이 찾기','2~8명 시간 겨루기'],scale:['가짜 칩 저울','2~8명 시간 겨루기'],skyline:['빌딩 숲','2~8명 시간 겨루기'],pixel:['숫자 그림','2~8명 시간 겨루기'],
   auction:['눈치 경매','3~8명 몰래 입찰'],bridge:['출렁다리','3~8명 몰래 추 올리기'],council:['의자 회의','3~8명 제안·투표'],market:['마감 장터','3~8명 몰래 값 정하기'],
-  tablefit:['합석','4~8명 몰래 자리 고르기'],jar:['쌓이는 항아리','3~8명 버티기'],gauge:['모두의 눈금','3~8명 몰래 숫자'],dots:['땅 넓히기','2~6명 보드'],chicken:['정면 승부','2~4명 몰래 카드'],
+  tablefit:['합석','4~8명 몰래 자리 고르기'],jar:['쌓이는 항아리','3~8명 버티기'],gauge:['모두의 눈금','3~8명 몰래 숫자'],wordtemp:['비밀 단어','3~8명 단어 추리'],dots:['땅 넓히기','2~6명 보드'],chicken:['정면 승부','2~4명 몰래 카드'],
   dutch:['떨이 경매','3~8명 먼저 누르기'],buzzer:['숫자 조합 버저','2~4명 버저'],
   bluff:['허세 카드','3~8명 엎은 카드'],cards3:['사라진 카드 3장','3~6명 추리'],vault:['비밀 금고','3~6명 비밀번호 추리'],dice:['주사위 거짓말','3~8명 숨긴 주사위'],masque:['가면 무도회','5~8명 숨은 정체'],
   race:['몰래 응원 경주','3~8명 숨긴 응원'],pact:['약속의 잔','4~8명 짝·몰래 고르기'],holdem:['홀덤 한 판','2~4명 카드'],targetbet:['목표 숫자 베팅','2~4명 카드 베팅']};

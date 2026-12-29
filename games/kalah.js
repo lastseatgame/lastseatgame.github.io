@@ -4,9 +4,10 @@
 // 구멍 i의 맞은편은 12-i.
 // 12-07 한 판이면 레오끼리 선수가 75% 이겨서 선후를 바꿔 두 판, 창고는 이어서 합산. 시간이 두 배가 되지 않게 구멍당 4→3알
 const KA_SEEDS=3;
-// 봇 실력: 3=강함(9수 앞) 2=보통(4수 앞) 1=약함(2수 앞 + 가끔 아무 데나 — 12-07부터 안 씀: 조금만 약해도 생각하는 사람에게 80~98% 져서 노아·코코도 보통)
-const KA_LV={calc:3,fox:3,greedy:2,bluff:2,loyal:2,safe:2,coward:2};
-const KA_LVN=['','약함','보통','강함'],KA_DEPTH=[0,2,4,9];
+// 봇 실력: 3=강함(5수 앞) 2=보통(3수 앞) 1=약함(2수 앞), KA_ERR=아무 구멍이나 두는 실수 비율
+// 12-29 「너무 어렵다」: 전엔 강함 9수·보통 4수에 실수가 없어, 2수 앞을 보며 15% 실수하는 사람이 보통 봇에게 10%·강함에게 0% 이김 → 45%·33% 안팎
+const KA_LV={calc:3,fox:3,greedy:2,bluff:2,loyal:2,safe:1,coward:1};
+const KA_LVN=['','약함','보통','강함'],KA_DEPTH=[0,2,3,5],KA_ERR=.2;
 const kaStore=p=>p?13:6;
 function kaNew(R,players){const b=Array(14).fill(KA_SEEDS);b[6]=b[13]=0;const first=R()<.5?0:1;
   return{R,b,first,turn:first,game:1,over:false,moves:0,P:players.map(p=>({id:p.id,type:p.type||'calc',me:!!p.me,caps:0,extra:0}))}}
@@ -47,7 +48,7 @@ function kaNega(b,p,d,a,bt,fin=true){
 // 12-06 가장 좋은 수와 1알 차이 안의 수 중 무작위: 늘 같은 응수면 사람이 이긴 수순을 되풀이할 수 있다
 function kaBot(S,type,L){ // L: 이 판만 단계(1~3, 일곱 밤 결승) — 없으면 성격대로
   const R=S.R,p=S.turn,lv=L||KA_LV[type]||2,mv=shuffle(kaMoves(S.b,p),R);
-  if(mv.length===1||(lv===1&&R()<.25))return mv[0]; // 약한 봇의 실수: 아무 구멍
+  if(mv.length===1||R()<KA_ERR)return mv[0]; // 실수: 아무 구멍
   const D=KA_DEPTH[lv],vs=[],fin=S.game===2;let a=-Infinity;
   for(const k of mv){const nb=S.b.slice(),r=kaSow(nb,p,k),lo=a-1.5; // 1알 차이 안이면 정확한 값(점수는 정수라 .5를 둬야 경계값이 안 섞인다)
     const v=r.end?kaEnd(nb,p,fin):r.extra?kaNega(nb,p,D-1,lo,Infinity,fin):-kaNega(nb,1-p,D-1,-Infinity,-lo,fin);
@@ -59,13 +60,13 @@ function kaWinner(S){const s0=S.b[6],s1=S.b[13];return s0>s1?0:s1>s0?1:-1}
 function kaResult(S,R){const w=kaWinner(S),score={};score[S.P[0].id]=S.b[6];score[S.P[1].id]=S.b[13];
   const order=w===1||(w<0&&R&&R()<.5)?[S.P[1].id,S.P[0].id]:[S.P[0].id,S.P[1].id];return{order,tie:kaTie(order,w<0),score,draw:w<0}}
 const kaTie=(o,draw)=>draw?[{ids:o.slice()}]:[];
-const EXPORT={kaTie,KA_SEEDS,KA_LV,KA_DEPTH,kaStore,kaNew,kaSow,kaPlay,kaMoves,kaNega,kaEnd,kaBot,kaWinner,kaResult};
+const EXPORT={kaTie,KA_SEEDS,KA_LV,KA_DEPTH,KA_ERR,kaStore,kaNew,kaSow,kaPlay,kaMoves,kaNega,kaEnd,kaBot,kaWinner,kaResult};
 // CORE END
 
 const TALK={
   greedy:{hi:'씨앗은 전부 내 창고로.',cap:'이것도 내 거!',extra:'한 번 더! 욕심내도 되지?',win:'창고가 넘치네.',lose:'다음엔 다 쓸어 담는다.'},
   safe:{hi:'한 알씩 차근차근 모으겠습니다.',cap:'조금 가져갈게요.',extra:'한 번 더 두겠습니다.',win:'아껴 모은 보람이 있네요.',lose:'모으는 속도가 늦었네요.'},
-  calc:{hi:'아홉 수 앞까지 세어 두었습니다.',cap:'계산된 잡기입니다.',extra:'창고 직행. 한 번 더.',win:'예상 점수 그대로입니다.',lose:'…계산에 없던 수군요.'},
+  calc:{hi:'몇 수 앞까지 세어 두었습니다.',cap:'계산된 잡기입니다.',extra:'창고 직행. 한 번 더.',win:'예상 점수 그대로입니다.',lose:'…계산에 없던 수군요.'},
   bluff:{hi:'씨앗 세는 거? 감으로 해.',cap:'봐, 감이 맞지?',extra:'또 내 차례야!',win:'감이 이렇게 무섭다니까.',lose:'오늘은 감이 좀 쉬네.'},
   loyal:{hi:'정직하게 한 알씩 뿌리겠습니다.',cap:'죄송합니다, 가져가겠습니다.',extra:'한 번 더 두겠습니다.',win:'좋은 승부였습니다.',lose:'졌습니다. 깔끔했어요.'},
   fox:{hi:'빈 구멍 하나면 충분해.',cap:'그 구멍, 노리던 거야.',extra:'한 번 더. 몰랐지?',win:'처음부터 다 세어 뒀어.',lose:'이번엔 내가 세다 말았네.'},
@@ -102,7 +103,7 @@ LS.register({
 <li>마지막 씨앗이 <b>내 쪽 빈 구멍</b>에 떨어지고 맞은편에 씨앗이 있으면, 둘 다 잡아 내 창고에 넣어요.</li>
 <li>어느 한쪽 구멍 6개가 모두 비면 그 판이 끝나요. 남은 씨앗은 각자 창고로 가요.</li>
 <li>두 번째 판은 창고를 그대로 두고 구멍만 다시 채워, <b>먼저 두는 쪽을 바꿔</b> 둬요. 두 판 합친 창고가 많은 쪽이 이기고, 같으면 무승부예요.</li>
-<li>상대 실력은 성격 따라 달라요. 레오·루나는 강함, 나머지는 보통이에요.</li></ol>`,
+<li>상대 실력은 성격 따라 달라요. 레오·루나는 강함, 노아·코코는 약함, 나머지는 보통이에요.</li></ol>`,
   intro:{kick:'FINAL 04',slides:[
     {art:`<div class="tcard"><div class="kick">FINAL 04</div><div class="tt serif">만칼라</div><div class="ts">FINAL · 1:1 대결</div><div class="ln2"></div></div>`,line:'결승 네 번째 보드, 만칼라를 소개하겠습니다.'},
     {art:boardHTML([0,4,4,4,3,3,0,3,3,3,3,3,3,0],DL,{sm:1,cls:{0:'kalah-src',1:'kalah-hot',2:'kalah-hot',3:'kalah-hot'}}),
