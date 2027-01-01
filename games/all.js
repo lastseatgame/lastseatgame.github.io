@@ -7015,9 +7015,12 @@ LS.register({
         // 봇 칩 수·대사의 무작위는 판 시드+판·차례 번호로(TK) — 방장 기기만 ctx.R을 더 써서 관전 기기 대사가 달랐음(12-21)
         const hum=oI.type==='human',y0=hum?null:tgBot(S,oi,null,TK(3,k,t)),talk=hum?null:tgTalk(S,oi,y0,TK(4,k,t));
         if(talk&&(talk.n!=null||TK(1,k,t)()<.35))ctx.say(op.id,talk.t);
+        // 탈락 뒤 관전(내 자리도 봇): 그 시점의 봇도 말한다(27-01-01). 온라인 심판·자리 비움은 type이 없어 그대로 조용함
+        const ym=ctx.auto&&mI.type?tgBot(S,mi,null,TK(5,k,t)):null,tm=ym==null?null:tgTalk(S,mi,ym,TK(6,k,t));
+        if(tm&&(tm.n!=null||TK(7,k,t)()<.35))ctx.say(me.id,tm.t);
         const bk='b'+S.g+'t'+S.G.t,mok={secret:true,ok:v=>tgOk(ch(mi),v)};
         let x;
-        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?tgBot(S,mi,me.type):0},mok); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
+        if(ctx.auto)x=await ctx.act(me.id,bk,async()=>{await ctx.wait(150);return ch(mi)?ym??tgBot(S,mi,me.type):0},mok); // 관전: 내 자리 봇도 제 성격대로(12-18 점검 17번)
         else{
           sel=null;const a=ch(mi);q('.tug-gd').textContent=guide();
           x=await ctx.act(me.id,bk,()=>ctx.input(res=>{

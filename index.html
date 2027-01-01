@@ -337,6 +337,8 @@ main{position:relative;z-index:2}
 .top .ttl{font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-weight:900;font-size:16px;letter-spacing:.02em;color:var(--gold2)}
 /* 12-18 판 위 「빠르게」·「족보/참고」(글자 단추), 참고 창 표, 인원 고르기 */
 #play .top .ttl{min-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#play .top .pill{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}/* 12-18 320폭 결승에서 긴 상태 글(「12수 · 맥스 차례」)이 게임 이름을 40px로 눌렀음 → 이름은 48px 남기고 상태 글을 …로 */
+/* 27-01-01 좁은 폭: 상태 글이 「1…」로 잘려(320폭 15게임·360폭 4게임) 게임 이름 아래 둘째 줄로 내림 */
+@media (max-width:399px){#play .top{display:grid;grid-template-columns:40px minmax(0,1fr);grid-auto-columns:auto;grid-auto-flow:column;gap:0 6px}#play .top>*{grid-row:1/3}#play .top .ttl{grid-area:1/2;min-width:0;align-self:end;font-size:15px;line-height:20px;letter-spacing:-.01em}#play .top .pill{grid-area:2/2;justify-self:start;max-width:100%;border:0;background:none;padding:0;line-height:17px;letter-spacing:0}#play .top .ttl:has(+.pill:empty){grid-row:1/3;align-self:center}}
 .ib.tx{width:auto;padding:0 9px;font-size:13px;font-weight:800;white-space:nowrap;flex:none}.ib.tx[aria-pressed="true"]{background:var(--gold2);border-color:var(--gold2);color:#141014}
 .box.ref table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 10px}.box.ref th,.box.ref td{border-bottom:1px solid rgba(255,255,255,.08);padding:5px 4px;text-align:left;vertical-align:top}.box.ref th{color:var(--gold2);font-weight:800}.box.ref h4{margin:12px 0 4px;font-size:14px;color:var(--gold2)}.box.ref p{font-size:13px;line-height:1.55;margin:6px 0}.box.ref .rflive{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}.box.ref>.btn:last-child{margin-top:12px}
 .pn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pn .btn{flex:1 1 64px;width:auto;min-width:64px}
@@ -1133,7 +1135,7 @@ function netWait(run,ms){const n=Date.now();if(n-(run.lt||0)>1000)run.lag=0;cons
   if(c>=ms){run.lt=n;return Promise.resolve()}
   const t=n+ms-c;return new Promise(r=>setTimeout(()=>{const f=Date.now(),e=f-Math.max(t,run.lt||0);run.lt=Math.max(run.lt||0,f);if(e>300)run.lag+=e;r()},ms-c))}
 const DEV=new URLSearchParams(location.search).get('dev'); // 만드는 중인 게임 파일을 시험으로 불러오기(?dev=<id>)
-const GVER='20261229a';
+const GVER='20270101a';
 // f:1 = 파일이 있음(없는 건 '곧 열려요'로만 보인다)
 // 12-06 대표 결정으로 목록에서 뺀 게임(파일은 games/에 남김): memory 짝 맞추기·blackjack 블랙잭·spot 틀린 그림 찾기·recall 순간 기억·omok 오목
 const PLAN=[
@@ -1259,7 +1261,7 @@ function startGame(id,o={}){
   const P=o.players||[CAST[0],...shuffle(BOTS.slice(),R).slice(0,n-1)].map(p=>({id:p.id,name:p.name,c:p.c,type:p.type||null,me:p.id==='me'}));
   const run={g,dead:false,over:false,sv:!!o.then,pr,net:!!o.net,away:false,live:null},talk=document.createElement('div');unCoach();
   const hw=(ms,k)=>new Promise(r=>(AUTO?new Promise(q=>setTimeout(q,Math.min(ms,SLOW?250:30))):o.net?netWait(run,ms*k):holdWait(ms*k)).then(()=>{if(!run.dead)r()}));
-  $('#pref').hidden=!g.ref;$('#pref').textContent=g.refT||'참고';$('#pfast').hidden=P.length<3||!!o.net||!!pr; // 1:1은 내 차례가 금방 와서 뺌(위 막대 320px에 결승 이름이 0px로 눌림)$('#pfast').setAttribute('aria-pressed',FAST);
+  $('#pref').hidden=!g.ref;$('#pref').textContent=g.refT||'참고';$('#pfast').hidden=P.length<3||!!o.net||!!pr; // 1:1은 내 차례가 금방 와서 뺌(위 막대 320px에 결승 이름이 0px로 눌림)
   // 처음 하는 게임: 첫 두 차례에 누를 곳(아래 주 단추 금색 고리)과 안내 한 줄. 게임마다 한 번만(서바이벌 포함, 관전·자동 시험·연습 제외)
   let coach=!AUTO&&!o.spect&&!pr&&!coachSeen(id)?2:0;
   talk.className='talk';talk.setAttribute('aria-live','polite');
